@@ -213,7 +213,10 @@ def _wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
 
 
 def _estimate(sizes: dict[str, int], answers: dict[str, list[bool]]) -> dict:
-    share = {k: (sum(v) / len(v) if v else None) for k, v in answers.items()}
+    return _from_shares(sizes, {k: (sum(v) / len(v) if v else None) for k, v in answers.items()})
+
+
+def _from_shares(sizes: dict[str, int], share: dict[str, float | None]) -> dict:
     if any(share.get(k) is None for k in sizes if sizes[k]):
         return {"precision": None, "recall": None}
     tp = sum(sizes[k] * share[k] for k in LINKED if sizes.get(k))
@@ -225,7 +228,14 @@ def _estimate(sizes: dict[str, int], answers: dict[str, list[bool]]) -> dict:
 
 def score(sample_dir: Path, reps: int = 2000, seed: int = 7) -> dict:
     """Precision and recall on real data from a labelled sample, each stratum weighted by its
-    size, with 95% bootstrap intervals (labels resampled within each stratum)."""
+    size, with 95% intervals.
+
+    The intervals draw each stratum's share of true pairs from its posterior (a Jeffreys prior,
+    Beta(same + 0.5, different + 0.5)) and recompute the estimate, 2,000 times. Resampling the
+    labels instead (a bootstrap) cannot see the uncertainty of a stratum where none of the
+    labelled pairs is a true pair: every resample is zero again, so 0 of 50 counted as 0 of 2,563
+    and the recall interval came out far too narrow. A stratum labelled in full is a census, and
+    its share is used as it is."""
     meta = json.loads((sample_dir / "sample.json").read_text(encoding="utf-8"))
     labels = read_labels(sample_dir / "pairs.csv")
     sizes = {k: v["size"] for k, v in meta["strata"].items()}
@@ -241,8 +251,12 @@ def score(sample_dir: Path, reps: int = 2000, seed: int = 7) -> dict:
     rng = random.Random(seed)
     boot = {"precision": [], "recall": []}
     for _ in range(reps):
-        resampled = {k: [rng.choice(v) for _ in v] for k, v in answers.items()}
-        e = _estimate(sizes, resampled)
+        drawn = {}
+        for k, v in answers.items():
+            same, n = sum(v), len(v)
+            drawn[k] = (same / n if n and n >= sizes[k] else
+                        rng.betavariate(same + 0.5, n - same + 0.5) if n else None)
+        e = _from_shares(sizes, drawn)
         for m in boot:
             if e[m] is not None:
                 boot[m].append(e[m])
