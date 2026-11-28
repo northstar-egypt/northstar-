@@ -861,6 +861,17 @@ CHECKS: tuple[Check, ...] = (
                    rf"^of those who caught up, flagged at the time\s+\d+ of {NUM}"),
         ),
     ),
+    Check(
+        "next-pro",
+        "Find the next pro",
+        ("ml.next_pro_eval",),
+        tuple(
+            Number(f"seed {seed}, {what}", rf"^\s*{seed}\s+\d+\s+{skip}{NUM}", rf"^\s*{seed}\s+\d+\s+{skip}{NUM}",
+                   readme_after="python -m ml.next_pro_eval\n")
+            for seed in ("101", "202", "303", "404", "505")
+            for what, skip in (("overlap of top 10", ""), ("by chance", r"\S+\s+"))
+        ),
+    ),
 )
 
 # Published evaluations this cannot run, and why. Shown by --list and at the end of every run.

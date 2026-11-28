@@ -350,6 +350,24 @@ export interface EventAnalysis {
  * The written summary, from GET /players/{id}/summary. `summary` is null when there is none,
  * and `note` always says why, or which model wrote it and that its numbers were checked.
  */
+/** GET /players/{id}/academy-matches ("find the next <pro>"). `note` always says what this is. */
+export interface AcademyMatches {
+  pro: string;
+  items: {
+    playerId: string;
+    fullName: string;
+    position: string | null;
+    ageLabel: string;
+    /** How alike the styles are, 0 to 100. Not a level or a prediction. */
+    percent: number;
+    /** Up to three ways the two stand out alike among their peers, in words. */
+    alike: string[];
+    /** The statistic they differ on most, if they clearly differ on one. */
+    differs: string | null;
+  }[];
+  note: string;
+}
+
 /** GET /players/{id}/similar. `items` may be empty; `note` always says what this is or why. */
 export interface SimilarPlayers {
   items: {
