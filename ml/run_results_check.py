@@ -473,22 +473,23 @@ CHECKS: tuple[Check, ...] = (
         "Age misrepresentation, v2: the what-if, by stated age and birth quarter",
         ("ml.run_age_bands", "--performance-follows-maturity"),
         (
-            # "v2 then catches 95 with 82 false accusations: still fewer than v1's 112"
+            # "v2 then catches 103 with 68 false accusations: still fewer than v1's 110"
             Number("what-if, v1 false accusations quoted beside v2",
-                   r"still fewer than v1's (\d+)", out("  v1, growth only", 1)),
-            # "(19 against 15, and 25 against 22), and lower above 15 (35 against 69, 6 against 8)"
+                   r"accusations: still fewer than v1's (\d+)", out("  v1, growth only", 1)),
+            # "lower than v1's in every band (12 against 15, 20 against 22, 32 against 69, 6 against 8)"
             *(
-                Number(f"what-if, by stated age, {rule} false accusations, {band}", readme,
+                Number(f"what-if, by stated age, {rule} false accusations, {band}",
+                       r"in every band \((?:\d+ against \d+, ){" + str(idx) + "}" + pattern,
                        out(rf"  {rule} false accusations", idx))
-                for rule, band, readme, idx in (
-                    ("v2", "11 to 13", r"higher than v1's\*\* \((\d+) against", 0),
-                    ("v1", "11 to 13", r"higher than v1's\*\* \(\d+ against (\d+),", 0),
-                    ("v2", "13 to 15", r"higher than v1's\*\* \(\d+ against \d+, and (\d+) against", 1),
-                    ("v1", "13 to 15", r"higher than v1's\*\* \(\d+ against \d+, and \d+ against (\d+)\)", 1),
-                    ("v2", "15 to 17", r"lower above 15\s+\((\d+) against", 2),
-                    ("v1", "15 to 17", r"lower above 15\s+\(\d+ against (\d+),", 2),
-                    ("v2", "17+", r"lower above 15\s+\(\d+ against \d+, (\d+) against", 3),
-                    ("v1", "17+", r"lower above 15\s+\(\d+ against \d+, \d+ against (\d+)\)", 3),
+                for rule, band, pattern, idx in (
+                    ("v2", "11 to 13", r"(\d+) against", 0),
+                    ("v1", "11 to 13", r"\d+ against (\d+)", 0),
+                    ("v2", "13 to 15", r"(\d+) against", 1),
+                    ("v1", "13 to 15", r"\d+ against (\d+)", 1),
+                    ("v2", "15 to 17", r"(\d+) against", 2),
+                    ("v1", "15 to 17", r"\d+ against (\d+)", 2),
+                    ("v2", "17+", r"(\d+) against", 3),
+                    ("v1", "17+", r"\d+ against (\d+)", 3),
                 )
             ),
             # "In the what-if ... it is 2.2%, 1.6%, 2.3%, 2.4%, p = 0.53" (the age rule v2)
@@ -588,9 +589,7 @@ CHECKS: tuple[Check, ...] = (
                     ("filter, perfect reviewer", r"filter, perfect reviewer \(43 decisions\)",
                      r"filter on v1 flags \+ learner, perfect reviewer"),
                     ("filter, 1 in 10 wrong", r"filter, 1 decision in 10 wrong", r"filter on v1 flags \+ learner, 10% wrong"),
-                    ("wider net, perfect reviewer", r"wider net, perfect reviewer \(67 decisions\)",
-                     r"wider net \(level 1\) \+ learner, perfect reviewer"),
-                    ("wider net, 1 in 10 wrong", r"wider net, 1 decision in 10 wrong", r"wider net \(level 1\) \+ learner, 10% wrong"),
+                    # No wider-net rows since football skills: the calibration seeds choose level 0.
                 )
             ),
             *(
@@ -598,7 +597,7 @@ CHECKS: tuple[Check, ...] = (
                        readme_after="| age misrepresentation, reported seeds |", after="=== age_fraud ===")
                 for label, readme, output in (
                     ("v1 rule", r"\*\*v1 rule\*\*", r"v1 rule \(level 0\), no learner"),
-                    ("filter, perfect reviewer", r"filter, perfect reviewer \(17 decisions\)",
+                    ("filter, perfect reviewer", r"filter, perfect reviewer \(20 decisions\)",
                      r"filter on v1 flags \+ learner, perfect reviewer"),
                     ("filter, 1 in 10 wrong", r"filter, 1 decision in 10 wrong", r"filter on v1 flags \+ learner, 10% wrong"),
                 )

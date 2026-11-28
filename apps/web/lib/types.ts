@@ -101,9 +101,22 @@ export interface SessionUser {
 /* ------------------------------------------------- view models, assembled by the API */
 
 /** One row in the coach's squad table. Aggregates that must not be computed client side. */
+/** A player's strongest skill against his own age and position group (the radar's numbers). */
+export interface Strength {
+  key: string;
+  label: string;
+  value: number;
+  unit: string;
+  percentile: number;
+  comparedWith: number;
+  population: string;
+}
+
 export interface SquadRow {
   player: Player;
   ageLabel: string;
+  strength: Strength | null;
+  matchesLast90Days: number;
   heightCm: number | null;
   daysSinceLastLog: number | null;
   /** Last six height readings, oldest first, for the sparkline. */

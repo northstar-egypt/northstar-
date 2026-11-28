@@ -94,8 +94,14 @@ def assert_consistent(metrics: dict) -> None:
 
 
 def _football_match_metrics(
-    rng: Rng, profile: PlayerProfile, minutes: int, ability: float | None = None
+    rng: Rng, profile: PlayerProfile, minutes: int, levels: dict | None = None
 ) -> dict:
+    """One match's numbers from the player's skill levels on the day (`PlayerProfile.skill_levels`).
+
+    Each area drives what a match shows of it: finishing the shots (so goals), creating the key
+    passes (so assists), passing the completion rate and, more weakly, the volume (which a team
+    and a position set more than skill), defending the tackles, physical the distance. With no
+    levels given, every area is the overall `ability`."""
     if minutes == 0:
         # An unused substitute. Every counting stat is zero, by definition, and
         # this is the only branch that produces a zero-minute row.
@@ -116,20 +122,22 @@ def _football_match_metrics(
 
     position = profile.position or "CM"
     share = minutes / 90.0
-    # See PlayerProfile.effective_ability: equals `ability` for everyone except
-    # planted age-fraud cases, who are competing below their development level.
-    ability = profile.ability if ability is None else ability
+    if levels is None:
+        levels = {area: profile.ability for area in ("finishing", "creating", "passing", "defending")}
+        levels["physical"] = 1.0
 
-    shots = rng.poisson(_SHOT_RATE_PER_90.get(position, 1.0) * ability * share)
+    shots = rng.poisson(_SHOT_RATE_PER_90.get(position, 1.0) * levels["finishing"] * share)
     on_target = rng.binomial(shots, 0.38)
     goals = rng.binomial(on_target, _CONVERSION.get(position, 0.1) / 0.38)
     # binomial with p capped at 1 already guarantees goals <= on_target, but
     # state it rather than trust it.
     goals = min(goals, on_target)
 
-    attempted = max(0, int(rng.gauss(_PASS_RATE_PER_90.get(position, 50) * share, 6 * share)))
-    completed = rng.binomial(attempted, rng.uniform(0.68, 0.91))
-    key_passes = rng.poisson(0.9 * ability * share)
+    passing = levels["passing"]
+    attempted = max(0, int(rng.gauss(_PASS_RATE_PER_90.get(position, 50) * math.sqrt(passing) * share, 6 * share)))
+    completion = min(0.97, max(0.5, rng.uniform(0.68, 0.91) + 0.08 * (passing - 1)))
+    completed = rng.binomial(attempted, completion)
+    key_passes = rng.poisson(0.9 * levels["creating"] * share)
     assists = rng.binomial(key_passes, 0.22)
 
     metrics = {
@@ -141,8 +149,11 @@ def _football_match_metrics(
         "key_passes": key_passes,
         "passes_attempted": attempted,
         "passes_completed": completed,
-        "tackles": rng.poisson(1.9 * share) if position != "GK" else 0,
-        "distance_km": round(rng.gauss(10.4, 0.9) * share, 2) if position != "GK" else round(4.2 * share, 2),
+        "tackles": rng.poisson(1.9 * levels["defending"] * share) if position != "GK" else 0,
+        # Distance varies far less between players than ball skills do, hence the square root,
+        # and the sport module's 15 km is a hard ceiling.
+        "distance_km": (round(min(14.9, rng.gauss(10.4, 0.9) * math.sqrt(levels["physical"]) * share), 2)
+                        if position != "GK" else round(4.2 * share, 2)),
         "yellow_cards": 1 if rng.chance(0.11 * share) else 0,
         "red_cards": 1 if rng.chance(0.006 * share) else 0,
     }
@@ -238,18 +249,19 @@ def generate_performance_entries(
             and o.sport in (profile.player.primary_sport, None)
         ]
 
-        ability = profile.effective_ability(reference)
         n_entries = rng.randint(cfg.min_entries, cfg.max_entries)
         for _ in range(n_entries):
             days_back = rng.randint(0, 700)
             period_start = reference - timedelta(days=days_back)
+            # The player's level on the day: he develops through the two years of records.
+            levels = profile.skill_levels(period_start)
 
             is_season = rng.chance(cfg.season_aggregate_fraction)
             if is_season:
                 appearances = rng.randint(8, 34)
                 minutes_total = sum(_draw_minutes(rng, config) for _ in range(appearances))
                 per_match = [
-                    _football_match_metrics(rng, profile, _draw_minutes(rng, config), ability)
+                    _football_match_metrics(rng, profile, _draw_minutes(rng, config), levels)
                     for _ in range(appearances)
                 ]
                 metrics = {
@@ -265,7 +277,7 @@ def generate_performance_entries(
                 period_end = period_start + timedelta(days=rng.randint(240, 300))
             else:
                 metrics = _football_match_metrics(
-                    rng, profile, _draw_minutes(rng, config), ability
+                    rng, profile, _draw_minutes(rng, config), levels
                 )
                 schema_ref = FOOTBALL_SCHEMA_REF
                 period_type = enums.PeriodType.MATCH.value

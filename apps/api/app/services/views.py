@@ -23,13 +23,13 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app import regions, sports
-from app.models.enums import ConsentPurpose, PlayerStatus
+from app.models.enums import ConsentPurpose, PeriodType, PlayerStatus
 from app.models.measurement import Measurement
 from app.models.organization import Organization
 from app.models.performance_entry import PerformanceEntry
 from app.models.player import Player
 from app.models.player_organization import PlayerOrganization
-from app.services import cohort, flags, forecast, merge, pro_compare, rating
+from app.services import cohort, flags, forecast, merge, pro_compare, radar, rating
 from app.services.access import (
     Caller,
     consent_complete,
@@ -178,6 +178,18 @@ def build_squad(db: Session, caller: Caller, stmt: Select) -> list[dict]:
     )
 
     today = date.today()
+    best = radar.strengths(db, players, today)
+    recent = dict(
+        db.execute(
+            select(PerformanceEntry.player_id, func.count())
+            .where(PerformanceEntry.player_id.in_(player_ids))
+            .where(PerformanceEntry.period_type == PeriodType.MATCH.value)
+            .where(PerformanceEntry.period_start >= today - timedelta(days=90))
+            .group_by(PerformanceEntry.player_id)
+        ).all()
+        if player_ids
+        else []
+    )
     rows: list[dict] = []
     for player in players:
         series = heights.get(player.id, [])
@@ -187,6 +199,8 @@ def build_squad(db: Session, caller: Caller, stmt: Select) -> list[dict]:
             {
                 "player": player,
                 "age_label": cohort.age_label(player.date_of_birth, today),
+                "strength": best.get(str(player.id)),
+                "matches_last_90_days": recent.get(player.id, 0),
                 "height_cm": latest_value(series),
                 "days_since_last_log": (today - logged_on).days if logged_on else None,
                 "height_trend": [value for _, value in series[-TREND_POINTS:]],

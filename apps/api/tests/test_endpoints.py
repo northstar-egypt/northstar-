@@ -28,6 +28,8 @@ def test_squad_row_carries_everything_the_table_needs(client, auth, world):
     assert set(row) == {
         "player",
         "ageLabel",
+        "strength",
+        "matchesLast90Days",
         "heightCm",
         "daysSinceLastLog",
         "heightTrend",

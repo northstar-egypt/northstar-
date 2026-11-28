@@ -24,11 +24,27 @@ class FlagSummaryOut(CamelModel):
     confidence: float | None = None
 
 
+class StrengthOut(CamelModel):
+    """A player's strongest skill: the radar axis where he ranks highest among his own age and
+    position group (app/services/radar.py, `strengths`)."""
+
+    key: str
+    label: str
+    value: float
+    unit: str
+    percentile: int
+    compared_with: int
+    population: str
+
+
 class SquadRowOut(CamelModel):
     """One row in the coach's squad table."""
 
     player: PlayerOut
     age_label: str
+    # Football first: what the player is best at, and how much he has played lately.
+    strength: StrengthOut | None = None
+    matches_last_90_days: int = 0
     height_cm: float | None = None
     days_since_last_log: int | None = None
     # Last six height readings, oldest first, for the sparkline.
