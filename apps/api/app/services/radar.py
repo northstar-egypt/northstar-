@@ -100,11 +100,46 @@ def player_radar(db: Session, player: Player, today: date | None = None) -> dict
             )
         return {"axes": [], "population": None, "note": note}
 
-    me = every[pid]
-    meta = {
+    return _radar(every[pid], pid, every, _meta(db, every, today))
+
+
+def _meta(db: Session, every: dict, today: date) -> dict[str, tuple]:
+    """(position, age in years) of every profiled player, read once for a whole squad."""
+    return {
         str(p.id): (p.position, age_years(p.date_of_birth, today))
         for p in db.execute(select(Player).where(Player.id.in_(list(every)))).scalars()
     }
+
+
+# Distance run is on the radar but is not a ball skill, so it is never a player's "strongest
+# skill" on the squad screen.
+NOT_A_SKILL = ("distance_km",)
+
+
+def strengths(db: Session, players: list[Player], today: date | None = None) -> dict[str, dict | None]:
+    """Each player's strongest skill: the radar axis where he ranks highest among his own age
+    and position group, with the population named, as the profile's radar computes it. None for
+    a player with no radar (no consent, too little on record) or no percentile."""
+    today = today or date.today()
+    every = similar._profiles(db)
+    meta = _meta(db, every, today) if players else {}
+    out: dict[str, dict | None] = {}
+    for player in players:
+        pid = str(player.id)
+        if pid not in every:
+            out[pid] = None
+            continue
+        radar = _radar(every[pid], pid, every, meta)
+        ranked = [a for a in radar["axes"] if a["percentile"] is not None and a["key"] not in NOT_A_SKILL]
+        if not ranked:
+            out[pid] = None
+            continue
+        best = max(ranked, key=lambda a: a["percentile"])
+        out[pid] = {**best, "population": radar["population"]}
+    return out
+
+
+def _radar(me, pid: str, every: dict, meta: dict) -> dict:
     my_role = _role(me.sport, meta[pid][0])
     my_band = _band(meta[pid][1])
 

@@ -15,6 +15,7 @@ planted case honestly.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -32,6 +33,24 @@ MINOR_AGE = 18
 # age-fraud detector, which reads performance to tell a cheat from an early maturer. See
 # `python -m ml.run_eval --performance-follows-maturity` and ml/README.md.
 PERFORMANCE_FOLLOWS_MATURITY = False
+
+# Football skill by area (`draw_skills`). Each area is what a match row shows of it:
+# finishing (shots, so goals), creating (key passes, so assists), passing (passes attempted and
+# completed), defending (tackles) and physical (distance run).
+SKILL_AREAS = ("finishing", "creating", "passing", "defending", "physical")
+# How far one area can sit from the player's overall level: a multiplier exp(N(0, sd)), so a
+# player is better at some things than others. At 0.22, one area in six is about a quarter
+# above or below the overall level.
+SKILL_AREA_SD = 0.22
+# Development: a child's skill is SKILL_FLOOR of his adult skill, rising along a logistic
+# curve that is halfway at `skill_tempo` (drawn N(SKILL_TEMPO_MEAN, SKILL_TEMPO_SD)) and takes
+# about 4 * SKILL_SPREAD_YEARS years to go from a quarter to three quarters of the way. Set so
+# that output per 90 roughly doubles between 11 and 18, and so that a player's development
+# timing varies by about two years either way.
+SKILL_FLOOR = 0.45
+SKILL_TEMPO_MEAN = 14.5
+SKILL_TEMPO_SD = 1.0
+SKILL_SPREAD_YEARS = 1.2
 
 
 @dataclass
@@ -57,6 +76,16 @@ class PlayerProfile:
     # Per-90 performance rates, drawn once so a player's match returns are
     # recognisably theirs across the season rather than resampled every row.
     ability: float = 1.0
+
+    # Football skill, area by area, as multipliers on `ability` (see `draw_skills`). Empty means
+    # every area at the overall level, and `skill_tempo` None means no development with age:
+    # the generator before skills existed.
+    skills: dict = field(default_factory=dict)
+    # The age, in years, at which this player's football skill is halfway through its growth.
+    # Drawn independently of `maturity_offset_years`: how good a player is with the ball has
+    # nothing to do with when he grows, so a small, late-maturing boy can be the most skilled
+    # in his age group.
+    skill_tempo: float | None = None
 
     position: str | None = None
     is_planted_late_bloomer: bool = False
@@ -102,6 +131,24 @@ class PlayerProfile:
             recorded, self.sex
         )
         return self.ability * (ratio**8)
+
+    def development(self, on: date) -> float:
+        """How far this player's football skill has developed, from `SKILL_FLOOR` (a child) to
+        1 (an adult), at his true age on this date. 1 when no development is drawn."""
+        if self.skill_tempo is None:
+            return 1.0
+        age = self.true_age(on)
+        return SKILL_FLOOR + (1 - SKILL_FLOOR) / (1 + math.exp(-(age - self.skill_tempo) / SKILL_SPREAD_YEARS))
+
+    def skill_levels(self, on: date) -> dict[str, float]:
+        """Each area's level on this date: the overall level the player shows against his age
+        group (`effective_ability`), times the area's own multiplier, times development."""
+        level = self.effective_ability(on) * self.development(on)
+        levels = {area: level * self.skills.get(area, 1.0) for area in SKILL_AREAS}
+        # Running is not a ball skill and does not double through the teens: distance follows
+        # the player's own physical multiplier only.
+        levels["physical"] = self.skills.get("physical", 1.0)
+        return levels
 
 
 def _draw_date_of_birth(rng: Rng, reference: date, min_age: int, max_age: int) -> date:
@@ -254,3 +301,27 @@ def draw_maturity_tempo(config: GeneratorConfig, profiles: list[PlayerProfile]) 
         while not _EARLIEST_TEMPO_YEARS < offset < late:
             offset = rng.gauss(0.0, sd)
         profile.maturity_offset_years = offset
+
+
+# Skills draw from their own stream too, so adding them changes what players do on the pitch
+# and nothing else: every name, date of birth, height, maturity timing and planted case stays
+# the same as before skills existed.
+_SKILL_STREAM_OFFSET = 7919
+
+
+def draw_skills(config: GeneratorConfig, profiles: list[PlayerProfile]) -> None:
+    """Give every football player a level per skill area and a development timing.
+
+    Before this, one `ability` number drove shots and key passes and nothing else, it never
+    changed with age, and tackles, passing and distance were the same draw for every player of
+    a position. So a defender's quality was invisible, and nobody ever improved. Skill is drawn
+    independently of height and maturity on purpose: the generator should hold small, highly
+    skilled children, because real academies do.
+    """
+    rng = Rng(config.seed + _SKILL_STREAM_OFFSET, config.name_locale)
+    for profile in profiles:
+        skills = {area: math.exp(rng.gauss(0.0, SKILL_AREA_SD)) for area in SKILL_AREAS}
+        tempo = rng.gauss(SKILL_TEMPO_MEAN, SKILL_TEMPO_SD)
+        if profile.player.primary_sport == enums.Sport.FOOTBALL.value:
+            profile.skills = skills
+            profile.skill_tempo = tempo

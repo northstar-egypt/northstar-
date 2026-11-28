@@ -159,11 +159,11 @@ def test_the_squad_shows_the_players_the_api_scopes_to_this_coach(sign_in, page,
 
 
 def test_the_squad_reports_staleness_and_consent(sign_in, page):
-    """The two numbers a coach opens this screen for."""
+    """The numbers a coach opens this screen for."""
     sign_in("Coach", "/dashboard")
     body = text_of(page)
     assert "squad size" in body
-    assert "not measured in" in body
+    assert "played in the last 90 days" in body
     assert "consent missing" in body
 
 
@@ -185,7 +185,7 @@ def test_a_coach_logs_a_height_from_measuring_day(sign_in, page, identities):
     sign_in("Coach", "/dashboard")
     page.get_by_role("heading", name="Measuring day").wait_for(timeout=30000)
     body = text_of(page)
-    assert "your squad" in body and "growing fastest" in body and "what the models noticed" in body
+    assert "your squad" in body and "standouts" in body and "what the models noticed" in body
     assert "measuring plan" in body
 
     row = due[0]
@@ -749,7 +749,7 @@ def test_the_radar_shows_on_the_profile_and_overlays_on_compare(sign_in, page, i
         pytest.skip("the local data has fewer than two footballers with a radar in this squad")
 
     page.goto(f"{WEB_URL}/players/{with_radar[0]}", wait_until="load")
-    page.get_by_text("Match statistics against comparable players").wait_for(timeout=20000)
+    page.get_by_text("Football skills against players of the same age and position").wait_for(timeout=20000)
     page.get_by_text("Among ").first.wait_for(timeout=20000)
     assert page.locator("svg[role=img][aria-label*='This player']").count() == 1
 

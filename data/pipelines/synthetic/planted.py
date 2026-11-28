@@ -463,6 +463,8 @@ def plant_duplicates(
             talent_offset=original.talent_offset,
             maturity_offset_years=original.maturity_offset_years,
             ability=original.ability,
+            skills=dict(original.skills),
+            skill_tempo=original.skill_tempo,
             position=clone_player.position or original.position,
             is_planted_late_bloomer=original.is_planted_late_bloomer,
             duplicate_cluster_id=cluster_id,
