@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 from ml import figure_age_curves as figure
+from ml import run_age_curve_eval as cli
 from ml.pro import age_curves as ac
 from ml.pro.age_curves import SeasonRecord
 
@@ -331,3 +332,44 @@ def test_a_panel_with_no_age_of_enough_pairs_says_so_instead_of_drawing_nothing(
     curves = {(p, m): (None, {}) for p in ac.POSITIONS for m in ac.measures_for(p)}
     svg = figure.render(curves)
     assert svg.count("no age has 30 pairs") == 10
+
+
+# ----- the command ------------------------------------------------------------------------------
+
+def _write_cache(folder: Path, records: list[SeasonRecord]) -> None:
+    labels = {2018 + i: f"{2018 + i}/{str(2019 + i)[2:]}" for i in range(7)}
+    ids = dict(zip(range(2018, 2025), ac.PREMIER_LEAGUE_SEASON_IDS))
+    manifest = {"seasons": {str(ids[y]): {"season_id": ids[y], "league": "Invented", "label": labels[y], "files": {}}
+                            for y in ids}}
+    (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    for year, season_id in ids.items():
+        rows = [_row(r.player_id, birthday=date(year - r.age, 1, 1), position=r.position.capitalize(),
+                     minutes=r.minutes, goals=r.goals, assists=r.assists)
+                for r in records if r.start_year == year]
+        (folder / str(season_id)).mkdir()
+        (folder / str(season_id) / "players.json").write_text(json.dumps({"data": rows}), encoding="utf-8")
+
+
+def test_the_command_runs_end_to_end_on_an_invented_cache(tmp_path, capsys):
+    records = []
+    for i, position in enumerate(ac.POSITIONS):
+        records += [SeasonRecord(r.player_id + 10_000 * i, r.start_year, r.position, r.age, r.minutes, r.goals,
+                                 r.assists) for r in _simulate(_truth, 500, seed=10, position=position)]
+    _write_cache(tmp_path, records)
+    assert cli.main(["--cache-dir", str(tmp_path), "--bootstrap", "20", "--markdown"]) == 0
+    out = capsys.readouterr().out
+    assert "Data: Premier League seasons" in out and "| Position | Measure |" in out
+    assert "left out:" in out and "Not tested" in out
+
+
+def test_the_command_says_why_a_row_is_missing_from_the_prediction_table(capsys):
+    cli.print_prediction([], {}, markdown=True)
+    out = capsys.readouterr().out
+    assert out.count("no age has 30 pairs among the pairs up to 2022/23") == 10   # 1 + 3 x 3 rows
+
+
+def test_the_command_stops_when_the_cache_lacks_a_test_season(tmp_path):
+    records = [r for r in _simulate(_truth, 200, seed=11) if r.start_year < 2023]
+    _write_cache(tmp_path, records)
+    with pytest.raises(SystemExit):
+        cli.main(["--cache-dir", str(tmp_path), "--bootstrap", "5"])

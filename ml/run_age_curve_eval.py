@@ -61,7 +61,7 @@ def print_curves(curves) -> None:
                   f"   {avg_text}")
 
 
-def print_prediction(results, markdown: bool) -> None:
+def print_prediction(results, curves, markdown: bool) -> None:
     print("\nPrediction test: curves from pairs ending 2022/23 or earlier; predicts 2022/23 to 2023/24 "
           "and 2023/24 to 2024/25")
     print("MAE = mean absolute error of next season's value. Differences are curve minus baseline: "
@@ -84,6 +84,16 @@ def print_prediction(results, markdown: bool) -> None:
     for r in results:
         for reason, n in r.not_scored.items():
             skipped[reason] = skipped.get(reason, 0) + n
+    tested = {(r.position, r.measure) for r in results}
+    print("\nNot tested (every position group and measure is accounted for):")
+    for position in ac.POSITIONS:
+        for measure in ac.measures_for(position):
+            if (position, measure) in tested:
+                continue
+            reason = ("no age has "
+                      f"{ac.MIN_PAIRS} pairs among the pairs up to 2022/23, so there is no curve to predict with"
+                      if (position, measure) not in curves else "no player in the test pairs could be scored")
+            print(f"  {position}, {ac.MEASURE_LABELS[measure]}: {reason}")
     print("\nPlayer pairs in the test seasons that could not be scored (a pair can count for several "
           "measures): " + ", ".join(f"{reason}: {n}" for reason, n in skipped.items()))
 
@@ -99,14 +109,14 @@ def main(argv: list[str] | None = None) -> int:
 
     records, report = ac.load_records(args.cache_dir)
     needed = {year for pair in ac.TEST_PAIRS for year in pair}
-    missing = sorted(needed - {s["start_year"] for s in report.seasons})
+    missing = sorted(needed - {s["start_year"] for s in report.seasons if s["used"] > 0})
     if missing:
         raise SystemExit(f"the cache has no Premier League season starting in {missing}; run the download "
                          "for season ids " + ", ".join(map(str, ac.PREMIER_LEAGUE_SEASON_IDS)))
     print_data(records, report)
     print_curves(ac.all_curves(records, n_bootstrap=args.bootstrap, seed=args.seed))
-    results, _ = ac.evaluate_prediction(records, n_bootstrap=args.bootstrap, seed=args.seed)
-    print_prediction(results, args.markdown)
+    results, used_curves = ac.evaluate_prediction(records, n_bootstrap=args.bootstrap, seed=args.seed)
+    print_prediction(results, used_curves, args.markdown)
     return 0
 
 

@@ -923,25 +923,81 @@ repository because it is about real people.
   same rows. Nothing was tuned: the 30 pairs, 900 minutes, 1,000 resamples and 80% band are the
   task's own settings.
 
-**Result.** TODO: paste the output of the `--markdown` command here, with the date of the run and
-the number of players, and the players left out (no birthday, coaches, never played, ages with
-fewer than 30 pairs), as printed. No number is written here until it has been produced from the
-real cache; the code was checked on invented players only (`ml/tests/test_age_curves.py`).
+**Result.** Run on the real FootyStats cache by the task owner, output reported on 2026-11-30.
+The seven Premier League seasons hold 4,716 player rows. 3,699 rows (1,447 different players) are
+used. 1,017 are left out: 850 never played (0 minutes), 138 have no birthday, 29 are coaches. No
+row had missing fields, an unknown position or a duplicate id in a season.
+
+*The curves* (`docs/figures/age-curves.svg`, change per year of age, 80% band from 1,000
+resamples of players). Ages with fewer than 30 pairs are not drawn, so how far each curve reaches
+depends on how many players there are:
+
+| Position | Measure | Players | Ages drawn |
+| --- | --- | --- | --- |
+| goalkeeper | Share of season minutes | none | no age has 30 pairs, nothing is drawn |
+| defender | Share of season minutes | 234 | 21 to 32 |
+| defender | Goals per 90 | 166 | 22 to 31 |
+| defender | Assists per 90 | 166 | 22 to 31 |
+| midfielder | Share of season minutes | 182 | 21 to 31 |
+| midfielder | Goals per 90 | 87 | 24 to 29 |
+| midfielder | Assists per 90 | 87 | 24 to 29 |
+| forward | Share of season minutes | 164 | 21 to 29 |
+| forward | Goals per 90 | 76 | 23 to 27 |
+| forward | Assists per 90 | 76 | 23 to 27 |
+
+The minutes curves are the only ones long enough to read a shape from. Defenders reach their
+highest point at 23 (0.469 of a season, band 0.404 to 0.535) and fall to 0.212 at 31. Midfielders
+peak at 25 (0.528, band 0.469 to 0.604) and fall to 0.343 at 30. Forwards sit at about 0.31 until
+24 and fall to 0.119 at 29 (band 0.021 to 0.207, wide). Beside them the simple average by age
+stays between 0.47 and 0.51 for defenders from 23 to 31, and between 0.40 and 0.47 for forwards
+from 24 to 29. It does not rise after 30 in this data, it stays flat while the curve falls; for
+midfielders it falls late (0.441 at 30, 0.390 at 31) but less than the curve. That gap is what the
+delta method is for: the players who stay in the league to an older age are the ones who still play
+a lot, so the plain average hides the decline. The per 90 curves are nearly flat for defenders
+(goals 0.040 to 0.058, assists 0.056 to 0.077) and for midfielders and forwards cover four to five
+ages with wide bands, so this work does not read a shape from them.
+
+*The prediction test* (curves from pairs ending 2022/23 or earlier, 2022/23 to 2023/24 and
+2023/24 to 2024/25 predicted; MAE of next season's value; the differences are curve minus
+baseline, so negative means the curve is better; 80% intervals resampling players):
 
 | Position | Measure | Scored | Players | Curve MAE | Same as this season | Position average | Curve minus same | Curve minus average |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO | TODO |
+| defender | Share of season minutes | 176 | 111 | 0.223 | 0.228 | 0.258 | -0.009 to -0.003 | -0.058 to -0.012 |
+| defender | Goals per 90 | 58 | 42 | 0.050 | 0.049 | 0.045 | -0.000 to +0.002 | -0.001 to +0.011 |
+| defender | Assists per 90 | 58 | 42 | 0.054 | 0.048 | 0.058 | +0.004 to +0.008 | -0.012 to +0.005 |
+| midfielder | Share of season minutes | 113 | 74 | 0.218 | 0.219 | 0.282 | -0.005 to +0.004 | -0.096 to -0.034 |
+| forward | Share of season minutes | 72 | 49 | 0.193 | 0.196 | 0.233 | -0.008 to +0.004 | -0.076 to -0.005 |
 
-The figure is `docs/figures/age-curves.svg` (curve and 80% band, with the simple average beside it).
+Five of the ten position and measure rows are in the table. Goalkeeper minutes, and midfielder
+and forward goals and assists, are missing because the early pairs (2018/19 to 2022/23) leave no
+age with 30 pairs, or no player could be scored there (the command now prints which, for each
+missing row). Across the test pairs, 466 player pairs could not be scored because their age has no
+drawn change, and 194 because a season had under 900 minutes (a pair can count under several
+measures).
 
-**What it means.** To be written from the result, including where the curve does not beat
-"the same as this season". A curve that loses to a baseline is a result, and is reported.
+**What it means.** Against "the position group's average" the curve is better for the minutes
+of all three groups (the whole interval is below zero). Against "the same as this season",
+which is the baseline that matters, it is better only for defenders' minutes, and then by
+0.005 (0.223 against 0.228, about 2%). For midfielders' and forwards' minutes the interval
+includes zero, so there is no evidence either way. For goals per 90 the curve does no better
+(defenders, -0.000 to +0.002). For defenders' assists per 90 the curve is **worse** than
+carrying this season forward (+0.004 to +0.008, the whole interval above zero). So on this
+data, one year ahead, age adds very little to what the player did last season. The curves are
+still useful as scouting context (is a 21-year-old's season normal for his age), but this test
+does not show they forecast better.
 
 **Limits.**
 - One league, seven seasons. A player is in the data only while he plays in the Premier League,
   so the curve describes players who stay, not every player of that age.
-- Ages with few pairs are noisy and are not drawn; the oldest and youngest ages rest on the
-  fewest players and have the widest bands.
+- The samples are small. The scored sets are 58 to 176 player pairs, and the per 90 curves for
+  midfielders and forwards rest on 76 to 87 players. Ages with few pairs are noisy, and the
+  youngest and oldest ages rest on the fewest players and have the widest bands.
+- Goalkeepers have no curve at all, and half of the position and measure rows could not be
+  tested, so this is not a result for goalkeepers or for midfielders' and forwards' output.
+- The weight of a pair is the smaller of its two seasons' minutes, as the task specifies. It
+  gives less weight to pairs where a player's minutes collapsed. This work did not check how
+  much that moves the curves.
 - The same player can appear in several pairs and in both test pairs, so rows are not
   independent. The intervals resample players, not rows, for that reason.
 - Mixing in another league (Liga MX is in the test key) would mix different age profiles, so it
