@@ -55,6 +55,13 @@ METRIC_DEFINITIONS: dict[str, tuple[str, str, bool]] = {
     "height_cm": ("Height", "cm", True),
     "weight_kg": ("Weight", "kg", True),
     "sprint_10m_s": ("10m sprint", "s", False),
+    # The test day (writes.TEST_DAY).
+    "dribble_slalom_s": ("Slalom dribble", "s", False),
+    "lspt_s": ("Passing test (LSPT)", "s", False),
+    "sprint_30m_s": ("30m sprint", "s", False),
+    "agility_505_s": ("5-0-5 agility", "s", False),
+    "cmj_cm": ("Jump (CMJ)", "cm", True),
+    "yoyo_ir1_m": ("Yo-Yo IR1", "m", True),
 }
 
 

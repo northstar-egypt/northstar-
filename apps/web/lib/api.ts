@@ -23,6 +23,7 @@
 
 import type {
   AssistantAnswer,
+  TestDefinition,
   EventAnalysis,
   ResultsImport,
   MatchEvent,
@@ -333,6 +334,11 @@ export async function getSimilar(playerId: string): Promise<SimilarPlayers | nul
 /** Every sport with a module in packages/shared/sports, with its roles. */
 export async function getSports(): Promise<SportModule[]> {
   return request<SportModule[]>("/sports");
+}
+
+/** The academy test day's tests, in the order a coach runs them. */
+export async function getTestDay(): Promise<TestDefinition[]> {
+  return request<TestDefinition[]>("/test-day");
 }
 
 /* ------------------------------------------------------------------ writes */

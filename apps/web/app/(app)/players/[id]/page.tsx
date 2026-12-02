@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SubmittedSeasonsCard } from "@/components/submitted-seasons";
+import { LogTestDayCard, TestDayCard } from "@/components/test-day";
 import { GrowthChart, PercentileBar, PercentileRangeBar, Pitch, Radar, ShareRange, TennisTable } from "@/components/charts";
 import {
   Avatar,
@@ -96,6 +97,7 @@ export default function PlayerProfilePage() {
   // depends on consent (percentiles, forecast, flags) shows the new state.
   const [version, setVersion] = useState(0);
   const [logging, setLogging] = useState(false);
+  const [testing, setTesting] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -169,6 +171,11 @@ export default function PlayerProfilePage() {
                   Log measurement
                 </Button>
               ) : null}
+              {data.permissions.canLog && p.primarySport === "football" ? (
+                <Button variant="ghost" onClick={() => setTesting((open) => !open)} aria-expanded={testing}>
+                  Log test day
+                </Button>
+              ) : null}
             </div>
           </div>
 
@@ -193,6 +200,17 @@ export default function PlayerProfilePage() {
           onCancel={() => setLogging(false)}
           onSaved={() => {
             setLogging(false);
+            setVersion((v) => v + 1);
+          }}
+        />
+      ) : null}
+
+      {testing ? (
+        <LogTestDayCard
+          playerId={p.id}
+          onCancel={() => setTesting(false)}
+          onSaved={() => {
+            setTesting(false);
             setVersion((v) => v + 1);
           }}
         />
@@ -234,6 +252,7 @@ export default function PlayerProfilePage() {
       {data.rating ? <RatingCard rating={data.rating} /> : null}
 
       <RadarCard playerId={playerId} />
+      <TestDayCard results={data.testDay ?? []} />
 
       {data.player.primarySport === "football" ? <EstimatesCard playerId={playerId} /> : null}
       {data.player.primarySport === "football" ? <LeagueSeasonsCard playerId={playerId} /> : null}

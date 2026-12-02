@@ -129,6 +129,25 @@ class PercentileOut(CamelModel):
     higher_is_better: bool = True
 
 
+class TestResultOut(CamelModel):
+    """One academy test-day result (services/writes.TEST_DAY)."""
+
+    metric: str
+    # "skill" (dribbling, passing) or "physical" (speed, agility, jump, endurance).
+    group: str
+    label: str
+    unit: str
+    how: str
+    higher_is_better: bool
+    value: float
+    measured_at: date
+    previous: float | None = None
+    previous_at: date | None = None
+    # Against the player's age group; absent without analytics consent or with too few peers.
+    percentile: int | None = None
+    population: str | None = None
+
+
 class MaturityEstimateOut(CamelModel):
     # Negative means behind peers, which is the late bloomer signal.
     offset_years: float
@@ -257,6 +276,7 @@ class PlayerProfileOut(CamelModel):
     percentiles: list[PercentileOut] = []
     # Set when percentiles are withheld on purpose (analytics consent), so the screen says why.
     percentiles_note: str | None = None
+    test_day: list[TestResultOut] = []
     rating: RatingOut | None = None
     performance: list[PerformanceSectionOut] = []
     flags: list[FlagSummaryOut] = []
