@@ -1434,6 +1434,30 @@ rates rather than a percentage change.
 - **Not yet a flag.** A breakout shows on the profile's league seasons card, not on the
   integrity board or in the "What the models are saying" banner.
 
+## Team strength and club context, real data (2026-12-02)
+
+`python -m ml.run_context_eval --cache-dir D:/northstar-data/footystats`. Real Premier League data
+(FootyStats, 7 seasons), real outcomes, no simulation. `ml/pro/team_strength.py` rates each team
+from match xG (Poisson, attack and weakness), and gives a player's share of the club's minutes
+and goals.
+
+Ratings from each season's first half, predicting its second half (1,329 matches):
+
+| method | log loss | accuracy |
+| --- | --- | --- |
+| base rates | 1.056 | 45.6% |
+| ratings on goals | 0.975 | 52.7% |
+| **ratings on xG** | **0.981** | **54.2%** |
+| bookmakers | 0.949 | 55.6% |
+
+The ratings clearly beat base rates (log loss -0.091 to -0.060). xG and goals are no different
+(-0.011 to +0.021). The bookmakers stay ahead (+0.019 to +0.045).
+
+Players who changed club (43 test movers, next season's non-penalty goals + assists per 90):
+shrinking last season towards the position average cuts the error from 0.106 to 0.092 (-0.026 to
+-0.002). Scaling by the change in club strength did **not** help (0.096; -0.003 to +0.012).
+Null result, and the sample is small: one league gives about 15 movers a season.
+
 ## Team gap analysis
 
 ```bash
