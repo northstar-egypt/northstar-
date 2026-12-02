@@ -224,3 +224,23 @@ def test_twenty_peers_are_needed_besides_the_player_as_on_the_profile(client, au
     assert "19; 20 are needed" in _get(client, auth, f"/players/{first[0].id}/estimates")["seasons"][0]["note"]
     forward(20)
     assert ranked() == {True}
+
+
+def test_the_club_carries_its_strength_rank_from_expected_goals(client, auth, league):
+    clubs, _ = league
+    # Club i makes 30 + 3i xG and allows 50 - 2i: the last club is the strongest.
+    best, worst = (_get(client, auth, f"/gaps/club/{c.id}")["strength"] for c in (clubs[8], clubs[0]))
+    assert (best["rank"], best["of"], worst["rank"]) == (1, 9, 9)
+    assert best["strength"] > 0 > worst["strength"]
+    assert best["xgFor"] == round(54 / 34, 2)
+
+
+def test_a_pro_season_shows_its_club_context(client, auth, league):
+    _, players = league
+    season = _get(client, auth, f"/players/{players[STAR].id}/estimates")["seasons"][0]
+    club = season["club"]
+    # Club 5 of 9: clubs 8, 7 and 6 are stronger.
+    assert (club["name"], club["rank"], club["of"]) == ("Basic Club 5", 4, 9)
+    assert club["minutesShare"] == round(3000 / (90 * 34), 3)
+    # 25 goals and 10 assists of the club's 40 goals.
+    assert club["goalShare"] == round(35 / 40, 3)

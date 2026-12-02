@@ -55,6 +55,7 @@ import {
 import { canAccess, useAuth } from "@/lib/auth";
 import { cx, flagsByType, num, ordinal, shortDate, times } from "@/lib/format";
 import type {
+  ClubContext,
   EventAnalysis,
   MergedRecord,
   Opponent,
@@ -1009,6 +1010,7 @@ function EstimatesCard({ playerId }: { playerId: string }) {
             season is not mistaken for a talent or for a lack of one. The mark is the best estimate;
             the band is where its percentile likely sits (80%).
           </p>
+          {season.club ? <ClubContextLine club={season.club} /> : null}
           {season.note ? <p className="text-sm text-slate-500">{season.note}</p> : null}
           <div className="grid gap-5 sm:grid-cols-2">
             {season.measures.map((m) => (
@@ -1648,5 +1650,23 @@ function TaggedRateCard({ playerId, sport, gender }: { playerId: string; sport: 
       </p>
       <p className="mt-1 text-xs text-slate-500">{data.note}</p>
     </Card>
+  );
+}
+
+/** Where a season was played: how strong the club was, and how much of it was this player. */
+function ClubContextLine({ club }: { club: ClubContext }) {
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  return (
+    <p className="mb-3 text-sm text-slate-300">
+      {club.name ?? "The club"}
+      {club.rank !== null && club.of !== null ? (
+        <>
+          : {ordinal(club.rank)} strongest of {club.of} by chances made and allowed ({num(club.xgFor ?? 0, 2)} xG for,{" "}
+          {num(club.xgAgainst ?? 0, 2)} against per match)
+        </>
+      ) : null}
+      . Played {pct(club.minutesShare)} of the club&apos;s league minutes
+      {club.goalShare !== null ? <>, and scored or set up {pct(club.goalShare)} of its goals</> : null}.
+    </p>
   );
 }

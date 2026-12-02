@@ -366,6 +366,19 @@ class EstimateMeasureOut(CamelModel):
     peers: int
 
 
+class ClubContextOut(CamelModel):
+    """The club a season was played for: its strength rank in the league season (from expected
+    goals for and against per match) and the player's share of its minutes and goals."""
+
+    name: str | None = None
+    rank: int | None = None
+    of: int | None = None
+    xg_for: float | None = None
+    xg_against: float | None = None
+    minutes_share: float
+    goal_share: float | None = None
+
+
 class EstimateSeasonOut(CamelModel):
     competition: str
     season: str
@@ -373,6 +386,7 @@ class EstimateSeasonOut(CamelModel):
     minutes: int
     measures: list[EstimateMeasureOut] = []
     note: str | None = None
+    club: ClubContextOut | None = None
 
 
 class EstimatesOut(CamelModel):

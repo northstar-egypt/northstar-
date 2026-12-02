@@ -134,8 +134,20 @@ class GapClubRefOut(CamelModel):
     season: str
 
 
+class ClubStrengthOut(CamelModel):
+    """The club's strength rank in its league season, from expected goals for and against per
+    match (ml/pro/team_strength.py, graded on real results)."""
+
+    strength: float
+    rank: int
+    of: int
+    xg_for: float
+    xg_against: float
+
+
 class ClubGapsOut(CamelModel):
     club: GapClubRefOut
+    strength: ClubStrengthOut | None = None
     # The league has basic player seasons only, so the basic config was used.
     basic: bool = False
     profile: list[ProfileMetricOut]

@@ -137,3 +137,25 @@ def player_context(player: dict, matches: list[dict]) -> dict | None:
         "minutes_share": minutes / (90 * len(played)),
         "goal_share": involved / team_goals if team_goals else None,
     }
+
+
+MIN_TEAMS = 4
+
+
+def season_strength(totals: dict[str, dict]) -> dict[str, dict]:
+    """Strength from completed season totals, for the app (the database keeps season totals, not
+    matches). `totals` is {club: team season metrics} for one league season. Over a full season
+    every team meets every other, so the match model's opponent adjustment washes out and its
+    ratings reduce to xG for and against per match against the league average (the evaluation
+    checks this on real seasons). Clubs without xG are left out; too few clubs gives nothing."""
+    rows = {c: (m["xg_for"] / m["matches"], m["xg_against"] / m["matches"]) for c, m in totals.items()
+            if m.get("matches") and m.get("xg_for") is not None and m.get("xg_against") is not None
+            and m["xg_for"] > 0 and m["xg_against"] > 0}
+    if len(rows) < MIN_TEAMS:
+        return {}
+    mean_f = sum(f for f, _ in rows.values()) / len(rows)
+    mean_a = sum(a for _, a in rows.values()) / len(rows)
+    score = {c: math.log(f / mean_f) - math.log(a / mean_a) for c, (f, a) in rows.items()}
+    order = sorted(score, key=lambda c: -score[c])
+    return {c: {"strength": round(score[c], 3), "rank": order.index(c) + 1, "of": len(order),
+                "xg_for": round(rows[c][0], 2), "xg_against": round(rows[c][1], 2)} for c in rows}
