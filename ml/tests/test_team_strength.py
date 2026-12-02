@@ -46,3 +46,13 @@ def test_player_context_shares_and_mid_season_movers():
     assert c["club_matches"] == 12 and math.isclose(c["minutes_share"], 0.5)
     assert math.isclose(c["goal_share"], 6 / team_goals)
     assert ts.player_context({**player, "club_team_2_id": 2}, matches) is None
+
+
+def test_season_totals_rank_the_strong_team_first_and_skip_clubs_without_xg():
+    totals = {c: {"matches": 10, "xg_for": f, "xg_against": a}
+              for c, f, a in (("a", 20, 8), ("b", 12, 12), ("c", 10, 14), ("d", 8, 16))}
+    totals["e"] = {"matches": 10, "xg_for": None, "xg_against": 9}
+    s = ts.season_strength(totals)
+    assert set(s) == {"a", "b", "c", "d"}
+    assert (s["a"]["rank"], s["d"]["rank"], s["a"]["of"]) == (1, 4, 4)
+    assert ts.season_strength({"a": totals["a"]}) == {}

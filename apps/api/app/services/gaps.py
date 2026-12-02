@@ -49,6 +49,7 @@ from app.services.access import Caller, consent_subquery, may_view
 
 from ml.estimates import shrinkage  # noqa: E402
 from ml.pro import gaps as engine  # noqa: E402
+from ml.pro import team_strength  # noqa: E402
 from ml.pro.seasons import SeasonRow  # noqa: E402
 
 
@@ -226,8 +227,10 @@ def club(db: Session, caller: Caller, club_id: uuid.UUID, season: str | None) ->
     people = _people(db, caller, ids)
     clubs = _club_names(db, {team.club} | {c.club for ns in needs.values() for n in ns
                                            for c in n.candidates if c.club})
+    league = {t.club: t.metrics for t in teams if t.competition == team.competition and t.season == season}
     return {
         "club": {"id": team.club, "name": clubs.get(team.club), "competition": team.competition, "season": season},
+        "strength": team_strength.season_strength(league).get(team.club),
         "basic": basic,
         "profile": [
             {"key": m.key, "label": m.label, "value": m.value, "rank": m.rank, "of": m.of, "better": m.better,

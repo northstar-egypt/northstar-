@@ -181,6 +181,14 @@ function ClubMode({ options, attributes }: { options: GapOptions; attributes: Re
             <SectionTitle>
               {data.club.name}, {data.club.competition} {data.club.season}: against the league
             </SectionTitle>
+            {data.strength ? (
+              <p className="mb-3 text-sm text-slate-300">
+                Strength: {data.strength.rank} of {data.strength.of} in the league by chances made and allowed (
+                {data.strength.xgFor.toFixed(2)} xG for, {data.strength.xgAgainst.toFixed(2)} against per match). Ratings
+                like this predicted second-half results better than base rates on real Premier League seasons, but not
+                as well as the bookmakers.
+              </p>
+            ) : null}
             <Table>
               <thead>
                 <tr>

@@ -568,6 +568,27 @@ export interface MeasuringPlan {
   }[];
 }
 
+/** A club's strength in its league season (ml/pro/team_strength.py), from xG per match. */
+export interface ClubStrength {
+  strength: number;
+  rank: number;
+  of: number;
+  xgFor: number;
+  xgAgainst: number;
+}
+
+export interface ClubContext {
+  name: string | null;
+  rank: number | null;
+  of: number | null;
+  xgFor: number | null;
+  xgAgainst: number | null;
+  /** Share of the club's league minutes, 0 to 1. */
+  minutesShare: number;
+  /** Goals plus assists as a share of the club's goals. */
+  goalShare: number | null;
+}
+
 /** GET /players/{id}/estimates: rates against league peers, shrunk by how much has been seen. */
 export interface TalentEstimates {
   /** Newest first. */
@@ -576,6 +597,8 @@ export interface TalentEstimates {
     season: string;
     group: string | null;
     minutes: number;
+    /** The club the season was played for: strength rank from xG for and against, and shares. */
+    club: ClubContext | null;
     measures: {
       key: string;
       label: string;
@@ -896,6 +919,7 @@ export interface GapNeed {
 
 export interface ClubGaps {
   club: { id: string; name: string | null; competition: string; season: string };
+  strength: ClubStrength | null;
   /** The league has basic player seasons only, so the basic analysis was used. */
   basic: boolean;
   profile: {

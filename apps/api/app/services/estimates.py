@@ -12,6 +12,11 @@ For each of the player's basic league seasons (`football.season_basic.v1`, Footy
   estimates is the standard empirical Bayes ranking) and a range from the interval's two ends
   (how far the true rate could plausibly sit from it).
 
+Each season also carries its club's context (`club`): the club's strength rank in that league
+season from its expected goals for and against (ml/pro/team_strength.py, graded on real results
+in ml/README.md, "Team strength and club context"), and the player's share of the club's league
+minutes and of its goals. Absent when the club has no team season on record.
+
 There is no minutes cut-off: a short season is shown, with a wide range and a low weight, which
 is the point. Goalkeepers are not compared on goals and assists, and a group with too few
 peers to fit gets no estimate, with the reason.
@@ -26,11 +31,14 @@ from sqlalchemy.orm import Session
 
 from app.models.enums import ConsentPurpose
 from app.models.performance_entry import PerformanceEntry
+from app.models.organization import Organization
 from app.models.player import Player
+from app.models.team_season_stat import TeamSeasonStat
 from app.services import forecast  # noqa: F401  (puts ml/ on the path)
 from app.services.access import consent_subquery, has_consent
 
 from ml.estimates import shrinkage  # noqa: E402
+from ml.pro import team_strength  # noqa: E402
 
 SCHEMA = "football.season_basic.v1"
 MIN_PEER_MINUTES = 90
@@ -57,6 +65,39 @@ def _season_label(event: str) -> str:
     return event.rsplit(" ", 1)[-1] if event else ""
 
 
+def _club_context(db: Session, entries: list[PerformanceEntry]) -> dict:
+    """{entry id: club context} for the entries whose club has a team season on record."""
+    leagues = {(e.event.rsplit(" ", 1)[0], _season_label(e.event)) for e in entries if e.event}
+    clubs = {e.organization_id for e in entries if e.organization_id}
+    if not leagues or not clubs:
+        return {}
+    totals: dict[tuple[str, str], dict] = defaultdict(dict)
+    for t in db.execute(select(TeamSeasonStat).where(
+            TeamSeasonStat.competition.in_([c for c, _ in leagues]),
+            TeamSeasonStat.season.in_([s for _, s in leagues]))).scalars():
+        totals[(t.competition, t.season)][t.organization_id] = t.metrics
+    names = dict(db.execute(select(Organization.id, Organization.name).where(Organization.id.in_(clubs))).all())
+    out = {}
+    for e in entries:
+        league = (e.event.rsplit(" ", 1)[0], _season_label(e.event)) if e.event else None
+        team = totals.get(league, {}).get(e.organization_id) if league else None
+        if team is None or not team.get("matches"):
+            continue
+        strength = team_strength.season_strength(totals[league]).get(e.organization_id)
+        involved = (e.metrics.get("goals") or 0) + (e.metrics.get("assists") or 0)
+        goals_for = team.get("goals_for")
+        out[e.id] = {
+            "name": names.get(e.organization_id),
+            "rank": strength["rank"] if strength else None,
+            "of": strength["of"] if strength else None,
+            "xg_for": strength["xg_for"] if strength else None,
+            "xg_against": strength["xg_against"] if strength else None,
+            "minutes_share": round(min(1.0, e.metrics.get("minutes_played", 0) / (90 * team["matches"])), 3),
+            "goal_share": round(involved / goals_for, 3) if goals_for else None,
+        }
+    return out
+
+
 def player_estimates(db: Session, player: Player) -> dict:
     if not has_consent(db, player.id, ConsentPurpose.ANALYTICS.value):
         return {"seasons": [], "note": "Analytics consent is not in effect for this player, so they are not "
@@ -76,12 +117,14 @@ def player_estimates(db: Session, player: Player) -> dict:
         if entry.player_id in consented and group and entry.metrics.get("minutes_played", 0) >= MIN_PEER_MINUTES:
             peers_by[(entry.event, group)].append((entry.player_id, entry.metrics))
 
+    context = _club_context(db, mine)
     seasons = []
     for entry in mine:
         group = entry.metrics.get("position_group")
         minutes = entry.metrics.get("minutes_played", 0)
         base = {"competition": entry.event.rsplit(" ", 1)[0], "season": _season_label(entry.event),
-                "group": group, "minutes": minutes, "measures": [], "note": None}
+                "group": group, "minutes": minutes, "measures": [], "note": None,
+                "club": context.get(entry.id)}
         if group == "goalkeeper":
             base["note"] = "Goalkeepers are not compared on goals and assists."
             seasons.append(base)

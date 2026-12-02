@@ -86,6 +86,16 @@ def _interval(rows, f, reps=2000, seed=0):
     return vals[int(0.025 * reps)], vals[int(0.975 * reps) - 1]
 
 
+def _spearman(a: list[float], b: list[float]) -> float:
+    def ranks(v):
+        order = sorted(range(len(v)), key=lambda i: v[i])
+        r = [0] * len(v)
+        for pos, i in enumerate(order):
+            r[i] = pos
+        return r
+    return st.correlation(ranks(a), ranks(b))
+
+
 def _rate(p: dict) -> float | None:
     mins = p.get("minutes_played_overall") or 0
     pens = p.get("penalty_goals")
@@ -176,6 +186,25 @@ def main(argv: list[str] | None = None) -> int:
     for a, b in (("ratings on xG", "base rates"), ("ratings on xG", "ratings on goals"), ("ratings on xG", "bookmakers")):
         lo, hi = _interval(rows, lambda rs, a=a, b=b: _scores(rs, a)["log loss"] - _scores(rs, b)["log loss"])
         print(f"  log loss, {a} minus {b}: {lo:+.3f} to {hi:+.3f} (95%, resampling matches)")
+
+    # The app rates from season totals (season_strength); check it ranks teams as the match model does.
+    from ml.pro import team_strength as ts
+    rhos = []
+    for sid in EPL:
+        ms = ts.completed(seasons[sid]["matches"])
+        full = ts.fit(ms)
+        totals = {}
+        for m in ms:
+            for me, them, club in (("a", "b", m["homeID"]), ("b", "a", m["awayID"])):
+                t = totals.setdefault(club, {"matches": 0, "xg_for": 0.0, "xg_against": 0.0})
+                t["matches"] += 1
+                t["xg_for"] += m[f"team_{me}_xg"]
+                t["xg_against"] += m[f"team_{them}_xg"]
+        simple = ts.season_strength(totals)
+        clubs = sorted(simple)
+        rhos.append(_spearman([full.strength(c) for c in clubs], [simple[c]["strength"] for c in clubs]))
+    print(f"  season totals against the match model, rank correlation per season: "
+          f"{min(rhos):.3f} to {max(rhos):.3f}")
 
     pairs, fitted = part_b(seasons)
     test = [r for r in pairs if r["pair"] >= TRAIN_PAIRS]
