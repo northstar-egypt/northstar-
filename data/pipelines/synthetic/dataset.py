@@ -25,6 +25,7 @@ from datetime import timedelta
 
 from .accounts import generate_audit_log, generate_consents, generate_users
 from .attrition import apply_attrition
+from .pathway import outcomes as pathway_outcomes
 from .affiliations import generate_affiliations
 from .config import GeneratorConfig
 from .ground_truth import build as build_ground_truth
@@ -167,6 +168,8 @@ def build_dataset(config: GeneratorConfig) -> Dataset:
     ds.ground_truth["football_skills"] = {
         str(p.id): {a: round(v, 4) for a, v in p.skill_levels(reference).items()} for p in football
     }
+    # Who reaches the professional game (pathway.py): answer key only, its own stream.
+    ds.ground_truth["pathway"] = pathway_outcomes(config, ds.profiles)
     ds.ground_truth["football_progress_6m"] = {
         str(p.id): round(p.development(reference) / p.development(reference - timedelta(days=182)) - 1, 4)
         for p in football
