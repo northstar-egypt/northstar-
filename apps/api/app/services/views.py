@@ -30,6 +30,7 @@ from app.models.performance_entry import PerformanceEntry
 from app.models.player import Player
 from app.models.player_organization import PlayerOrganization
 from app.services import cohort, flags, forecast, merge, pro_compare, radar, rating
+from app.services.writes import TEST_DAY
 from app.services.access import (
     Caller,
     consent_complete,
@@ -225,6 +226,32 @@ def build_squad(db: Session, caller: Caller, stmt: Select) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 
+def _test_day(db: Session, player: Player, reference, age: float | None, analysed: bool) -> list[dict]:
+    """Each test-day result: latest, the one before, and the age-group percentile (only with
+    analytics consent and a big enough cohort; the result itself is shown either way)."""
+    out = []
+    for metric, group, how in TEST_DAY:
+        series = measurement_series(db, [player.id], metric).get(player.id, [])
+        if not series:
+            continue
+        label, unit, higher_is_better = cohort.METRIC_DEFINITIONS[metric]
+        at, value = series[-1]
+        percentile = population = None
+        if analysed and age is not None:
+            observations, age_low, age_high = reference.cohort_for(metric, player.sex, age)
+            if len(observations) >= cohort.MIN_COHORT:
+                percentile = cohort.percentile_of(observations, value)
+                population = cohort.population_label(player.sex, age_low, age_high, len(observations))
+        out.append({
+            "metric": metric, "group": group, "label": label, "unit": unit, "how": how,
+            "higher_is_better": higher_is_better, "value": value, "measured_at": at,
+            "previous": series[-2][1] if len(series) > 1 else None,
+            "previous_at": series[-2][0] if len(series) > 1 else None,
+            "percentile": percentile, "population": population,
+        })
+    return out
+
+
 def build_profile(db: Session, caller: Caller, player: Player) -> dict:
     """Everything the player profile screen renders, already filtered for the caller."""
     today = date.today()
@@ -289,6 +316,8 @@ def build_profile(db: Session, caller: Caller, player: Player) -> dict:
                 }
             )
 
+    test_day = _test_day(db, player, reference, age, analysed=percentiles_note is None)
+
     performance = list(
         db.execute(
             select(PerformanceEntry)
@@ -348,6 +377,9 @@ def build_profile(db: Session, caller: Caller, player: Player) -> dict:
         "percentiles": percentiles,
         # Why there are no percentiles, when the reason is not just a thin cohort.
         "percentiles_note": percentiles_note,
+        # The academy test day (writes.TEST_DAY): latest result per test, the one before it, and
+        # the percentile in the age group when the cohort is big enough.
+        "test_day": test_day,
         # Table tennis only: share of points against an average opponent, with its range, or
         # null plus the reason when there is not enough to rate from. See services/rating.py.
         "rating": rating.player_rating(db, player),

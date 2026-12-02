@@ -373,6 +373,36 @@ export interface ProfileSummary {
   pending?: boolean;
 }
 
+/** One academy test-day result (GET /players/{id}, `testDay`). */
+export interface TestResult {
+  metric: string;
+  /** "skill" (dribbling, passing) or "physical" (speed, agility, jump, endurance). */
+  group: "skill" | "physical";
+  label: string;
+  unit: string;
+  how: string;
+  higherIsBetter: boolean;
+  value: number;
+  measuredAt: string;
+  previous: number | null;
+  previousAt: string | null;
+  /** Against the age group; null without analytics consent or with too few peers. */
+  percentile: number | null;
+  population: string | null;
+}
+
+/** GET /test-day: a test as the coach's form shows it. */
+export interface TestDefinition {
+  metric: string;
+  group: "skill" | "physical";
+  label: string;
+  unit: string;
+  how: string;
+  higherIsBetter: boolean;
+  plausibleLow: number;
+  plausibleHigh: number;
+}
+
 export interface PlayerProfile {
   player: Player;
   organizationName: string | null;
@@ -383,6 +413,8 @@ export interface PlayerProfile {
   percentiles: Percentile[];
   /** Why there are no percentiles when they are withheld on purpose (analytics consent). */
   percentilesNote?: string | null;
+  /** The academy test day: latest result per test. */
+  testDay?: TestResult[];
   /** Null for sports without a rating. */
   rating?: Rating | null;
   performance: PerformanceSection[];

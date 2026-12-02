@@ -164,6 +164,7 @@ Each planted player carries exactly one label, so the answer key is unambiguous.
 | `affiliations.py` | Affiliation history, built so overlaps cannot occur. |
 | `accounts.py` | Users, consent, audit log. |
 | `planted.py` | The three planted case types. |
+| `test_day.py` | The academy test day: slalom dribble, Loughborough passing test, 30 m sprint, 5-0-5 agility, jump and Yo-Yo, twice a season for academy footballers. Skill tests follow football skill on the day; physical tests follow maturity and the `physical` level. Age norms are rounded from published youth data, plausible rather than fitted. Its own random stream: every other row is unchanged. |
 | `attrition.py` | Optional simulated release at 14, on its own random stream. |
 | `ground_truth.py` | The answer key, and the helpers that turn it into label vectors. |
 | `dataset.py` | Orchestration, in dependency order. |

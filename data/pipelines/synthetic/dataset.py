@@ -30,6 +30,7 @@ from .affiliations import generate_affiliations
 from .config import GeneratorConfig
 from .ground_truth import build as build_ground_truth
 from .measurements import generate_measurements
+from .test_day import generate_test_days
 from .orm import enums
 from .organizations import generate_organizations
 from .performance import generate_performance_entries
@@ -121,6 +122,8 @@ def build_dataset(config: GeneratorConfig) -> Dataset:
         rng, config, ds.profiles, ds.performance_entries, cases.fraud
     )
     ds.performance_entries += injected
+    # The academy test day, on its own stream: every row above is the same without it.
+    ds.measurements += generate_test_days(config, ds.profiles, ds.users)
     releases = []
     if config.attrition:
         # Last among the row generators, and on its own random stream, so the default

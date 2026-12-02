@@ -107,3 +107,31 @@ def list_sports(caller: Caller = Depends(current_user)) -> list[SportOut]:
         )
         for module in sports.registry().values()
     ]
+
+
+class TestDefinitionOut(CamelModel):
+    metric: str
+    group: str
+    label: str
+    unit: str
+    how: str
+    higher_is_better: bool
+    plausible_low: float
+    plausible_high: float
+
+
+@router.get("/test-day", response_model=list[TestDefinitionOut])
+def test_day(caller: Caller = Depends(current_user)) -> list[TestDefinitionOut]:
+    """The academy test day's tests, in the order a coach runs them (services/writes.TEST_DAY).
+    Results are logged as measurements through POST /players/{id}/measurements."""
+    from app.services import cohort
+    from app.services.writes import METRICS, TEST_DAY
+
+    out = []
+    for metric, group, how in TEST_DAY:
+        label, unit, higher = cohort.METRIC_DEFINITIONS[metric]
+        spec = METRICS[metric]
+        out.append(TestDefinitionOut(metric=metric, group=group, label=label, unit=unit, how=how,
+                                     higher_is_better=higher, plausible_low=spec.plausible_low,
+                                     plausible_high=spec.plausible_high))
+    return out

@@ -70,10 +70,44 @@ METRICS: dict[str, MetricSpec] = {
                             possible_low=10, possible_high=350),
     "sprint_10m_s": MetricSpec(unit="s", plausible_low=1.4, plausible_high=3.5,
                                possible_low=0.8, possible_high=10),
+    # The test day (TEST_DAY below).
+    "sprint_30m_s": MetricSpec(unit="s", plausible_low=3.6, plausible_high=7.5,
+                               possible_low=2.5, possible_high=15),
+    "agility_505_s": MetricSpec(unit="s", plausible_low=1.9, plausible_high=3.8,
+                                possible_low=1.2, possible_high=8),
+    "cmj_cm": MetricSpec(unit="cm", plausible_low=12, plausible_high=65,
+                         possible_low=3, possible_high=100),
+    "yoyo_ir1_m": MetricSpec(unit="m", plausible_low=120, plausible_high=3200,
+                             possible_low=40, possible_high=4000),
+    "dribble_slalom_s": MetricSpec(unit="s", plausible_low=7, plausible_high=28,
+                                   possible_low=4, possible_high=60),
+    "lspt_s": MetricSpec(unit="s", plausible_low=35, plausible_high=110,
+                         possible_low=25, possible_high=200),
 }
 
 # How a metric reads in a sentence a coach sees.
-METRIC_WORDS = {"height_cm": "height", "weight_kg": "weight", "sprint_10m_s": "10 m sprint time"}
+METRIC_WORDS = {
+    "height_cm": "height", "weight_kg": "weight", "sprint_10m_s": "10 m sprint time",
+    "sprint_30m_s": "30 m sprint time", "agility_505_s": "5-0-5 agility time", "cmj_cm": "jump height",
+    "yoyo_ir1_m": "Yo-Yo distance", "dribble_slalom_s": "slalom dribble time", "lspt_s": "passing test time",
+}
+
+# The academy test day: standard field tests a coach can run with a stopwatch, cones and a
+# phone, twice a season. Football skill is tested directly (dribbling, passing), and the
+# physical tests are kept apart from it because they rise with maturity: a late maturer's
+# physical numbers will come, his skill numbers are already his. Each test is a measurement
+# row like height (one per player, test and date), so a new test is a new line here and in
+# cohort.METRIC_DEFINITIONS, not a migration. (key, group, how it is run)
+TEST_DAY = (
+    ("dribble_slalom_s", "skill", "Slalom dribble round the academy's fixed cone course, ball at the feet, "
+                                  "best of two runs. Keep the course the same every time."),
+    ("lspt_s", "skill", "Loughborough Soccer Passing Test: total time for 16 passes to the four target "
+                        "areas, with the test's penalty seconds for errors added."),
+    ("sprint_30m_s", "physical", "30 m sprint from a standing start, best of two runs."),
+    ("agility_505_s", "physical", "5-0-5 agility: turn on the line and sprint back 5 m, best of two runs."),
+    ("cmj_cm", "physical", "Countermovement jump, hands on hips, best of three (jump mat or phone app)."),
+    ("yoyo_ir1_m", "physical", "Yo-Yo Intermittent Recovery Test level 1: total distance in metres."),
+)
 
 # Peak adolescent growth is around 10 cm a year, so 2.5 cm a month is already a fast spurt
 # sustained. Matches the ceiling the add player screen uses on the client.
