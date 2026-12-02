@@ -41,7 +41,7 @@ Published numbers must not move silently. `ml/run_results_check.py` re-runs each
 file publishes, with the command this file gives, reads the published number from this file and
 today's number from the evaluation's output, and prints every one that differs; the exit code is
 1 if any does. Today's value is rounded half up to the number of decimals written here before
-comparing (0.285 matches 0.29). It covers **318 numbers from 23 evaluations**, the headline
+comparing (0.285 matches 0.29). It covers **316 numbers from 23 evaluations**, the headline
 numbers of every section that runs on synthetic data. It only knows where each number is: the
 published values are read from this file, so a number edited here is checked as edited. Its
 tests (`ml/tests/test_results_check.py`) check in seconds that every one of those places still
@@ -2273,11 +2273,11 @@ same academy position group.
 ```
 python -m ml.next_pro_eval
  seed  pros  overlap of top 10  by chance
-  101   164             63.6%      47.4%
-  202   158             57.5%      33.6%
-  303   163             58.6%      38.4%
-  404   153             57.3%      36.8%
-  505   159             60.5%      38.8%
+  101   164             66.3%      46.0%
+  202   158             61.1%      34.1%
+  303   163             61.2%      37.9%
+  404   153             58.6%      39.2%
+  505   159             60.3%      36.8%
 ```
 
 About six of ten names stay when the half season changes, against about four by chance: above
@@ -2289,8 +2289,13 @@ chance, far from fixed. Height is not in this check (the evaluation data has no 
   defenders are compared on tackles and passing only and goalkeepers are not matched.
 - FootyStats seasons (`season_basic.v1`) have no shots or passes, so a professional with only
   those gets a note, not a list.
-- The synthetic academy draws a child's statistics from position and one hidden ability only, so
-  in this data "style" is mostly level within the position. Real records have more style to find.
+- The synthetic academy now gives each child five separate football skills (finishing, creating,
+  passing, defending, physical) that develop with age (#134), so two children of the same level
+  can play differently and "style" is more than level within the position. With those skills the
+  overlap rose on four seeds of five (mean 59.5% before, 61.5% now, against 38.8% by chance), so
+  the lists follow style a little more closely. They are still far from fixed: about four names
+  in ten change with the half season. The skills are our own invention, so real records may hold
+  more style, or less, than this data does.
 - A high match says two styles are alike, not that the child will reach the professional's level.
 
 ## Assistant
