@@ -438,6 +438,25 @@ The model against the football baselines, 95% intervals resampling datasets:
   turning professional", the scores need calibrating against the answer key; that is the next step,
   with the app card.
 
+## Where scouts should go (2026-12-02)
+
+`python -m ml.run_scouting_eval`. Scouts based in Cairo; a visit sees an academy's players and
+costs one day plus one per 250 km. The pathway model's chances (calibrated on 101, 202, 303)
+choose academies by a knapsack (scipy milp). Five reported seeds at 8,000 players, spread over 120
+academies in the 27 governorates by population (the network is built by the evaluation, players
+at random). Future professionals seen, summed over seeds:
+
+| scout-days | nearest first (today) | biggest first | spread by population | **pathway** | oracle |
+| --- | --- | --- | --- | --- | --- |
+| 30 | 437 | 461 | 335 | **543** | 730 |
+| 60 | 868 | 850 | 682 | **988** | 1185 |
+| 120 | 1578 | 1527 | 1428 | **1606** | 1676 |
+
+At 30 days "nearest first" sees 13 future pros outside Greater Cairo and Alexandria; the pathway
+knapsack sees 344. The gain is largest when days are scarce and fades as the budget covers most
+academies. Limits: academies are equal in expectation and talent is spread evenly, so the gain
+comes from the model's player scores and travel costs, not from real differences between regions.
+
 ## Height forecasts, v1
 
 ```bash
