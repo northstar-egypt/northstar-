@@ -106,6 +106,7 @@ import random
 import sys
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from fractions import Fraction
 from functools import cached_property
 from pathlib import Path
 
@@ -702,12 +703,19 @@ def gain_interval(
     return (f1_gains[low], f1_gains[high]), (flag_gains[low], flag_gains[high])
 
 
+def _exact_f1(score: Score) -> Fraction:
+    """F1 as a fraction. `Score.f1` divides several times, so two equal F1s can differ in their
+    last digit, which would count a tied dataset as won or lost."""
+    of = 2 * score.tp + score.fp + score.fn
+    return Fraction(2 * score.tp, of) if of else Fraction(0)
+
+
 def _compare(row: Row, rule_row: Row) -> str:
     won = lost = 0
     for mine, theirs in zip(row.per_seed, rule_row.per_seed):
-        if mine.f1 > theirs.f1:
+        if _exact_f1(mine) > _exact_f1(theirs):
             won += 1
-        elif mine.f1 < theirs.f1:
+        elif _exact_f1(mine) < _exact_f1(theirs):
             lost += 1
     return f"{won} / {lost} / {len(row.per_seed) - won - lost}"
 

@@ -332,6 +332,22 @@ def test_the_report_puts_the_rule_first_and_breaks_results_down(frozen):
     assert "| rule |" in text and "By stated age" in text and "by birth quarter" in text
 
 
+def test_two_equal_f1s_are_a_tie_however_they_round():
+    """Seed 1000 of the 2026-11-29 report: 6 caught, 3 false, 3 missed and 5, 1, 4 both have an F1
+    of exactly 2/3, but `Score.f1` divides several times and the two differ in the last digit, so
+    the tie was counted as a win for the model."""
+    from ml.evaluation.metrics import Score
+
+    rule, model = Score("rule", 6, 3, 3, 88), Score("model", 5, 1, 4, 90)
+    assert rule.f1 != model.f1 and round(rule.f1, 12) == round(model.f1, 12)
+    for mine, theirs in ((model, rule), (rule, model)):
+        assert learned._compare(learned.Row("a", [mine]), learned.Row("b", [theirs])) == "0 / 0 / 1"
+    # Real differences still count, and a dataset with nothing planted or flagged is a tie.
+    better, empty = Score("better", 7, 1, 2, 90), Score("empty", 0, 0, 0, 100)
+    assert learned._compare(learned.Row("a", [better, empty]), learned.Row("b", [rule, empty])) == "1 / 0 / 1"
+    assert learned._compare(learned.Row("a", [rule]), learned.Row("b", [better])) == "0 / 1 / 0"
+
+
 def test_the_gain_interval_is_paired_and_brackets_the_observed_gain():
     from ml.evaluation.metrics import Score
 
