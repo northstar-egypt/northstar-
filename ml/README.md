@@ -2622,16 +2622,18 @@ later rows are removed. At 1000 players x 5:
 | --- | --- | --- |
 | small players with an outcome | 87% | 70% |
 | late bloomer recall, scored on everyone | 18% | 16% |
-| late bloomer recall, scored on stayers only | 17% | 15% |
-| players observed to catch up | 34 | 33 |
+| late bloomer recall, scored on stayers only | 17% | 17% |
+| players observed to catch up | 34 | 32 |
 
 The effect we expected, a backtest on the stayers overstating recall, **did not appear**:
 released late bloomers were flagged at about the same rate as the ones who stayed, so dropping
 them left the rate where it was. What release did do is cost about one in six of the evaluable
 players (410 down to 344). Before growth timing it also cost about a sixth of the observed
-success stories (46 down to 38); with growth timing that loss did not appear (34 down to 33),
+success stories (46 down to 38); with growth timing that loss did not appear (34 down to 32),
 so that finding does not hold up and is no longer claimed. On real data, the risk to plan for
-is fewer cases than the cohort size suggests. The report always prints how many
+is fewer cases than the cohort size suggests. (With release, stayers-only recall was 15% and 33
+players caught up until 2026-12-02, when the release draws got their own random stream; they
+had been sharing the football skills' stream.) The report always prints how many
 players have no outcome and how they compare with the rest.
 
 ### Running it on real data
