@@ -30,6 +30,12 @@ function Change({ r }: { r: TestResult }) {
   );
 }
 
+/** The share of the age group this result beats, so a bigger number is always better (a fast time too). */
+function beats(r: TestResult): number | null {
+  if (r.percentile === null) return null;
+  return Math.round(r.higherIsBetter ? r.percentile : 100 - r.percentile);
+}
+
 function Group({ title, results }: { title: string; results: TestResult[] }) {
   if (!results.length) return null;
   return (
@@ -43,15 +49,15 @@ function Group({ title, results }: { title: string; results: TestResult[] }) {
             </span>
             <span className="tabular-nums text-sm text-slate-400">
               {num(r.value, digits(r.unit))} {r.unit}
-              {r.percentile !== null ? (
-                <span className="ml-2 font-semibold text-slate-200">{ordinal(r.percentile)}</span>
+              {beats(r) !== null ? (
+                <span className="ml-2 font-semibold text-slate-200">{ordinal(beats(r)!)}</span>
               ) : null}
             </span>
           </div>
-          {r.percentile !== null ? <PercentileBar percentile={r.percentile} higherIsBetter={r.higherIsBetter} /> : null}
+          {beats(r) !== null ? <PercentileBar percentile={beats(r)!} higherIsBetter /> : null}
           <span className="text-[0.7rem] text-slate-500">
-            {r.percentile !== null
-              ? `Better than ${Math.round(r.higherIsBetter ? r.percentile : 100 - r.percentile)}% of ${r.population}. `
+            {beats(r) !== null
+              ? `Better than ${beats(r)}% of ${r.population}. `
               : "No age-group comparison yet. "}
             Tested {shortDate(r.measuredAt)}. <Change r={r} />
           </span>
