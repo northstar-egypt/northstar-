@@ -2113,11 +2113,42 @@ each: 50 of the 673 strong links (0.9 and above), all 39 weaker links, 50 of the
 linked whose whole name after the given name matches, and 50 of the 2,563 not linked that share
 most of the name. A person marks each pair same, different or unsure, **without seeing the
 engine's score**. Each stratum is weighted by its size, which gives precision and recall on real
-players with bootstrap intervals; pairs sharing less than most of the name are taken to be
-different people, so recall is over the sampled strata. The integrity board's decisions are
-counted beside it, not in it: reviewers choose which cases to decide, so they are not a random
-sample. **The 189 pairs are drawn and not yet labelled; this section reports the result when
-they are, whatever it is.**
+players; the 95% intervals come from posterior draws of each stratum's share. Pairs sharing
+less than most of the name are taken to be different people, so recall is over the sampled
+strata. The integrity board's decisions are counted beside it, not in it: reviewers choose
+which cases to decide, so they are not a random sample.
+
+All 189 pairs are labelled (66 same, 123 different, none unsure), from public career records:
+clubs, national teams and dates of birth. They were labelled with an AI assistant, and a second
+pass on 30 of them, checked against those records without the first labels in view, agreed on
+all 30. That is one labeller twice, not two labellers, so it shows the labels are consistent,
+not that a second person would agree.
+
+```bash
+python -m ml.run_identity_labels score --labels D:/northstar-data/identity-labels
+```
+
+| stratum | size | labelled | same | share (95% interval) |
+| --- | --- | --- | --- | --- |
+| linked, 0.9 and above | 673 | 50 | 45 | 90.0% (78.6% to 95.7%) |
+| linked, under 0.9 | 39 | 39 | 8 | 20.5% (10.8% to 35.5%) |
+| not linked, whole name after the given name matches | 69 | 50 | 13 | 26.0% (15.9% to 39.6%) |
+| not linked, most of the name matches | 2,563 | 50 | 0 | 0.0% (0.0% to 7.1%) |
+
+**On real players the engine's precision is 86.2% (76.4% to 92.1%) and its recall 97.2% (80.5%
+to 97.8%).**
+
+- **Weak links are mostly wrong.** Only 8 of the 39 links under 0.9 are one player. A link
+  under 0.9 should go to a reviewer, never be merged on its own.
+- **The 5 wrong strong links** share a given name and one surname (David Silva and David López
+  Silva, Nicolás Ibáñez and Nicolás Tagliafico), or are two players with one name (the two
+  Aaron Ramseys).
+- **The missed pairs are the diaspora tier.** Of the 13 missed true pairs, 9 are players born
+  in one country who play for another (Mbeumo, Haller, Semenyo, Souttar, Diop): the two sources
+  record different nationalities and the StatsBomb record has no date of birth to outweigh it.
+  Three are one player under two FootyStats ids with birth dates months apart, and one is Kyle
+  Walker under his full and his short name. This is the
+  case NorthStar most needs, and the next fix should go there.
 
 A bug this surfaced, fixed here: app/names.py looped forever on a Latin word with a y after a
 y read as a vowel ("Pryyma", a StatsBomb player). Any name search that met that name hung the
