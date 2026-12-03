@@ -1002,7 +1002,12 @@ does not show they forecast better.
   independent. The intervals resample players, not rows, for that reason.
 - Mixing in another league (Liga MX is in the test key) would mix different age profiles, so it
   is left out. Nothing here says the Egyptian league has the same curve.
-- A mid-season transfer inside the league is one row for the season, so no player is counted twice.
+- FootyStats sometimes lists one player under two ids in the same season, with his minutes split
+  between them (22 players in 2024/25, found when the data was checked; 579 rows were used that
+  season). Nothing in the file links the two ids, so the code counts each id as a player with
+  partial minutes. Those rows have a minutes share that is too low, and a pair built from one of
+  the ids can look like a large change in minutes. It is a small number of rows and this work did
+  not re-run the numbers with the ids merged, so it does not say by how much they move.
 
 **How to reproduce.** `python -m ml.run_age_curve_eval --cache-dir <your FootyStats cache>`.
 Tests: `pytest -q ml/tests/test_age_curves.py`.

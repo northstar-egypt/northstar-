@@ -183,9 +183,10 @@ def load_records(cache_dir: Path, season_ids=PREMIER_LEAGUE_SEASON_IDS) -> tuple
     """Read the Premier League seasons from a FootyStats cache (see data/pipelines/footystats).
 
     The cache holds data about real people, so a folder inside the repository is refused, the
-    same rule the download script applies. A player id appearing twice in one season (a mid-season
-    move inside the league) is one row in FootyStats; if it ever appears twice the first is kept
-    and the other counted, so no player is counted twice in a season.
+    same rule the download script applies. If the same player id appears twice in one season the
+    first row is kept and the other counted. FootyStats can also list one real player under two
+    different ids in a season, with his minutes split between them; nothing links the ids, so such a
+    player is counted as two players with partial minutes (see the limits in ml/README.md).
     """
     from data.pipelines.footystats.fetch import check_outside_repo
 
@@ -233,8 +234,8 @@ class Pair:
 
 def consecutive_pairs(records: list[SeasonRecord]) -> list[Pair]:
     """Every player's pairs of seasons one year apart. A player is in at most one row per season,
-    so a mid-season move inside the league cannot make a pair twice. The position and age are
-    those of the first season."""
+    so one id cannot make a pair twice (a real player listed under two ids is two players here).
+    The position and age are those of the first season."""
     by_key = {(r.player_id, r.start_year): r for r in records}
     pairs = []
     for (player_id, year), first in by_key.items():
