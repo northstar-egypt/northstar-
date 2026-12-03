@@ -263,6 +263,34 @@ def test_the_estimate_weights_each_stratum_by_its_size(tmp_path):
     assert lo < 0.5 < hi
 
 
+def test_a_new_engine_is_scored_on_the_old_sample(tmp_path):
+    """Given the old engine's own links, `rescore` gives `score`'s estimate. A new engine that
+    also links the true near miss (p4) and drops a wrong strong link (p1) is scored for it."""
+    pairs, rows = {}, []
+    for i, (k, same) in enumerate([("linked-strong", "yes"), ("linked-strong", "no"), ("linked-strong", "yes"),
+                                   ("linked-strong", "no"), ("near-whole-name", "yes"), ("near-whole-name", "no")]):
+        pairs[f"p{i}"] = {"stratum": k, "a": f"a{i}", "b": f"b{i}"}
+        rows.append({"pair_id": f"p{i}", "same_person": same})
+    meta = {"strata": {"linked-strong": {"size": 100}, "linked-weak": {"size": 0},
+                       "near-whole-name": {"size": 40}, "near-most-name": {"size": 0}},
+            "pairs": pairs, "m_file": ""}
+    (tmp_path / "sample.json").write_text(json.dumps(meta), encoding="utf-8")
+    with (tmp_path / "pairs.csv").open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["pair_id", "same_person"])
+        w.writeheader()
+        w.writerows(rows)
+    old = {(f"a{i}", f"b{i}") for i in range(4)}
+    same = labels.rescore(tmp_path, old, reps=200)["point"]
+    assert (same["precision"], same["recall"]) == pytest.approx((0.5, 50 / 70))
+    new = labels.rescore(tmp_path, {("a0", "b0"), ("a2", "b2"), ("a3", "b3"), ("b4", "a4")}, reps=200)
+    # strong: 2 of 4 linked and true, 1 linked and wrong; near: 1 of 2 linked and true.
+    assert new["point"]["true_linked"] == pytest.approx(50 + 20)
+    assert new["point"]["wrong_linked"] == pytest.approx(25)
+    assert new["point"]["missed"] == pytest.approx(0)
+    assert new["moved"] == {("linked-strong", "now not linked", "different"): 1,
+                            ("near-whole-name", "now linked", "same"): 1}
+
+
 def test_a_rare_word_counts_for_more_than_a_common_one():
     records = [rec(f"x{i}", f"Ahmed Silva{'' if i % 2 else ' Junior'}") for i in range(40)]
     records += [rec("r", "Nabil Qozmarwi"), rec("q", "Nabil Qozmarwi", nat=("NL",))]

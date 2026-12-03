@@ -2150,6 +2150,34 @@ to 97.8%).**
   Walker under his full and his short name. This is the
   case NorthStar most needs, and the next fix should go there.
 
+**A fix tried for them, not adopted (2026-12-03).** The name matcher reads by sound, so Arabic
+meets Latin; it also lets "Juraj Kucka" meet "Coke" and "Tim Krul" meet "Tom Carroll", as
+strongly as an identical spelling. The missed dual nationals are all spelled identically, so the
+name and given-name levels were split into spelled the same and only sounding the same, with m
+refitted on the calibration seeds. A new engine is scored on the sample drawn for the old one with
+`rescore` (below), which given the old engine's links returns the published estimate exactly.
+
+| | before | with the split |
+| --- | --- | --- |
+| real labels: precision, recall | 86.2%, 97.6% | 86.4%, 98.5% |
+| real anchors with different nationalities, linked | 14 of 21 | 18 of 21 |
+| real links certainly wrong (two StatsBomb records) | 86 | 112 |
+| generated hard world, Latin clones found | 80.5% | 79.3% |
+| diaspora submissions: Latin spelling caught, day and month swapped caught | 99%, 88% | 93%, 62% |
+
+It finds four more dual nationals, and pays for them in more links between different players
+who share a spelling, and in weaker Arabic-to-Latin matching, which the diaspora submission
+check depends on. Not adopted. The missing evidence is a date of birth on the StatsBomb side;
+more weight on the name cannot stand in for it.
+
+```bash
+python -m ml.run_identity_labels rescore --labels D:/northstar-data/identity-labels \
+    --export D:/northstar-data/export-dec03       # the engine as it is now, on the labelled sample
+```
+
+The labels point at record ids, so `--export` must be the export the sample was drawn from (here
+the demo database of 2026-12-03, before it was regenerated).
+
 A bug this surfaced, fixed here: app/names.py looped forever on a Latin word with a y after a
 y read as a vowel ("Pryyma", a StatsBomb player). Any name search that met that name hung the
 API worker; the first run of the engine on the demo database ran out of memory on it.
