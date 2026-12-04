@@ -23,13 +23,14 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app import regions, sports
-from app.models.enums import ConsentPurpose, PlayerStatus
+from app.models.enums import ConsentPurpose, PeriodType, PlayerStatus
 from app.models.measurement import Measurement
 from app.models.organization import Organization
 from app.models.performance_entry import PerformanceEntry
 from app.models.player import Player
 from app.models.player_organization import PlayerOrganization
-from app.services import cohort, flags, forecast, merge, rating
+from app.services import cohort, flags, forecast, merge, pro_compare, radar, rating
+from app.services.writes import TEST_DAY
 from app.services.access import (
     Caller,
     consent_complete,
@@ -178,6 +179,18 @@ def build_squad(db: Session, caller: Caller, stmt: Select) -> list[dict]:
     )
 
     today = date.today()
+    best = radar.strengths(db, players, today)
+    recent = dict(
+        db.execute(
+            select(PerformanceEntry.player_id, func.count())
+            .where(PerformanceEntry.player_id.in_(player_ids))
+            .where(PerformanceEntry.period_type == PeriodType.MATCH.value)
+            .where(PerformanceEntry.period_start >= today - timedelta(days=90))
+            .group_by(PerformanceEntry.player_id)
+        ).all()
+        if player_ids
+        else []
+    )
     rows: list[dict] = []
     for player in players:
         series = heights.get(player.id, [])
@@ -187,6 +200,8 @@ def build_squad(db: Session, caller: Caller, stmt: Select) -> list[dict]:
             {
                 "player": player,
                 "age_label": cohort.age_label(player.date_of_birth, today),
+                "strength": best.get(str(player.id)),
+                "matches_last_90_days": recent.get(player.id, 0),
                 "height_cm": latest_value(series),
                 "days_since_last_log": (today - logged_on).days if logged_on else None,
                 "height_trend": [value for _, value in series[-TREND_POINTS:]],
@@ -209,6 +224,32 @@ def build_squad(db: Session, caller: Caller, stmt: Select) -> list[dict]:
 # ---------------------------------------------------------------------------
 # Player profile
 # ---------------------------------------------------------------------------
+
+
+def _test_day(db: Session, player: Player, reference, age: float | None, analysed: bool) -> list[dict]:
+    """Each test-day result: latest, the one before, and the age-group percentile (only with
+    analytics consent and a big enough cohort; the result itself is shown either way)."""
+    out = []
+    for metric, group, how in TEST_DAY:
+        series = measurement_series(db, [player.id], metric).get(player.id, [])
+        if not series:
+            continue
+        label, unit, higher_is_better = cohort.METRIC_DEFINITIONS[metric]
+        at, value = series[-1]
+        percentile = population = None
+        if analysed and age is not None:
+            observations, age_low, age_high = reference.cohort_for(metric, player.sex, age)
+            if len(observations) >= cohort.MIN_COHORT:
+                percentile = cohort.percentile_of(observations, value)
+                population = cohort.population_label(player.sex, age_low, age_high, len(observations))
+        out.append({
+            "metric": metric, "group": group, "label": label, "unit": unit, "how": how,
+            "higher_is_better": higher_is_better, "value": value, "measured_at": at,
+            "previous": series[-2][1] if len(series) > 1 else None,
+            "previous_at": series[-2][0] if len(series) > 1 else None,
+            "percentile": percentile, "population": population,
+        })
+    return out
 
 
 def build_profile(db: Session, caller: Caller, player: Player) -> dict:
@@ -275,6 +316,8 @@ def build_profile(db: Session, caller: Caller, player: Player) -> dict:
                 }
             )
 
+    test_day = _test_day(db, player, reference, age, analysed=percentiles_note is None)
+
     performance = list(
         db.execute(
             select(PerformanceEntry)
@@ -334,6 +377,9 @@ def build_profile(db: Session, caller: Caller, player: Player) -> dict:
         "percentiles": percentiles,
         # Why there are no percentiles, when the reason is not just a thin cohort.
         "percentiles_note": percentiles_note,
+        # The academy test day (writes.TEST_DAY): latest result per test, the one before it, and
+        # the percentile in the age group when the cohort is big enough.
+        "test_day": test_day,
         # Table tennis only: share of points against an average opponent, with its range, or
         # null plus the reason when there is not enough to rate from. See services/rating.py.
         "rating": rating.player_rating(db, player),
@@ -554,6 +600,7 @@ def build_comparison(
             }
             for player in players
         ],
+        "seasons": pro_compare.league_seasons(db, players),
     }
 
 

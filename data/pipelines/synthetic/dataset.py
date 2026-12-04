@@ -21,13 +21,16 @@ The order below is not arbitrary and changing it changes the data:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 from .accounts import generate_audit_log, generate_consents, generate_users
 from .attrition import apply_attrition
+from .pathway import outcomes as pathway_outcomes
 from .affiliations import generate_affiliations
 from .config import GeneratorConfig
 from .ground_truth import build as build_ground_truth
 from .measurements import generate_measurements
+from .test_day import generate_test_days
 from .orm import enums
 from .organizations import generate_organizations
 from .performance import generate_performance_entries
@@ -40,7 +43,7 @@ from .planted import (
     plant_metric_fraud,
     plant_result_tampering,
 )
-from .players import PlayerProfile, draw_maturity_tempo, generate_players
+from .players import PlayerProfile, draw_maturity_tempo, draw_skills, generate_players
 from .rng import Rng
 
 
@@ -94,6 +97,7 @@ def build_dataset(config: GeneratorConfig) -> Dataset:
     ds.organizations = generate_organizations(rng, config)
     ds.profiles = generate_players(rng, config)
     draw_maturity_tempo(config, ds.profiles)
+    draw_skills(config, ds.profiles)
 
     cases = PlantedCases()
     cases.fraud = plant_age_fraud(rng, config, ds.profiles)
@@ -118,6 +122,8 @@ def build_dataset(config: GeneratorConfig) -> Dataset:
         rng, config, ds.profiles, ds.performance_entries, cases.fraud
     )
     ds.performance_entries += injected
+    # The academy test day, on its own stream: every row above is the same without it.
+    ds.measurements += generate_test_days(config, ds.profiles, ds.users)
     releases = []
     if config.attrition:
         # Last among the row generators, and on its own random stream, so the default
@@ -151,11 +157,26 @@ def build_dataset(config: GeneratorConfig) -> Dataset:
             if p.player.primary_sport == enums.Sport.TABLE_TENNIS.value
         },
         football_ability={
-            str(p.id): round(p.effective_ability(config.population.reference_date), 4)
+            str(p.id): round(
+                p.effective_ability(config.population.reference_date)
+                * p.development(config.population.reference_date), 4)
             for p in ds.profiles
             if p.player.primary_sport == enums.Sport.FOOTBALL.value
         },
     )
+    # Football skill by area on the reference date, and how much each player developed over the
+    # six months before it: the answer key for "who is best at what" and "who is improving".
+    reference = config.population.reference_date
+    football = [p for p in ds.profiles if p.player.primary_sport == enums.Sport.FOOTBALL.value]
+    ds.ground_truth["football_skills"] = {
+        str(p.id): {a: round(v, 4) for a, v in p.skill_levels(reference).items()} for p in football
+    }
+    # Who reaches the professional game (pathway.py): answer key only, its own stream.
+    ds.ground_truth["pathway"] = pathway_outcomes(config, ds.profiles)
+    ds.ground_truth["football_progress_6m"] = {
+        str(p.id): round(p.development(reference) / p.development(reference - timedelta(days=182)) - 1, 4)
+        for p in football
+    }
     if config.attrition:
         ds.ground_truth["attrition"] = {
             "description": (

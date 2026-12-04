@@ -41,7 +41,7 @@ export const ROLE_IDENTITY: Record<UserRole, RoleIdentity> = {
   coach: {
     title: "Coach",
     greeting: (name) => (name ? `Your squad, coach ${name}` : "Your squad"),
-    tagline: "Who needs measuring, and who is growing.",
+    tagline: "What your players are good at, and who needs you.",
     bar: "bg-emerald-400",
     mark: "bg-emerald-400",
     active: "bg-emerald-400/15 font-semibold text-emerald-200",

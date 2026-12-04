@@ -29,7 +29,14 @@ def test_it_moves_performance_and_nothing_else(monkeypatch):
     assert [c for c in off_cases["fraud"] if c["fraud_type"] == "age_misrepresentation"] == [
         c for c in on_cases["fraud"] if c["fraud_type"] == "age_misrepresentation"
     ]
-    assert [m.value for m in off.measurements] == [m.value for m in on.measurements]
+    # Body measurements do not move. Test-day results (test_day.py) are left out: their skill
+    # tests read the player's level on the day, which this switch changes on purpose.
+    from data.pipelines.synthetic.test_day import TESTS
+
+    def body(ds):
+        return [m.value for m in ds.measurements if m.metric not in TESTS]
+
+    assert body(off) == body(on)
     assert [e.metrics for e in off.performance_entries] != [e.metrics for e in on.performance_entries]
 
     reference = config.population.reference_date

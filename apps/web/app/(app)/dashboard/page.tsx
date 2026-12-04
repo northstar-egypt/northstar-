@@ -3,19 +3,22 @@
 /**
  * The coach's home. See docs/wireframes/02-coach-dashboard.html.
  *
- * The screen answers one question on arrival: who needs my attention today. So it opens with
- * measuring day, the players the measuring plan picks for today (ml/decisions/measurement.py),
- * each with the reason and a box to log their height right there:
- * a coach at the pitch side with a phone should not have to open twenty profiles. Then the
- * good news (who is growing fastest, who the models think is a late bloomer), then the squad.
+ * Football first. The screen opens with what the coach's players are good at: each player's
+ * strongest skill against his own age and position group, the radar's own percentile (app/
+ * services/radar.py), so the dashboard and the profile never disagree. Then who the models
+ * think is a late bloomer, then the squad, ranked by that strength. Height is not football
+ * ability; it is kept for what it is good for, telling an early developer from a late one, and
+ * measuring day sits at the bottom as the tool it is.
  *
- * Nothing on it is computed here. The growth rate comes from the API, which gives none for an
- * adult or without two readings six months apart; the flags are the detectors' own.
+ * There is no "improving fastest" list. Checked on the generated data (ml/README.md,
+ * "Football skill"), a player's change in output between two windows of a few matches each did
+ * not follow his real development, so such a list would rank noise.
+ *
+ * Nothing on it is computed here: strengths, flags and the plan are the API's.
  */
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Sparkline } from "@/components/charts";
 import {
   Avatar,
   Button,
@@ -73,8 +76,12 @@ export default function DashboardPage() {
       if (filter === "readings") return r.heightReadingsNeeded > 0;
       return true;
     });
-    // Attention first: the stalest records at the top, because this is a work queue.
-    return [...filtered].sort((a, b) => (b.daysSinceLastLog ?? 9999) - (a.daysSinceLastLog ?? 9999));
+    // The measuring filters are a work queue: stalest first. Otherwise football first: the
+    // strongest players at the top.
+    if (filter === "overdue" || filter === "readings") {
+      return [...filtered].sort((a, b) => (b.daysSinceLastLog ?? 9999) - (a.daysSinceLastLog ?? 9999));
+    }
+    return [...filtered].sort((a, b) => (b.strength?.percentile ?? -1) - (a.strength?.percentile ?? -1));
   }, [rows, filter]);
 
   return (
@@ -106,11 +113,9 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {rows ? <MeasuringDay rows={rows} onSaved={() => setVersion((v) => v + 1)} /> : null}
-
       {rows ? (
         <div className="grid gap-5 md:grid-cols-2">
-          <Growing rows={rows} />
+          <Standouts rows={rows} />
           <Noticed rows={rows} />
         </div>
       ) : null}
@@ -120,10 +125,9 @@ export default function DashboardPage() {
           <>
             <Stat label="Squad size" value={rows.length} />
             <Stat
-              label={`Not measured in ${STALE_DAYS} days`}
-              value={counts.overdue}
-              tone={counts.overdue > 0 ? "warn" : "good"}
-              hint="listed first below"
+              label="Played in the last 90 days"
+              value={rows.filter((r) => r.matchesLast90Days > 0).length}
+              hint={`of ${rows.length}`}
             />
             <Stat
               label="Consent missing"
@@ -180,7 +184,9 @@ export default function DashboardPage() {
         <SectionTitle
           action={
             <span className="text-xs text-slate-500">
-              sorted by longest since last measurement
+              {filter === "overdue" || filter === "readings"
+                ? "sorted by longest since last measurement"
+                : "sorted by strongest skill against their age group"}
             </span>
           }
         >
@@ -209,17 +215,14 @@ export default function DashboardPage() {
                   >
                     <bdi>{r.player.fullName}</bdi>
                   </Link>
-                  <Sparkline values={r.heightTrend} />
+                  <StrengthBadge row={r} />
                 </div>
                 <p className="text-xs text-slate-400 tabular-nums">
-                  {[r.player.position, r.ageLabel, r.heightCm ? `${r.heightCm} cm` : "no height yet"]
+                  {[r.player.position, r.ageLabel, `${r.matchesLast90Days} matches in 90 days`]
                     .filter(Boolean)
                     .join(" · ")}
-                  {" · "}
-                  <span className={cx(isStale(r.daysSinceLastLog) && "font-semibold text-amber-400")}>
-                    measured {daysLabel(r.daysSinceLastLog)}
-                  </span>
                 </p>
+                {r.strength ? <p className="text-xs text-slate-300">{strengthLine(r.strength)}</p> : null}
                 <RowChips row={r} />
               </li>
             ))}
@@ -232,9 +235,8 @@ export default function DashboardPage() {
                 <Th>Player</Th>
                 <Th>Pos</Th>
                 <Th>Age</Th>
-                <Th>Height</Th>
-                <Th>Last logged</Th>
-                <Th>Trend</Th>
+                <Th>Strongest skill</Th>
+                <Th>Matches, 90 days</Th>
                 <Th>Flags</Th>
               </tr>
             </thead>
@@ -254,18 +256,17 @@ export default function DashboardPage() {
                   </Td>
                   <Td>{r.player.position}</Td>
                   <Td className="tabular-nums">{r.ageLabel}</Td>
-                  <Td className="tabular-nums">{r.heightCm ? `${r.heightCm} cm` : "no data"}</Td>
-                  <Td
-                    className={cx(
-                      "tabular-nums",
-                      isStale(r.daysSinceLastLog) && "font-semibold text-amber-400",
-                    )}
-                  >
-                    {daysLabel(r.daysSinceLastLog)}
-                  </Td>
                   <Td>
-                    <Sparkline values={r.heightTrend} />
+                    {r.strength ? (
+                      <span className="flex items-center gap-2">
+                        <StrengthBadge row={r} />
+                        <span className="text-slate-300">{r.strength.label}</span>
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-500">not enough matches yet</span>
+                    )}
                   </Td>
+                  <Td className="tabular-nums">{r.matchesLast90Days}</Td>
                   <Td>
                     <RowChips row={r} />
                   </Td>
@@ -277,7 +278,31 @@ export default function DashboardPage() {
           </>
         )}
       </Card>
+
+      {rows ? <MeasuringDay rows={rows} onSaved={() => setVersion((v) => v + 1)} /> : null}
     </div>
+  );
+}
+
+/** "Better than 92% of midfielders, boys aged 15": the population without its count. */
+function strengthLine(s: NonNullable<SquadRow["strength"]>): string {
+  return `${s.label}: ${s.value} ${s.unit}, better than ${s.percentile}% of ${s.population.split(":")[0]}`;
+}
+
+/** The strongest skill's percentile as a small badge, coloured by how high it is. */
+function StrengthBadge({ row }: { row: SquadRow }) {
+  if (!row.strength) return null;
+  const p = row.strength.percentile;
+  return (
+    <span
+      title={strengthLine(row.strength)}
+      className={cx(
+        "inline-flex min-w-[2.5rem] justify-center rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums",
+        p >= 90 ? "bg-emerald-500/20 text-emerald-300" : p >= 70 ? "bg-sky-500/20 text-sky-300" : "bg-slate-700/60 text-slate-300",
+      )}
+    >
+      {p}
+    </span>
   );
 }
 
@@ -534,41 +559,34 @@ function MeasureRow({
 }
 
 /**
- * The players growing fastest, from the API's growth rate (none for adults or without two
- * readings six months apart, so nobody is shown a number that is only measuring noise).
+ * What the squad is good at: each player's strongest skill against his own age and position
+ * group, best first. The API gives none for a player without enough matches on record.
  */
-function Growing({ rows }: { rows: SquadRow[] }) {
-  const growing = rows
-    .filter((r) => r.growthCmPerYear != null && r.growthCmPerYear > 0)
-    .sort((a, b) => (b.growthCmPerYear ?? 0) - (a.growthCmPerYear ?? 0))
-    .slice(0, 4);
+function Standouts({ rows }: { rows: SquadRow[] }) {
+  const best = rows
+    .filter((r) => r.strength)
+    .sort((a, b) => (b.strength?.percentile ?? 0) - (a.strength?.percentile ?? 0))
+    .slice(0, 5);
   return (
     <Card>
-      <h2 className="text-lg font-semibold">Growing fastest</h2>
+      <h2 className="text-lg font-semibold">Standouts</h2>
       <p className="mb-3 text-xs text-slate-500">
-        Height gained a year, from the latest reading and one at least six months earlier. A reading is good to about
-        half a centimetre, so small differences between players mean little.
+        Each player&apos;s best skill per 90 minutes, against players of the same age and position. The same numbers as
+        the profile&apos;s radar.
       </p>
-      {growing.length === 0 ? (
-        <p className="text-sm text-slate-400">
-          Not enough readings yet: a growth rate needs two heights at least six months apart.
-        </p>
+      {best.length === 0 ? (
+        <p className="text-sm text-slate-400">Not enough matches on record yet to compare anyone.</p>
       ) : (
         <ul className="flex flex-col gap-2">
-          {growing.map((r) => (
-            <li key={r.player.id} className="flex items-center justify-between gap-3">
-              <Link href={`/players/${r.player.id}`} className="min-w-0 truncate text-slate-200 hover:underline">
-                <bdi>{r.player.fullName}</bdi>
-                <span className="ml-2 text-xs text-slate-500">{r.ageLabel}</span>
-              </Link>
-              <span className="flex shrink-0 items-center gap-2">
-                <span className="hidden sm:inline">
-                  <Sparkline values={r.heightTrend} />
-                </span>
-                <span className={cx("w-24 text-right text-sm font-semibold tabular-nums", coach.text)}>
-                  +{r.growthCmPerYear} cm/yr
-                </span>
+          {best.map((r) => (
+            <li key={r.player.id} className="flex items-start justify-between gap-3">
+              <span className="min-w-0">
+                <Link href={`/players/${r.player.id}`} className="truncate text-slate-200 hover:underline">
+                  <bdi>{r.player.fullName}</bdi>
+                </Link>
+                <span className="block text-xs text-slate-500">{strengthLine(r.strength!)}</span>
               </span>
+              <StrengthBadge row={r} />
             </li>
           ))}
         </ul>

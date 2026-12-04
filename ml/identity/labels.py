@@ -213,7 +213,10 @@ def _wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
 
 
 def _estimate(sizes: dict[str, int], answers: dict[str, list[bool]]) -> dict:
-    share = {k: (sum(v) / len(v) if v else None) for k, v in answers.items()}
+    return _from_shares(sizes, {k: (sum(v) / len(v) if v else None) for k, v in answers.items()})
+
+
+def _from_shares(sizes: dict[str, int], share: dict[str, float | None]) -> dict:
     if any(share.get(k) is None for k in sizes if sizes[k]):
         return {"precision": None, "recall": None}
     tp = sum(sizes[k] * share[k] for k in LINKED if sizes.get(k))
@@ -225,7 +228,14 @@ def _estimate(sizes: dict[str, int], answers: dict[str, list[bool]]) -> dict:
 
 def score(sample_dir: Path, reps: int = 2000, seed: int = 7) -> dict:
     """Precision and recall on real data from a labelled sample, each stratum weighted by its
-    size, with 95% bootstrap intervals (labels resampled within each stratum)."""
+    size, with 95% intervals.
+
+    The intervals draw each stratum's share of true pairs from its posterior (a Jeffreys prior,
+    Beta(same + 0.5, different + 0.5)) and recompute the estimate, 2,000 times. Resampling the
+    labels instead (a bootstrap) cannot see the uncertainty of a stratum where none of the
+    labelled pairs is a true pair: every resample is zero again, so 0 of 50 counted as 0 of 2,563
+    and the recall interval came out far too narrow. A stratum labelled in full is a census, and
+    its share is used as it is."""
     meta = json.loads((sample_dir / "sample.json").read_text(encoding="utf-8"))
     labels = read_labels(sample_dir / "pairs.csv")
     sizes = {k: v["size"] for k, v in meta["strata"].items()}
@@ -241,8 +251,12 @@ def score(sample_dir: Path, reps: int = 2000, seed: int = 7) -> dict:
     rng = random.Random(seed)
     boot = {"precision": [], "recall": []}
     for _ in range(reps):
-        resampled = {k: [rng.choice(v) for _ in v] for k, v in answers.items()}
-        e = _estimate(sizes, resampled)
+        drawn = {}
+        for k, v in answers.items():
+            same, n = sum(v), len(v)
+            drawn[k] = (same / n if n and n >= sizes[k] else
+                        rng.betavariate(same + 0.5, n - same + 0.5) if n else None)
+        e = _from_shares(sizes, drawn)
         for m in boot:
             if e[m] is not None:
                 boot[m].append(e[m])
@@ -255,6 +269,64 @@ def score(sample_dir: Path, reps: int = 2000, seed: int = 7) -> dict:
            for k, v in answers.items()}
     return {"point": point, "interval": interval, "strata": per, "unsure_or_blank": unsure,
             "m_changed": meta.get("m_file") != _m_fingerprint()}
+
+
+def rescore(sample_dir: Path, proposed: set[tuple[str, str]], reps: int = 2000, seed: int = 7) -> dict:
+    """Precision and recall of a different engine (its links: `proposed`) on the sample drawn
+    for the engine that drew it.
+
+    The strata are a fixed design: every candidate pair the old engine saw fell in exactly one,
+    and the labelled pairs are a random sample of each. So whatever the new engine does with a
+    stratum's pairs, the labelled ones estimate it: in each stratum, the share that are linked
+    now and the same person (true links), linked and two people (wrong links), and not linked
+    and the same person (missed). Each is weighted by the stratum's size. The intervals draw the
+    four shares of each stratum from their posterior (Dirichlet, half a count in each cell); a
+    stratum labelled in full is a census. Links the new engine makes outside the strata are not
+    in the sample at all; `ml/run_identity_labels.py` counts them separately."""
+    meta = json.loads((sample_dir / "sample.json").read_text(encoding="utf-8"))
+    labels = read_labels(sample_dir / "pairs.csv")
+    sizes = {k: v["size"] for k, v in meta["strata"].items()}
+    cells: dict[str, list[int]] = {k: [0, 0, 0, 0] for k in sizes}  # linked same, linked not, missed, neither
+    moved = defaultdict(int)
+    for pid, info in meta["pairs"].items():
+        label = labels.get(pid)
+        if label is None:
+            continue
+        linked = (info["a"], info["b"]) in proposed or (info["b"], info["a"]) in proposed
+        cells[info["stratum"]][0 if linked and label else 1 if linked else 2 if label else 3] += 1
+        if linked != (info["stratum"] in LINKED):
+            moved[(info["stratum"], "now linked" if linked else "now not linked", "same" if label else "different")] += 1
+
+    def estimate(shares: dict[str, list[float]]) -> dict:
+        tp = sum(sizes[k] * v[0] for k, v in shares.items())
+        fp = sum(sizes[k] * v[1] for k, v in shares.items())
+        fn = sum(sizes[k] * v[2] for k, v in shares.items())
+        return {"precision": tp / (tp + fp) if tp + fp else None, "recall": tp / (tp + fn) if tp + fn else None,
+                "true_linked": tp, "wrong_linked": fp, "missed": fn}
+
+    point = estimate({k: [c / sum(v) for c in v] for k, v in cells.items() if sum(v)})
+    rng = random.Random(seed)
+    draws = {"precision": [], "recall": []}
+    for _ in range(reps):
+        shares = {}
+        for k, v in cells.items():
+            n = sum(v)
+            if not n:
+                continue
+            if n >= sizes[k]:
+                shares[k] = [c / n for c in v]
+            else:
+                g = [rng.gammavariate(c + 0.5, 1.0) for c in v]
+                shares[k] = [x / sum(g) for x in g]
+        e = estimate(shares)
+        for m in draws:
+            if e[m] is not None:
+                draws[m].append(e[m])
+    interval = {}
+    for m, xs in draws.items():
+        xs.sort()
+        interval[m] = (xs[int(0.025 * len(xs))], xs[int(0.975 * len(xs)) - 1]) if xs else None
+    return {"point": point, "interval": interval, "cells": cells, "moved": dict(moved)}
 
 
 # ---------------------------------------------------------------------------

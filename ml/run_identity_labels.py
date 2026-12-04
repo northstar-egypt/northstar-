@@ -18,7 +18,7 @@ import json
 import sys
 from pathlib import Path
 
-from ml.identity import labels
+from ml.identity import engine, labels
 
 
 def _load(folder: Path) -> dict[str, list[dict]]:
@@ -59,7 +59,26 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("score", help="precision and recall from the labels")
     c.add_argument("--labels", type=Path, required=True, help="the folder `sample` wrote")
     c.add_argument("--database-url", default=None, help="also count the board's decisions")
+    n = sub.add_parser("rescore", help="the engine as it is now, on the sample an older engine drew")
+    n.add_argument("--labels", type=Path, required=True, help="the folder `sample` wrote")
+    n.add_argument("--export", type=Path, required=True, help="the export the sample was drawn from")
     args = parser.parse_args(argv)
+
+    if args.command == "rescore":
+        tables = _load(args.export)
+        links, _ = engine.propose(tables)
+        proposed = {(s.a, s.b) for s in links}
+        result = labels.rescore(args.labels, proposed)
+        p, i = result["point"], result["interval"]
+        for m in ("precision", "recall"):
+            print(f"{m}: {_pct(p[m])} (95% interval {_pct(i[m][0])} to {_pct(i[m][1])})")
+        print(f"links {len(links)}; estimated true {p['true_linked']:.0f}, wrong {p['wrong_linked']:.0f}, "
+              f"missed {p['missed']:.0f}")
+        outside = sum(1 for s in links if s.levels["name"] not in ("all", "all-one-word", "most"))
+        print(f"links outside the sampled strata (name matching less than most): {outside}")
+        for (stratum, now, label), k in sorted(result["moved"].items()):
+            print(f"  labelled {stratum} pairs {now}: {k} {label}")
+        return 0
 
     if args.command == "sample":
         try:

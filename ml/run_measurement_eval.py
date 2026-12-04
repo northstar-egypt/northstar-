@@ -102,8 +102,10 @@ def simulate(ds, config, policy: str, budget: float) -> tuple[list, dict]:
     coaches = [u.id for u in ds.users if u.role in ("coach", "admin")]
     recorder = coaches[0] if coaches else None
     by_player = defaultdict(set)
+    # Measuring visits are height readings; test-day results (test_day.py) are not visits.
     for row in ds.measurements:
-        by_player[str(row.player_id)].add(row.measured_at)
+        if row.metric == "height_cm":
+            by_player[str(row.player_id)].add(row.measured_at)
     profiles = {str(p.id): p for p in ds.profiles if str(p.id) in by_player}
 
     if policy == "as generated":

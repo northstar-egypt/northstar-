@@ -24,11 +24,27 @@ class FlagSummaryOut(CamelModel):
     confidence: float | None = None
 
 
+class StrengthOut(CamelModel):
+    """A player's strongest skill: the radar axis where he ranks highest among his own age and
+    position group (app/services/radar.py, `strengths`)."""
+
+    key: str
+    label: str
+    value: float
+    unit: str
+    percentile: int
+    compared_with: int
+    population: str
+
+
 class SquadRowOut(CamelModel):
     """One row in the coach's squad table."""
 
     player: PlayerOut
     age_label: str
+    # Football first: what the player is best at, and how much he has played lately.
+    strength: StrengthOut | None = None
+    matches_last_90_days: int = 0
     height_cm: float | None = None
     days_since_last_log: int | None = None
     # Last six height readings, oldest first, for the sparkline.
@@ -111,6 +127,25 @@ class PercentileOut(CamelModel):
     population: str
     # False for metrics where a lower number is better, such as sprint time.
     higher_is_better: bool = True
+
+
+class TestResultOut(CamelModel):
+    """One academy test-day result (services/writes.TEST_DAY)."""
+
+    metric: str
+    # "skill" (dribbling, passing) or "physical" (speed, agility, jump, endurance).
+    group: str
+    label: str
+    unit: str
+    how: str
+    higher_is_better: bool
+    value: float
+    measured_at: date
+    previous: float | None = None
+    previous_at: date | None = None
+    # Against the player's age group; absent without analytics consent or with too few peers.
+    percentile: int | None = None
+    population: str | None = None
 
 
 class MaturityEstimateOut(CamelModel):
@@ -241,6 +276,7 @@ class PlayerProfileOut(CamelModel):
     percentiles: list[PercentileOut] = []
     # Set when percentiles are withheld on purpose (analytics consent), so the screen says why.
     percentiles_note: str | None = None
+    test_day: list[TestResultOut] = []
     rating: RatingOut | None = None
     performance: list[PerformanceSectionOut] = []
     flags: list[FlagSummaryOut] = []
@@ -350,6 +386,19 @@ class EstimateMeasureOut(CamelModel):
     peers: int
 
 
+class ClubContextOut(CamelModel):
+    """The club a season was played for: its strength rank in the league season (from expected
+    goals for and against per match) and the player's share of its minutes and goals."""
+
+    name: str | None = None
+    rank: int | None = None
+    of: int | None = None
+    xg_for: float | None = None
+    xg_against: float | None = None
+    minutes_share: float
+    goal_share: float | None = None
+
+
 class EstimateSeasonOut(CamelModel):
     competition: str
     season: str
@@ -357,6 +406,7 @@ class EstimateSeasonOut(CamelModel):
     minutes: int
     measures: list[EstimateMeasureOut] = []
     note: str | None = None
+    club: ClubContextOut | None = None
 
 
 class EstimatesOut(CamelModel):
@@ -594,11 +644,37 @@ class ComparisonMetricOut(CamelModel):
     # than ranks.
     indistinguishable: bool | None = None
     note: str | None = None
+    # For an estimate: its 80% range and percentile among peers, one per player (null where
+    # there is none). Absent for a plain count or measurement.
+    lows: list[float | None] | None = None
+    highs: list[float | None] | None = None
+    percentiles: list[float | None] | None = None
 
 
 class ComparisonGrowthOut(CamelModel):
     player_id: uuid.UUID
     points: list[GrowthPointOut] = []
+
+
+class ComparisonSeasonPlayerOut(CamelModel):
+    """The league season a player is compared on, or a note saying why there is none."""
+
+    player_id: uuid.UUID
+    competition: str | None = None
+    season: str | None = None
+    clubs: list[str] = []
+    position_group: str | None = None
+    note: str | None = None
+
+
+class ComparisonSeasonsOut(CamelModel):
+    """Professionals side by side on their basic league seasons (app/services/pro_compare.py)."""
+
+    # "same season" when every player is compared on one competition and season.
+    basis: str
+    caveat: str | None = None
+    players: list[ComparisonSeasonPlayerOut] = []
+    metrics: list[ComparisonMetricOut] = []
 
 
 class ComparisonOut(CamelModel):
@@ -607,6 +683,8 @@ class ComparisonOut(CamelModel):
     caveat: str | None = None
     metrics: list[ComparisonMetricOut] = []
     growth: list[ComparisonGrowthOut] = []
+    # Null when none of the players has a basic league season.
+    seasons: ComparisonSeasonsOut | None = None
 
 
 class CoverageRowOut(CamelModel):

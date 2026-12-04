@@ -263,6 +263,34 @@ def test_the_estimate_weights_each_stratum_by_its_size(tmp_path):
     assert lo < 0.5 < hi
 
 
+def test_a_new_engine_is_scored_on_the_old_sample(tmp_path):
+    """Given the old engine's own links, `rescore` gives `score`'s estimate. A new engine that
+    also links the true near miss (p4) and drops a wrong strong link (p1) is scored for it."""
+    pairs, rows = {}, []
+    for i, (k, same) in enumerate([("linked-strong", "yes"), ("linked-strong", "no"), ("linked-strong", "yes"),
+                                   ("linked-strong", "no"), ("near-whole-name", "yes"), ("near-whole-name", "no")]):
+        pairs[f"p{i}"] = {"stratum": k, "a": f"a{i}", "b": f"b{i}"}
+        rows.append({"pair_id": f"p{i}", "same_person": same})
+    meta = {"strata": {"linked-strong": {"size": 100}, "linked-weak": {"size": 0},
+                       "near-whole-name": {"size": 40}, "near-most-name": {"size": 0}},
+            "pairs": pairs, "m_file": ""}
+    (tmp_path / "sample.json").write_text(json.dumps(meta), encoding="utf-8")
+    with (tmp_path / "pairs.csv").open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["pair_id", "same_person"])
+        w.writeheader()
+        w.writerows(rows)
+    old = {(f"a{i}", f"b{i}") for i in range(4)}
+    same = labels.rescore(tmp_path, old, reps=200)["point"]
+    assert (same["precision"], same["recall"]) == pytest.approx((0.5, 50 / 70))
+    new = labels.rescore(tmp_path, {("a0", "b0"), ("a2", "b2"), ("a3", "b3"), ("b4", "a4")}, reps=200)
+    # strong: 2 of 4 linked and true, 1 linked and wrong; near: 1 of 2 linked and true.
+    assert new["point"]["true_linked"] == pytest.approx(50 + 20)
+    assert new["point"]["wrong_linked"] == pytest.approx(25)
+    assert new["point"]["missed"] == pytest.approx(0)
+    assert new["moved"] == {("linked-strong", "now not linked", "different"): 1,
+                            ("near-whole-name", "now linked", "same"): 1}
+
+
 def test_a_rare_word_counts_for_more_than_a_common_one():
     records = [rec(f"x{i}", f"Ahmed Silva{'' if i % 2 else ' Junior'}") for i in range(40)]
     records += [rec("r", "Nabil Qozmarwi"), rec("q", "Nabil Qozmarwi", nat=("NL",))]
@@ -272,3 +300,27 @@ def test_a_rare_word_counts_for_more_than_a_common_one():
     common = engine.tf_offset(records[1], records[3], "all-one-word", shares, u_avg)
     assert rare > 0 > common
     assert engine.tf_offset(records[-2], records[-1], "all", shares, u_avg) == 0.0
+
+
+def test_a_stratum_with_no_true_pair_in_the_sample_still_widens_recall(tmp_path):
+    """0 of 50 labelled does not mean 0 of 2,563: up to about 7% could be true pairs. A bootstrap
+    of the labels gave a recall interval that ignored them; the posterior draws do not."""
+    pairs, rows = {}, []
+    for i in range(50):
+        pairs[f"s{i}"] = {"stratum": "linked-strong"}
+        rows.append({"pair_id": f"s{i}", "same_person": "yes" if i < 45 else "no"})
+    for i in range(50):
+        pairs[f"m{i}"] = {"stratum": "near-most-name"}
+        rows.append({"pair_id": f"m{i}", "same_person": "no"})
+    meta = {"strata": {"linked-strong": {"size": 673}, "linked-weak": {"size": 0},
+                       "near-whole-name": {"size": 0}, "near-most-name": {"size": 2563}},
+            "pairs": pairs, "m_file": ""}
+    (tmp_path / "sample.json").write_text(json.dumps(meta), encoding="utf-8")
+    with (tmp_path / "pairs.csv").open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["pair_id", "same_person"])
+        w.writeheader()
+        w.writerows(rows)
+    result = labels.score(tmp_path, reps=500)
+    assert result["point"]["recall"] == 1.0
+    lo, hi = result["interval"]["recall"]
+    assert lo < 0.9 and hi > 0.99  # the unseen true pairs could be many

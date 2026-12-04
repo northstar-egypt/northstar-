@@ -101,9 +101,22 @@ export interface SessionUser {
 /* ------------------------------------------------- view models, assembled by the API */
 
 /** One row in the coach's squad table. Aggregates that must not be computed client side. */
+/** A player's strongest skill against his own age and position group (the radar's numbers). */
+export interface Strength {
+  key: string;
+  label: string;
+  value: number;
+  unit: string;
+  percentile: number;
+  comparedWith: number;
+  population: string;
+}
+
 export interface SquadRow {
   player: Player;
   ageLabel: string;
+  strength: Strength | null;
+  matchesLast90Days: number;
   heightCm: number | null;
   daysSinceLastLog: number | null;
   /** Last six height readings, oldest first, for the sparkline. */
@@ -360,6 +373,36 @@ export interface ProfileSummary {
   pending?: boolean;
 }
 
+/** One academy test-day result (GET /players/{id}, `testDay`). */
+export interface TestResult {
+  metric: string;
+  /** "skill" (dribbling, passing) or "physical" (speed, agility, jump, endurance). */
+  group: "skill" | "physical";
+  label: string;
+  unit: string;
+  how: string;
+  higherIsBetter: boolean;
+  value: number;
+  measuredAt: string;
+  previous: number | null;
+  previousAt: string | null;
+  /** Against the age group; null without analytics consent or with too few peers. */
+  percentile: number | null;
+  population: string | null;
+}
+
+/** GET /test-day: a test as the coach's form shows it. */
+export interface TestDefinition {
+  metric: string;
+  group: "skill" | "physical";
+  label: string;
+  unit: string;
+  how: string;
+  higherIsBetter: boolean;
+  plausibleLow: number;
+  plausibleHigh: number;
+}
+
 export interface PlayerProfile {
   player: Player;
   organizationName: string | null;
@@ -370,6 +413,8 @@ export interface PlayerProfile {
   percentiles: Percentile[];
   /** Why there are no percentiles when they are withheld on purpose (analytics consent). */
   percentilesNote?: string | null;
+  /** The academy test day: latest result per test. */
+  testDay?: TestResult[];
   /** Null for sports without a rating. */
   rating?: Rating | null;
   performance: PerformanceSection[];
@@ -421,6 +466,26 @@ export interface ComparisonMetric {
   /** Set when error bars overlap, so the interface reports rather than ranks. */
   indistinguishable?: boolean;
   note?: string;
+  /** For an estimate: its 80% range and percentile among peers, one per player. */
+  lows?: (number | null)[] | null;
+  highs?: (number | null)[] | null;
+  percentiles?: (number | null)[] | null;
+}
+
+/** Professionals side by side on their basic league seasons (app/services/pro_compare.py). */
+export interface ComparisonSeasons {
+  /** "same season" when every player is compared on one competition and season. */
+  basis: string;
+  caveat: string | null;
+  players: {
+    playerId: string;
+    competition: string | null;
+    season: string | null;
+    clubs: string[];
+    positionGroup: string | null;
+    note: string | null;
+  }[];
+  metrics: ComparisonMetric[];
 }
 
 export interface Comparison {
@@ -429,6 +494,8 @@ export interface Comparison {
   caveat: string | null;
   metrics: ComparisonMetric[];
   growth: { playerId: string; points: { date: string; value: number }[] }[];
+  /** Null when none of the players has a basic league season. */
+  seasons?: ComparisonSeasons | null;
 }
 
 export interface CoverageRow {
@@ -533,6 +600,27 @@ export interface MeasuringPlan {
   }[];
 }
 
+/** A club's strength in its league season (ml/pro/team_strength.py), from xG per match. */
+export interface ClubStrength {
+  strength: number;
+  rank: number;
+  of: number;
+  xgFor: number;
+  xgAgainst: number;
+}
+
+export interface ClubContext {
+  name: string | null;
+  rank: number | null;
+  of: number | null;
+  xgFor: number | null;
+  xgAgainst: number | null;
+  /** Share of the club's league minutes, 0 to 1. */
+  minutesShare: number;
+  /** Goals plus assists as a share of the club's goals. */
+  goalShare: number | null;
+}
+
 /** GET /players/{id}/estimates: rates against league peers, shrunk by how much has been seen. */
 export interface TalentEstimates {
   /** Newest first. */
@@ -541,6 +629,8 @@ export interface TalentEstimates {
     season: string;
     group: string | null;
     minutes: number;
+    /** The club the season was played for: strength rank from xG for and against, and shares. */
+    club: ClubContext | null;
     measures: {
       key: string;
       label: string;
@@ -690,7 +780,9 @@ export interface Leaders {
 export interface AssistantAnswer {
   question: string;
   reading: {
-    intent: "leaders" | "player" | "similar" | "compare" | "breakouts" | "late_bloomers" | "unsupported";
+    intent:
+      | "leaders" | "player" | "similar" | "compare" | "breakouts" | "late_bloomers"
+      | "pro_leaders" | "unsupported";
     sport: string | null;
     gender: string | null;
     positionGroup: string | null;
@@ -698,6 +790,11 @@ export interface AssistantAnswer {
     ageTo: number | null;
     statistic: string | null;
     players: string[];
+    /** League seasons only (intent "pro_leaders"): a league key and a season like "2023/24". */
+    league: string | null;
+    season: string | null;
+    /** League seasons only: true when the question asks only for Egypt-eligible players. */
+    egyptEligible: boolean;
   };
   /** The reading in words, for "How this was read". */
   chips: string[];
@@ -813,10 +910,15 @@ export interface ResultsImport {
 /** Team gap analysis (decision 0003); GET /gaps, /gaps/club/{id}, /gaps/national. */
 export interface GapOptions {
   clubs: { id: string; name: string; competition: string; seasons: string[] }[];
-  groups: { key: string; label: string; attributes: string[] }[];
-  attributes: { key: string; label: string; lowReliability: boolean; percent: boolean }[];
+  /** `basic`: a group for players with basic league seasons (FootyStats), ranked on talent estimates. */
+  groups: { key: string; label: string; attributes: string[]; basic: boolean }[];
+  /** `estimated`: ranked on its talent estimate, not the raw rate. */
+  attributes: { key: string; label: string; lowReliability: boolean; percent: boolean; estimated: boolean }[];
   minMinutes: number;
   minCohort: number;
+  /** The talent estimates' rules, used for basic groups. */
+  basicMinMinutes: number;
+  basicMinPeers: number;
 }
 
 export interface GapCandidate {
@@ -841,12 +943,17 @@ export interface GapNeed {
   group: string;
   label: string;
   attributes: string[];
+  /** Answered from basic league seasons, ranked on talent estimates. */
+  basic: boolean;
   candidates: GapCandidate[];
   unranked: GapCandidate[];
 }
 
 export interface ClubGaps {
   club: { id: string; name: string | null; competition: string; season: string };
+  strength: ClubStrength | null;
+  /** The league has basic player seasons only, so the basic analysis was used. */
+  basic: boolean;
   profile: {
     key: string;
     label: string;
@@ -1001,4 +1108,95 @@ export interface StrongestGroup {
     high: number;
     ratedMatches: number;
   }[];
+}
+
+/** A diaspora submission's season: a football.season_basic.v1 record (decision 0011). */
+export interface SubmittedSeason {
+  competition: string;
+  season: string;
+  metrics: Record<string, number | string>;
+}
+
+export interface SubmissionMatch {
+  kind: "player" | "submission";
+  id: string;
+  fullName: string | null;
+  dateOfBirth: string | null;
+  /** The identity engine's probability; null for the submitter's own record. */
+  probability: number | null;
+  evidence: string[];
+  dobLevel: string | null;
+}
+
+export interface SubmissionCheck {
+  key: string;
+  label: string;
+  /** clear, attention, not_run or info. Only validation refuses, at the form. */
+  outcome: "clear" | "attention" | "not_run" | "info";
+  summary: string;
+  matches: SubmissionMatch[];
+}
+
+export type SubmissionStatus = "pending" | "awaiting_consent" | "needs_info" | "approved" | "rejected";
+
+/** GET /submissions/{id}. Seen by its submitter and federation staff only. */
+export interface Submission {
+  id: string;
+  status: SubmissionStatus;
+  submitterRole: string;
+  submittedByName: string | null;
+  mine: boolean;
+  fullName: string;
+  knownAs: string | null;
+  dateOfBirth: string;
+  isMinor: boolean;
+  sex: string | null;
+  nationality: string[];
+  eligibilityBasis: string;
+  position: string | null;
+  clubName: string;
+  clubCountry: string;
+  competition: string | null;
+  sourceUrl: string;
+  note: string;
+  seasons: SubmittedSeason[];
+  consent: { signed?: boolean; guardianName?: string | null; on?: string };
+  checks: SubmissionCheck[];
+  createdAt: string;
+  updatedAt: string;
+  reviewedAt: string | null;
+  reviewReason: string | null;
+  playerId: string | null;
+}
+
+export interface SubmissionInput {
+  fullName: string;
+  knownAs?: string | null;
+  dateOfBirth: string;
+  sex?: string | null;
+  nationality: string[];
+  eligibilityBasis: string;
+  position?: string | null;
+  clubName: string;
+  clubCountry: string;
+  competition?: string | null;
+  sourceUrl: string;
+  note: string;
+  seasons: SubmittedSeason[];
+  consent?: { signed: boolean; guardianName?: string | null } | null;
+}
+
+/** GET /players/{id}/submitted-seasons: from approved submissions, never counted in analytics. */
+export interface SubmittedSeasons {
+  submissions: {
+    submissionId: string;
+    clubName: string;
+    clubCountry: string;
+    competition: string | null;
+    sourceUrl: string;
+    submitterRole: string;
+    approvedAt: string | null;
+    seasons: SubmittedSeason[];
+  }[];
+  note: string | null;
 }

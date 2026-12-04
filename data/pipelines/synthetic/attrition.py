@@ -50,7 +50,10 @@ MAX_P = 0.85
 
 # A separate stream, so switching attrition on does not change a single other value in the
 # dataset. Anything that consumed the main stream would shift every row generated after it.
-_STREAM_OFFSET = 7919
+# Every stream needs its own offset: 7919 was also given to the football skills
+# (players._SKILL_STREAM_OFFSET, #134), which made release draws repeat the skill draws' random
+# numbers. Changed to 9973 on 2026-12-02; see ml/README.md, "Football skill in the generator".
+_STREAM_OFFSET = 9973
 
 
 @dataclass

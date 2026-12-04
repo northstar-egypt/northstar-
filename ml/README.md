@@ -29,6 +29,70 @@ We are graded on measured performance, so every model ships with a harness:
   see below.
 - **Access control** and **system demo** targets live with their workstreams, not here.
 
+## Results check: every published number, re-run
+
+```bash
+python -m ml.run_results_check                  # re-runs every evaluation below, about 20 minutes
+python -m ml.run_results_check --list           # what is checked, and what is not
+python -m ml.run_results_check --only detectors-20 --verbose   # one evaluation, every number
+```
+
+Published numbers must not move silently. `ml/run_results_check.py` re-runs each evaluation this
+file publishes, with the command this file gives, reads the published number from this file and
+today's number from the evaluation's output, and prints every one that differs; the exit code is
+1 if any does. Today's value is rounded half up to the number of decimals written here before
+comparing (0.285 matches 0.29). It covers **308 numbers from 22 evaluations**, the headline
+numbers of every section that runs on synthetic data. It only knows where each number is: the
+published values are read from this file, so a number edited here is checked as edited. Its
+tests (`ml/tests/test_results_check.py`) check in seconds that every one of those places still
+holds exactly one number, so moving or renaming a table without updating the check fails
+`pytest ml/tests`. Adding a number is one line in the file.
+
+Not checked, and why (`--list` prints the same): talent estimates (needs the FootyStats
+download), expected goals and "plays most like" (need StatsBomb's open data), identity on real
+data (needs a database export), and the assistant (needs the local model). Tuning runs are not
+checked: they choose settings and publish no graded number. Nor are numbers kept as history that
+no command reproduces today (the counts measured before growth timing or before result
+tampering, quoted beside the current ones).
+
+**First run, 2026-11-21, on main at `2667429`: 234 of 244 as published, 10 differ.**
+
+| number | section | published | today |
+| --- | --- | --- | --- |
+| age rule v2, false accusations, 20 datasets | Age misrepresentation, v2 | 49 | 48 |
+| age rule v2, precision | Age misrepresentation, v2 | 0.657 | 0.662 |
+| age rule v2, F1 | Age misrepresentation, v2 | 0.582 | 0.584 |
+| isolation forest, false accusations | isolation forest ties v1 | 151 | 147 |
+| isolation forest, precision | isolation forest ties v1 | 0.386 | 0.393 |
+| isolation forest, F1 | isolation forest ties v1 | 0.446 | 0.450 |
+| age rule v2, false positive rate, born July to September | Relative age audit | 1.5% | 1.4% |
+| age rule v2, birth-quarter chi-square | Relative age audit | 3.83 | 3.57 |
+| XGBoost, MAE under 18, mean of five datasets | Height forecast: XGBoost wins | 0.86 | 0.87 |
+| similarity, football level, shots per 90 alone | Player similarity | 27% | 26% |
+
+All ten were corrected in #125, each cause verified by rerunning the commits on either side:
+
+- The first eight are one change: result tampering (#55) took one wrongly accused player out of
+  the age population, so the v2 rule makes one false accusation fewer (48, not 49) and the
+  isolation forest four fewer (147, not 151), with the same catches.
+- XGBoost's 0.86 was the mean of the five per-seed values as printed (0.864); the evaluation
+  averages the unrounded values and prints 0.87. Rounding, not the model.
+- The similarity baseline printed 26% at the commit that published 27%: a transcription slip.
+
+The first run also found two tables no committed command printed: the paired comparison in "Who
+to measure next" and the "By stated age" table of the age rule. `run_measurement_eval --paired`
+(#124) and `run_age_bands` (#126) now print them, and both are checked.
+
+**Second run, 2026-11-22, on main at `4bcaf68` (after #119 and #124 to #126): 307 of 308 as
+published, 1 differs.**
+
+| number | section | published | today |
+| --- | --- | --- | --- |
+| v1 false accusations, quoted beside v2 in the what-if ("still fewer than v1's 112") | Age misrepresentation, v2 | 112 | 110 |
+
+The 112 is v1's count from before result tampering; the tables beside it were corrected to 110
+in #125, and this sentence was not.
+
 ## Running the detector evaluation
 
 ```bash
@@ -122,7 +186,8 @@ Five datasets, 212 players each. Headline F1 per detector:
 | detector | 20260827 | 7 | 99 | 404 | 555 | mean | range |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | late_bloomer | 0.522 | 0.615 | 0.533 | 0.750 | 0.417 | **0.567** | 0.417 to 0.750 |
-| fraud | 0.688 | 0.718 | 0.848 | 0.774 | 0.690 | **0.744** | 0.688 to 0.848 |
+| fraud | 0.743 | 0.800 | 0.750 | 0.774 | 0.828 | **0.779** | 0.743 to 0.828 |
+| fraud, before football skills | 0.688 | 0.718 | 0.848 | 0.774 | 0.690 | 0.744 | 0.688 to 0.848 |
 | fraud, before the table tennis rule | 0.640 | 0.688 | 0.846 | 0.720 | 0.609 | 0.700 | 0.609 to 0.846 |
 | fraud, v1 (growth only, no table tennis rule) | 0.581 | 0.606 | 0.667 | 0.692 | 0.667 | 0.642 | 0.581 to 0.692 |
 | duplicate | 1.000 | 0.957 | 1.000 | 0.909 | 1.000 | **0.973** | 0.909 to 1.000 |
@@ -149,10 +214,10 @@ against 0.769 over the 20 reported seeds. The table tennis rule has no threshold
 
 **Over more seeds the late-bloomer figure is lower.** The relative age audit below needed 20
 datasets for its statistics, which also gave a wider look at F1. Over the five above plus
-seeds 1000 to 1014 (none used for tuning), mean F1 is **0.479** for late bloomers, **0.769**
+seeds 1000 to 1014 (none used for tuning), mean F1 is **0.479** for late bloomers, **0.803**
 for fraud and **0.961** for duplicates (0.555, 0.726 and 0.961 before growth timing; fraud was
-0.638 with growth timing and before performance evidence, and 0.741 before the table tennis
-rule). The five
+0.638 with growth timing and before performance evidence, 0.741 before the table tennis
+rule, and 0.769 before football skills). The five
 reported seeds are kind to the late-bloomer detector (0.567 against 0.479). Quote the 20-seed
 figures when a single number is needed; the five-seed table stays because the forecasts and
 backtest are reported on the same seeds.
@@ -188,7 +253,7 @@ generator. Age misrepresentation is the subtype that
 matters, it carries 9 of the 17 cases, and at 0.400 it is doing well under the work the
 headline 0.688 on this seed suggests. On this seed the performance evidence (2026-10-16) cut
 false accusations from 8 to 3 but also lost one catch (4 to 3), so its F1 barely moved (0.381
-to 0.400); over 20 seeds it moved from 0.445 to 0.584, see "Age misrepresentation, v2". It was
+to 0.400); over 20 seeds it moved from 0.445 to 0.650, see "Age misrepresentation, v2". It was
 0.526 before growth timing and 0.632 before the boys-only change; see Known limits for why.
 Anyone quoting the fraud number should quote this one alongside it.
 
@@ -245,6 +310,152 @@ because the tampering players are no longer part of the population the age subty
 on. The tables below show today's counts, with the measured ones beside them (corrected
 2026-11-22, after the results check found them unchanged since; rerunning the commit before
 this change and this commit confirmed the cause, for v1 with `python -m ml.run_age_bands`).
+
+## Football skill in the generator (2026-11-28)
+
+**Why.** The youth side of the platform had grown around height: forecasts, growth curves, the
+measuring plan, the coach's "growing fastest" card. Height is not football ability; Messi and
+Modrić were small. Part of the reason was the data: in the generator one `ability` number per
+player drove shots and key passes and nothing else, it never changed with age, and tackles,
+passing and distance were the same draw for every player of a position. A defender's quality
+was invisible and nobody ever improved, so a football-first screen would have shown noise.
+
+**What changed** (`data/pipelines/synthetic/players.py`, `draw_skills`, and `performance.py`).
+
+- Every footballer has five skill areas around his overall ability: finishing (shots, so goals),
+  creating (key passes, so assists), passing (completion, and more weakly volume), defending
+  (tackles), physical (distance). Each is the overall level times exp(N(0, 0.22)).
+- Skill develops with age along a logistic curve, from 45% of the adult level in childhood,
+  halfway at an age drawn N(14.5, 1.0) for each player, **independent of height and of
+  maturity timing**: a small, late-maturing boy can be the most skilled in his age group.
+- Each match uses the player's level on the day of the match (before, the reference date's
+  level was used for every match).
+- Skills are drawn from their own random stream, so names, dates of birth, heights, maturity
+  timing and planted cases are exactly as before. The answer key gains each player's skills on
+  the reference date (`football_skills`) and his development over the last six months
+  (`football_progress_6m`); `football_ability` is now the overall level including development.
+
+**Checked on calibration seed 101** (101 youth footballers with matches):
+
+| check | result |
+| --- | --- |
+| defending skill against tackles per 90 (defenders) | r = 0.84 (was noise) |
+| creating skill against key passes per 90 | r = 0.72 |
+| finishing skill against shots per 90 | r = 0.48 (shots also depend on position) |
+| overall ability against adult height | r = -0.09 |
+| skill timing against growth timing | r = 0.11 |
+| shots and key passes per 90 by true age | about 1.2 at 7 to 10, 2.1 at 14, 3.1 at 16 |
+
+**A null result, reported:** who is improving cannot be read from this data. A player's change
+in output between the last six months and the six before followed his real development at
+r = -0.12 (31 players with 270 minutes in both); over a year, r = 0.13 (70 players). With about
+18 matches in two years per player, a window holds a handful of matches, and a few months of
+development is small against that noise. So the coach's screen has no "improving fastest" list.
+
+**What moved.** `python -m ml.run_results_check` over every evaluation: of 308 published
+numbers, 263 did not move (height forecasts, late bloomers and the backtest, who to measure
+next, identity, the professional tier, team gaps, the scouting report: none reads youth match
+skill), 43 moved and 2 no longer exist. Each section below shows today's numbers. The moves:
+
+| | before | after | why |
+| --- | --- | --- | --- |
+| age rule v2, 20 seeds: caught, false accusations, F1 | 94, 48, 0.584 | **104, 36, 0.650** | an age cheat is truly older, so he is now also more skilled than his stated age group, not only bigger; the performance evidence catches more |
+| the same in the what-if | 95, 82, 0.532 | 103, 68, 0.587 | the same |
+| v2 by stated age, caught at 15 to 17 and 17+ | 9 and 3 | 15 and 7 | the extra years of skill show after growth has stopped, which the section below said the generator did not model |
+| fraud F1, 5 seeds / 20 seeds | 0.744 / 0.769 | 0.779 / 0.803 | the age rule above |
+| v2 false positive rate by birth quarter | 1.5, 0.7, 1.4, 1.4%; p 0.31 | 1.2, 0.7, 1.2, 0.7%; p 0.50 | fewer false accusations |
+| similarity, level (share of the gap from random to best) | 37% | 55% | ability now shows in passing and tackling too |
+| similarity, same kind of position | 73% | 66% | skill now varies within a position |
+| reviewer feedback study | see that section | | built on these detectors; for late bloomers the calibration seeds now choose no wider net |
+| table tennis rating, three numbers | e.g. log loss 0.5929 | 0.5928 | not a real change: football draws come before table tennis draws in one random stream, and a Poisson draw takes a variable number of random numbers, so changed football rates shift the stream by a little |
+
+The learned detectors were refitted and their thresholds chosen again on this generator on
+2026-11-29 ("Learned detectors" below, "What the new generator changed").
+
+## Talent pathway (2026-12-02)
+
+```bash
+python -m ml.run_pathway_eval    # train on seeds 3100 to 3119, score the 20 reported seeds once
+```
+
+**Question.** Which academy footballers will reach the professional game, and does a model built
+on football output find them better than picking the biggest boys for their age, today's habit?
+
+**The answer key** (`data/pipelines/synthetic/pathway.py`). Every academy footballer's adult
+football level is his overall ability times the mean of his four ball skills (see "Football skill
+in the generator"), fully developed. He reaches the professional game by 20 if that level, plus
+luck (N(0, 0.15) on the log scale: injuries, a coach who rates him, a place at a club), is in the
+top tenth of the dataset. Written to the answer key only, from its own random stream, so it moves
+no published number (checked: detectors, similarity and identity unchanged). **Height plays no
+part in it, by construction.**
+
+**The model** (`ml/pathway/model.py`), fixed before the first run. It reads only what an academy
+has today: per 90 minutes, goals, assists, shots, key passes, passes and tackles, and pass
+completion, each as a z score against players of the same sex, position group and age year;
+minutes played and age. Not height. Logistic regression, C = 1, classes weighted to balance.
+Trained on 20 datasets never reported anywhere; goalkeepers are left out (no goalkeeping data).
+
+**Results, the 20 reported seeds** (academy outfield players with 270+ minutes; a "shortlist" is
+each dataset's top tenth, 178 future professionals in all, 104 of them shorter than the median
+for their age):
+
+| method | AUC | future pros in the shortlist | smaller-than-median pros shortlisted |
+| --- | --- | --- | --- |
+| **pathway model** | **0.797** | **63 (33% of them)** | **31 of 104 (30%)** |
+| the model with height added | 0.801 | 64 (34%) | 34 (33%) |
+| attacking output (shots and key passes) | 0.720 | 45 (24%) | 21 (20%) |
+| best single skill | 0.711 | 35 (19%) | 10 (10%) |
+| tallest for age (today's habit) | 0.483 | 21 (11%) | 0 |
+| chance | 0.525 | 20 (11%) | 10 (10%) |
+
+The model against the football baselines, 95% intervals resampling datasets:
+
+| | AUC | share of pros found | small pros found |
+| --- | --- | --- | --- |
+| against attacking output | +0.046 to +0.107 | +4.2% to +14.6% | +1.9% to +17.4% |
+| against the best single skill | +0.057 to +0.115 | +10.6% to +18.4% | +14.6% to +26.0% |
+
+**What it says, and what it does not.**
+
+- **The comparison with "tallest for age" proves nothing about real football.** In this generator
+  height has no effect on who turns professional, because the answer key was written that way, so
+  picking the tallest scores like chance by construction. It is shown because it is what academies
+  do; whether size matters in real careers is exactly what synthetic data cannot answer.
+- **The real result is against the football baselines:** a model that reads every statistic
+  against the player's own age and position group finds more future professionals than the one
+  number a scout would look at, by 4 to 15 points of all future pros against attacking output, and
+  more of the small ones. Adding height to the model does not help (0.801 against 0.797, within
+  noise), as built.
+- **It learns from data generated by the same skills that decide the outcome.** On real players the
+  link between youth statistics and a career is weaker and messier; this measures whether the
+  method can find a signal that is there, not how strong the signal is in reality.
+- What it reads most: shots (+0.62 per standard deviation), tackles (+0.54), passes (+0.37) and
+  assists (+0.27). Age counts against (-0.48): among players with the same standing in their age
+  group, the younger one is further from his ceiling. Pass completion counts slightly against
+  (-0.22), most likely because it moves with pass volume, which already counts for; it is not
+  read as meaning anything on its own.
+- The scores are for ranking (classes are weighted), not chances. Before the app shows a "chance of
+  turning professional", the scores need calibrating against the answer key; that is the next step,
+  with the app card.
+
+## Where scouts should go (2026-12-02)
+
+`python -m ml.run_scouting_eval`. Scouts based in Cairo; a visit sees an academy's players and
+costs one day plus one per 250 km. The pathway model's chances (calibrated on 101, 202, 303)
+choose academies by a knapsack (scipy milp). Five reported seeds at 8,000 players, spread over 120
+academies in the 27 governorates by population (the network is built by the evaluation, players
+at random). Future professionals seen, summed over seeds:
+
+| scout-days | nearest first (today) | biggest first | spread by population | **pathway** | oracle |
+| --- | --- | --- | --- | --- | --- |
+| 30 | 437 | 461 | 335 | **543** | 730 |
+| 60 | 868 | 850 | 682 | **988** | 1185 |
+| 120 | 1578 | 1527 | 1428 | **1606** | 1676 |
+
+At 30 days "nearest first" sees 13 future pros outside Greater Cairo and Alexandria; the pathway
+knapsack sees 344. The gain is largest when days are scarce and fades as the budget covers most
+academies. Limits: academies are equal in expectation and talent is spread evenly, so the gain
+comes from the model's player scores and travel costs, not from real differences between regions.
 
 ## Height forecasts, v1
 
@@ -436,19 +647,21 @@ a grid of the three new thresholds. The setting chosen is not the best calibrati
 accusations than v1. The chosen one made fewer false accusations than v1 and more catches in
 both worlds, and its neighbours in the grid score the same, so it is not a lucky spike.
 Calibration seeds, 27 cases: v1 caught 12 with 10 false accusations (F1 0.490), v2 caught 15
-with 2 (0.682).
+with 2 (0.682), on the generator before football skills; the thresholds were not retuned when
+skills were added.
 
 **Results, counts pooled over the 20 reported seeds (180 planted cases):**
 
 | | caught | false accusations | precision | recall | F1 |
 | --- | --- | --- | --- | --- | --- |
 | v1, growth only | 83 | 110 | 0.430 | 0.461 | 0.445 |
-| **v2, growth and performance** | **94** | **48** | **0.662** | **0.522** | **0.584** |
-| v2 in the what-if below | 95 | 82 | 0.537 | 0.528 | 0.532 |
+| **v2, growth and performance** | **104** | **36** | **0.743** | **0.578** | **0.650** |
+| v2 in the what-if below | 103 | 68 | 0.602 | 0.572 | 0.587 |
 
-False accusations fall from 110 to 48 and catches rise from 83 to 94. Fraud F1 rose on 18 of
-the 20 seeds and fell on two: 555 (0.667 to 0.609) and 1010 (0.667 to 0.621). (Measured on
-2026-10-16 as 112 and 49 false accusations, F1 0.443 and 0.582. On 2026-10-19 the generator
+False accusations fall from 110 to 36 and catches rise from 83 to 104 (before football skills
+were added to the generator, 2026-11-28: 48 and 94, F1 0.584; when first measured, fraud F1
+rose on 18 of the 20 seeds). (Measured on 2026-10-16 as 112 and 49 false accusations, F1 0.443
+and 0.582. On 2026-10-19 the generator
 began planting result tampering, see "Result tampering" above, and players the rules had
 wrongly accused (two of v1's, one of v2's) became planted result tamperers, who are not scored
 as age cases. Rerunning the commit before that change and the commit itself gives the old
@@ -456,35 +669,39 @@ counts and today's.) `python -m ml.run_age_bands` prints this table's v1 and v2 
 
 **By stated age, 20 seeds** (`python -m ml.run_age_bands`; false accusations here also count the
 few players planted with another kind of fraud whom the age rule flags, which the table above
-sets aside, so they sum to 114 and 50). This table was first computed by a script that was
-never committed; the command reproduces it exactly, and it is the same before and after result
-tampering was added:
+sets aside, so they sum to 114 and 37). This table was first computed by a script that was
+never committed; the command reproduced it exactly, and it was the same before and after
+result tampering was added. The v2 rows moved when football skills were added (before: caught
+36, 46, 9 and 3; false accusations 10, 10, 26 and 4):
 
 | stated age | 11 to 13 | 13 to 15 | 15 to 17 | 17+ |
 | --- | --- | --- | --- | --- |
 | v1 caught | 10/61 | 50/71 | 16/28 | 7/20 |
-| **v2 caught** | **36/61** | 46/71 | **9/28** | **3/20** |
+| **v2 caught** | **34/61** | 48/71 | **15/28** | **7/20** |
 | v1 false accusations | 15 | 22 | 69 | 8 |
-| v2 false accusations | 10 | 10 | 26 | 4 |
+| v2 false accusations | 4 | 8 | 21 | 4 |
 
-The gain is in the youngest band, which growth could not reach. **The older bands got worse**:
-15 to 17 went from 16 catches to 9 and 17+ from 7 to 3. In the generator an age cheat's
-performance edge is the ratio of his maturity at his true age to the maturity at his recorded
-age, and that ratio shrinks toward 1 as both ages near adult size, so an older cheat no longer
-outplays his recorded age group and the growth flag goes uncorroborated. Whether that holds in
-real football is unknown: an extra two years of training may show in performance long after
-the body has stopped growing, and the generator does not model it.
+The gain is in the youngest band, which growth could not reach. Before football skills the
+**older bands got worse** (15 to 17 went from 16 catches to 9, 17+ from 7 to 3): an age cheat's
+edge was only the ratio of his maturity at his true age to the maturity at his recorded age,
+which shrinks toward 1 near adult size, so an older cheat no longer outplayed his recorded age
+group. This section said then that an extra two years of training may show in performance long
+after the body has stopped growing, and that the generator did not model it. Since 2026-11-28
+it does (skill develops with true age), and the older bands recovered: 15 of 28 caught at 15 to
+17 (v1: 16) and 7 of 20 at 17+ (v1: 7). Whether real skill keeps growing like that is an
+assumption of the generator, not a finding.
 
 **The what-if: performance follows maturity for everyone.** The generator moves only growth
 with maturity timing; an honest early maturer is big but plays like his age group. Real
 academies are not that kind, since an early maturer's size wins games too. So part of v2's
 gain could be the generator's doing. To bound it, `players.PERFORMANCE_FOLLOWS_MATURITY`
 makes every child's performance follow his own maturity (off in every number above, on with
-`--performance-follows-maturity`). Same seeds and same planted cases. v2 then catches 95 with
-82 false accusations: still fewer than v1's 112 (v1 reads no performance, so it does not
-change), but about half of the drop disappears. By stated age, false accusations in the two
-youngest bands are **higher than v1's** (19 against 15, and 25 against 22), and lower above 15
-(35 against 69, 6 against 8). Read the true effect as somewhere between the two worlds: real
+`--performance-follows-maturity`). Same seeds and same planted cases. v2 then catches 103 with
+68 false accusations: still fewer than v1's 110 (v1 reads no performance, so it does not
+change), but about two fifths of the drop disappears. By stated age, false accusations are
+lower than v1's in every band (12 against 15, 20 against 22, 32 against 69, 6 against 8).
+Before football skills the two youngest bands were **higher than v1's** (19 and 25), and v2
+caught 95 with 82. Read the true effect as somewhere between the two worlds: real
 performance mixes body and years of play, and the generator can only show the two extremes.
 
 ```bash
@@ -509,13 +726,13 @@ Counts pooled over 20 seeds, same 180 planted cases for both:
 | --- | --- | --- | --- | --- | --- |
 | rule (v1, growth only) | 83 | 110 | 0.430 | 0.461 | 0.445 |
 | isolation forest | **95** | 147 | 0.393 | **0.528** | 0.450 |
-| rule (v2, growth and performance) | 94 | **48** | **0.662** | 0.522 | **0.584** |
+| rule (v2, growth and performance) | **104** | **36** | **0.743** | **0.578** | **0.650** |
 
-Against v1 the F1 scores are a tie. The forest catches 12 more cases at the cost of 37 more
+Against v1 the F1 scores are a tie. The forest catches 12 more cases than v1 at the cost of 37 more
 false accusations (39 when measured, 151 against 112, before result tampering was scored apart,
 as above). For a flag that accuses a child of lying about their age, a false accusation
-costs more than a miss, so the rule stayed. v2 now catches one case fewer than the forest with
-a third of its false accusations. The comparison is not quite even: the forest sees growth
+costs more than a miss, so the rule stayed. v2 now catches more cases than the forest (104 against 95) with a
+quarter of its false accusations. The comparison is not quite even: the forest sees growth
 features only. Giving it the output score too is the fair next round. The forest shows no relative age bias either (false
 positive rate 3.2% to 4.7% across quarters, p = 0.29; 3.3% to 4.7%, p = 0.38, when measured
 before result tampering).
@@ -598,43 +815,43 @@ an even chance or better, all fixed before the first run) and uses it two ways:
 Reviewers are simulated from the answer key, deciding the candidates raised on the calibration
 seeds 101, 202 and 303 (as last season's decisions); the model is scored on the five reported
 seeds (this season). Which net level to use was chosen on the calibration seeds only, by
-fitting on two and scoring the third in turn: level 1 for late bloomers, level 0 (no wider
-net) for age fraud.
+fitting on two and scoring the third in turn: level 0 (no wider net) for both detectors. (Before
+football skills were added to the generator it was level 1 for late bloomers: the wider net
+then scored 0.538 with a perfect reviewer and 0.527 with one decision in ten wrong.)
 
 | late bloomer, reported seeds | F1 | precision | recall | caught | false flags | reviewed per seed |
 | --- | --- | --- | --- | --- | --- | --- |
 | **v1 rule** | **0.567** | 0.632 | 0.514 | 36 of 70 | 21 | 11.4 |
-| filter, perfect reviewer (43 decisions) | 0.531 | **0.714** | 0.429 | 30 | 12 | 11.4 |
-| filter, 1 decision in 10 wrong | 0.511 | | | | | 11.4 |
-| wider net, perfect reviewer (67 decisions) | 0.538 | 0.674 | 0.443 | 31 | 15 | 19.8 |
-| wider net, 1 decision in 10 wrong | 0.527 | | | | | 19.8 |
+| filter, perfect reviewer (43 decisions) | 0.518 | **0.707** | 0.414 | 29 | 12 | 11.4 |
+| filter, 1 decision in 10 wrong | 0.495 | | | | | 11.4 |
 
 | age misrepresentation, reported seeds | F1 | precision | recall | caught | false accusations |
 | --- | --- | --- | --- | --- | --- |
-| **v1 rule** | **0.507** | 0.583 | 0.467 | 21 of 45 | 15 |
-| filter, perfect reviewer (17 decisions) | 0.478 | 0.576 | 0.422 | 19 | 14 |
-| filter, 1 decision in 10 wrong | 0.479 | | | | |
+| **v1 rule** | **0.581** | 0.676 | 0.511 | 23 of 45 | 11 |
+| filter, perfect reviewer (20 decisions) | 0.563 | **0.800** | 0.444 | 20 | 5 |
+| filter, 1 decision in 10 wrong | 0.527 | | | | |
 
-(The age rule's 0.507 is this harness's own run of the unchanged rule on the five reported
+(The age rule's 0.581 is this harness's own run of the unchanged rule on the five reported
 seeds; the section above reports it over 20 seeds.) A reviewer who errs is drawn five times,
 because with a few dozen decisions which ones go wrong moves the result: late-bloomer filter
-0.439 to 0.556, wider net 0.478 to 0.565, age fraud 0.429 to 0.548. That spread was added after
+0.420 to 0.541, age fraud 0.474 to 0.563 (before football skills: 0.439 to 0.556, wider net 0.478
+to 0.565, age fraud 0.429 to 0.548). That spread was added after
 the first run, in which a single erring reviewer beat the perfect one (0.548 against 0.478 on
 age fraud), a sign of noise, not of a better reviewer. Nothing else changed between the runs.
 
 **What it shows.** Decisions did not improve either detector. For late bloomers the filter
-traded recall for precision: 9 fewer false flags, but 6 fewer late bloomers found, and for
-this detector a missed child is the costlier error. For age fraud it removed 1 false
-accusation and 2 real catches. More decisions did not help in a steady way either: with 25%,
-50% and all of the calibration decisions the wider-net F1 was 0.502, 0.451 and 0.538, which is
-noise around a level below the rule. The reason is visible in the counts: three seasons of
-reviewing give 43 late-bloomer and 17 age-fraud decisions, and the v1 thresholds were tuned on
+traded recall for precision: 9 fewer false flags, but 7 fewer late bloomers found, and for
+this detector a missed child is the costlier error. For age fraud it removed 6 false
+accusations and 3 real catches, a better trade, but F1 still fell. More decisions did not lift
+it above the rule either: with 25%, 50% and all of the calibration decisions the late-bloomer
+filter scored 0.322, 0.438 and 0.518, against the rule's 0.567. The reason is visible in the
+counts: three seasons of reviewing give 43 late-bloomer and 20 age-fraud decisions, and the v1 thresholds were tuned on
 the same three datasets with **every** player labelled, which is far more than any reviewer
 sees. A fitted combination of the same features, taught by fewer and one-sided labels, has
 nothing to add.
 
-One row is worth recording and **not** acting on: the wider late-bloomer net with no learner
-at all scored 0.603 on the reported seeds (51 caught, 48 false flags, 20 cases to review a
+One row is worth recording and **not** acting on (measured before football skills): the wider
+late-bloomer net with no learner at all scored 0.603 on the reported seeds (51 caught, 48 false flags, 20 cases to review a
 season instead of 11). The calibration seeds, where thresholds are chosen, preferred v1's
 gates. Adopting the looser gates because of this row would be tuning on the reported seeds, so
 v1 stays. It does say the v1 gates are near a flat optimum, where recall can be bought for
@@ -646,13 +863,351 @@ a label on real data, and on a real deployment those labels are what would measu
 detectors (`export_db.py` and "What this means for a backtest on real data", below). The
 learner is kept, tested and runnable, and is not wired into `write_flags.py`.
 
+### Learned detectors: gradient boosting beats both rules, partly by learning where the generator plants cases (2026-11-21, ablation 2026-11-22, refitted 2026-11-29)
+
+> **Refitted on the generator with football skills (2026-11-29).** #134 changed the generator
+> ("Football skill in the generator" above), so both models and the ablation were refitted and
+> their thresholds chosen again, with the same protocol and no setting changed. "What the new
+> generator changed", near the end of this section, has the numbers before and after. The one
+> that changes a conclusion: for age misrepresentation, boosting without stated age used to make
+> more false accusations than the rule, and now makes fewer.
+
+```bash
+python -m ml.challengers.learned calibrate    # fit on seeds 2000 to 2049, thresholds on 101, 202, 303
+python -m ml.challengers.learned calibrate --drop stated_age   # the same models without stated age
+python -m ml.challengers.learned report       # the 20 reported seeds, both thresholds files
+python -m ml.challengers.learned report --performance-follows-maturity
+python -m ml.challengers.learned explain      # what drives each model, on the calibration seeds
+```
+
+**Question.** Does a model trained on the rules' own features, with the generator's answer key
+as labels, beat the late-bloomer rule and the v2 age-misrepresentation rule on the reported
+seeds, without flagging more children who are not cases?
+
+**Method** (`ml/challengers/learned.py`; its docstring has every setting).
+
+- Inputs: the numbers `ml/detectors/features.py` already computes for the rules (stated age;
+  height z mean, last and lowest; growth velocity over the whole record and the last 400 days;
+  velocity z; maturity mismatch; output z; number of readings), with a 0/1 column for each value
+  that can be missing. Nothing from the answer key, and not gender, because every z score is
+  already taken within gender. Gender is used afterwards, to break the results down.
+- Who is judged: exactly the players each rule could judge (its age range, its minimum number of
+  readings). For age misrepresentation the other two fraud subtypes are left out of training and
+  scoring, as the harness leaves them out of the rule's subtype score.
+- Models: logistic regression (standardised, `C=1`) and XGBoost (300 trees of depth 3, learning
+  rate 0.05), both weighting the planted cases up to balance the classes.
+- Split by dataset, never by player: trained on 50 datasets from seeds 2000 to 2049; the decision
+  threshold chosen on 101, 202 and 303, which are not trained on, so the threshold is not chosen
+  on the model's own training players; reported once on the 20 seeds below.
+- Two thresholds per model, both chosen on the calibration seeds from 0.05 to 0.95 in steps of
+  0.05: the best F1 ("best F1"), and the best F1 among thresholds that flag no more non-cases
+  than the rule did on the same seeds ("no more flags"). The second is the operating point the
+  replacement question is asked at.
+- The settings were committed first, then the thresholds (`ml/challengers/learned_thresholds.json`),
+  both before any reported seed was run. The refit kept that order: the new thresholds were
+  committed and pushed before any reported seed was run on the new generator. `report` refits
+  the models and refuses to run unless they reproduce the calibration counts in that file. Run
+  twice on the same machine, it gave identical counts; on another operating system see
+  "Reproduce" below.
+- The refit's first report run showed a mistake in the report's "won / lost / tied" column, and
+  the second is after its fix. Datasets were compared on F1 as floats, and two equal F1s can
+  differ in their last digit: on seed 1000 the rule's 6 caught, 3 false and 3 missed and the
+  model's 5, 1 and 4 are both exactly 2/3, and the tie was counted as a win. F1 is now compared
+  as a fraction. That changed this column in 4 of the 32 model rows of the two reports and
+  nothing else in them, all for age misrepresentation: gradient boosting "no more flags" (16 / 2
+  / 2 became 15 / 2 / 3, and 19 / 1 / 0 became 18 / 1 / 1 in the what-if) and both logistic
+  regression rows (11 / 9 / 0 became 10 / 8 / 2, and 8 / 11 / 1 became 6 / 11 / 3). One row
+  published before the refit was wrong too: logistic regression at best F1 for age
+  misrepresentation was 11 / 8 / 1, not 11 / 9 / 0. The thresholds are chosen with a different
+  formula, a single division, which does not have the problem.
+
+**Results.** Counts pooled over the 20 reported seeds (20260827, 7, 99, 404, 555 and 1000 to
+1014). Intervals are 95%, on the paired difference from the rule, resampling whole datasets
+(2,000 draws). Datasets won, lost and tied compare F1 per dataset.
+
+Late bloomer, 280 planted cases:
+
+| | caught | false flags | precision | recall | F1 | datasets won / lost / tied | F1 gain | false flags gained |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| v1 rule | 121 | 101 | 0.545 | 0.432 | 0.482 | | | |
+| logistic regression, no more flags (0.85) | 125 | 70 | 0.641 | 0.446 | 0.526 | 14 / 4 / 2 | +0.006 to +0.081 | -44 to -18 |
+| logistic regression, best F1 (0.80) | 146 | 108 | 0.575 | 0.521 | 0.547 | 13 / 6 / 1 | +0.019 to +0.114 | -11 to +26 |
+| **gradient boosting, 0.85 at both points** | **139** | **51** | 0.732 | 0.496 | **0.591** | 16 / 4 / 0 | +0.053 to +0.163 | -73 to -30 |
+
+Age misrepresentation, 180 planted cases:
+
+| | caught | false accusations | precision | recall | F1 | datasets won / lost / tied | F1 gain | false accusations gained |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| v2 rule | 104 | 36 | 0.743 | 0.578 | 0.650 | | | |
+| logistic regression, no more flags (0.95) | 87 | 11 | 0.888 | 0.483 | 0.626 | 6 / 11 / 3 | -0.065 to +0.014 | -34 to -16 |
+| logistic regression, best F1 (0.70) | 144 | 118 | 0.550 | 0.800 | 0.652 | 10 / 8 / 2 | -0.037 to +0.041 | +67 to +97 |
+| **gradient boosting, no more flags (0.90)** | **122** | **17** | 0.878 | 0.678 | **0.765** | 15 / 2 / 3 | +0.068 to +0.163 | -29 to -10 |
+| gradient boosting, best F1 (0.70) | 142 | 50 | 0.740 | 0.789 | 0.763 | 16 / 4 / 0 | +0.066 to +0.160 | +2 to +26 |
+
+Where gradient boosting ("no more flags") lost to the rule: for late bloomers on seeds 404
+(0.636 against 0.750), 1004, 1010 and 1013, and on one dataset (1004) it flagged more non-cases
+than the rule; for age misrepresentation on 1009 (0.667 against 0.714) and 1012 (0.667 against
+0.706), tied on 1000, 1004 and 1011, and it made more false accusations than the rule on 2 of
+the 20 datasets (555 and 1009). The logistic regression's "no more flags" threshold for age
+misrepresentation is 0.95, the top of the grid: the cap on false accusations would have accepted
+a higher one if the grid had offered it, so that row may understate the logistic model slightly.
+
+The intervals hold the thresholds fixed. They leave out the uncertainty of choosing a threshold
+on three calibration datasets, so the real uncertainty of the gain is somewhat wider.
+
+The rule rows are the harness's own: late bloomer averages F1 0.479 per dataset, and the age
+rule catches 104 with 36 false accusations (F1 0.650), as published above.
+
+The what-if world (`--performance-follows-maturity`), same models and same thresholds:
+
+| | caught | false flags | F1 | datasets won / lost / tied | F1 gain | false flags gained |
+| --- | --- | --- | --- | --- | --- | --- |
+| late bloomer, v1 rule | 121 | 101 | 0.482 | | | |
+| late bloomer, gradient boosting, no more flags | 141 | 51 | 0.597 | 16 / 4 / 0 | +0.061 to +0.170 | -72 to -31 |
+| age, v2 rule | 103 | 68 | 0.587 | | | |
+| age, gradient boosting, no more flags | 123 | 37 | 0.724 | 18 / 1 / 1 | +0.096 to +0.180 | -43 to -20 |
+
+The late-bloomer rule reads no performance, so it does not change; the model reads output z,
+which hardly moves it.
+
+By stated age (at the dataset's reference date) and by gender, caught of planted, then false
+flags. Bold is worse than the rule in the same world:
+
+| late bloomer | 11 to 13 | 13 to 15 | 15 to 17 | 17+ | female | male |
+| --- | --- | --- | --- | --- | --- | --- |
+| v1 rule | 33/69, 50 | 50/109, 34 | 38/102, 16 | 0/0, 1 | 5/20, 5 | 116/260, 96 |
+| gradient boosting, no more flags | **24/69**, 19 | 58/109, 23 | 57/102, 9 | 0/0, 0 | 6/20, 5 | 133/260, 46 |
+| the same, what-if | **24/69**, 19 | 60/109, 23 | 57/102, 9 | 0/0, 0 | 6/20, 5 | 135/260, 46 |
+
+| age misrepresentation | 11 to 13 | 13 to 15 | 15 to 17 | 17+ | female | male |
+| --- | --- | --- | --- | --- | --- | --- |
+| v2 rule | 34/60, 4 | 48/71, 7 | 15/28, 21 | 7/20, 4 | 2/12, 2 | 102/168, 34 |
+| gradient boosting, no more flags | 45/60, 3 | 58/71, **10** | **10/28**, 3 | 9/20, 1 | 4/12, **3** | 118/168, 14 |
+| v2 rule, what-if | 32/60, 12 | 53/71, 19 | 12/28, 31 | 6/20, 6 | 2/12, 1 | 101/168, 67 |
+| gradient boosting, no more flags, what-if | 45/60, **13** | 61/71, 19 | **9/28**, 4 | 8/20, 1 | 4/12, **3** | 119/168, 34 |
+
+One planted age cheat is under 11 at the reference date; neither catches that case.
+
+Relative age (`ml/evaluation/fairness.py`, pooled): the rules show no difference in false flags
+by birth quarter (late bloomer p = 0.93, age p = 0.50). For late bloomers gradient boosting does
+(p = 0.008; 0.047 in the what-if world), because it cuts false flags much less for children born
+in October to December: 0.7% to 1.1% of non-cases flagged in the first three quarters, 2.3% in
+the last (the rule: 2.3% to 2.8% in every quarter). For age misrepresentation it no longer
+differs detectably (p = 0.067, 0.36 in the what-if; it was 0.024 on the previous generator), at
+0.0% to 0.7% a quarter against the rule's 0.7% to 1.2%. Logistic regression's "no more flags"
+row for age misrepresentation does differ (p = 0.015, from 0.0% for the oldest to 0.7% for the
+youngest, whom the rule also flags at 0.7%), though not in the what-if world (p = 0.14). For
+gradient boosting no quarter is flagged more often than under the rule; the youngest-born gain
+least, for late bloomers. Read these as a signal to watch, not a finding: the two reports run 36
+of these tests (nine rows, two detectors, two worlds), and at p < 0.05 one or two would come out
+"different" by chance alone. The late-bloomer one was there before the refit too (p = 0.022),
+but that is not a second piece of evidence: the children's heights, growth and birth dates are
+the same on both generators.
+
+**What drives the models** (`explain`: permutation importance on the calibration seeds, and the
+logistic regression's weights per standard deviation of each input).
+
+- Logistic regression, late bloomer: recent growth (+1.66) and the lowest height z (-1.50) push
+  towards a flag, and growth *relative to the age group* (velocity z, -1.91) pushes against it
+  once raw growth is known. Together that is the rule's own idea, weighted: fast growth at an
+  age when the age group has slowed down.
+- Logistic regression, age misrepresentation: height for the stated age (+2.49), output (+1.59;
+  +1.24 on the previous generator, where skill did not grow with age) and maturity mismatch
+  (+0.76), the v2 rule's two lines of evidence.
+- Gradient boosting leans on stated age in both: it is the second most important input for late
+  bloomers (0.22, after the lowest height z at 0.25 and beside whole-record growth) and for age
+  misrepresentation (0.17, after output at 0.33). Every z score is already taken within stated
+  age, so what stated age adds is mostly where the generator plants cases: late bloomers only at
+  recorded ages 11.5 to 17 (the rule judges 11 to 18.5), age cheats from true ages 14 to 21
+  shifted down by 1.4 to 3.2 years. A real academy would not have that. The ablation below
+  measures how much of the result it is.
+
+**The stated-age ablation** (asked for in review). Both models refitted without `stated_age`,
+nothing else changed: same settings, seeds and threshold rule, thresholds chosen on the
+calibration seeds (`ml/challengers/learned_thresholds_no_stated_age.json`) and committed and
+pushed before the reported seeds were run, the first time and again for the refit. Gradient
+boosting at its "no more flags" threshold, which is what the result above rests on:
+
+| | caught | false flags | F1 | datasets won / lost / tied | F1 gain | false flags gained |
+| --- | --- | --- | --- | --- | --- | --- |
+| late bloomer, v1 rule | 121 | 101 | 0.482 | | | |
+| late bloomer, boosting with stated age (0.85) | 139 | 51 | 0.591 | 16 / 4 / 0 | +0.053 to +0.163 | -73 to -30 |
+| **late bloomer, boosting without stated age (0.80)** | **136** | **80** | **0.548** | 14 / 4 / 2 | +0.012 to +0.119 | -41 to -3 |
+| age, v2 rule | 104 | 36 | 0.650 | | | |
+| age, boosting with stated age (0.90) | 122 | 17 | 0.765 | 15 / 2 / 3 | +0.068 to +0.163 | -29 to -10 |
+| **age, boosting without stated age (0.90)** | **109** | **20** | **0.706** | 16 / 3 / 1 | +0.012 to +0.093 | -24 to -7 |
+| *what-if:* late bloomer, boosting without stated age | 134 | 82 | 0.540 | 14 / 5 / 1 | +0.008 to +0.112 | -42 to +0 |
+| *what-if:* age, v2 rule | 103 | 68 | 0.587 | | | |
+| *what-if:* age, boosting without stated age | 112 | 40 | 0.675 | 16 / 3 / 1 | +0.047 to +0.126 | -41 to -16 |
+
+By stated age and gender, caught of planted, then false flags, bold where worse than the rule:
+
+| | 11 to 13 | 13 to 15 | 15 to 17 | 17+ | female | male |
+| --- | --- | --- | --- | --- | --- | --- |
+| late bloomer, v1 rule | 33/69, 50 | 50/109, 34 | 38/102, 16 | 0/0, 1 | 5/20, 5 | 116/260, 96 |
+| late bloomer, boosting without stated age | **31/69**, 29 | 59/109, **35** | 46/102, 16 | 0/0, 0 | 9/20, 5 | 127/260, 75 |
+| age, v2 rule | 34/60, 4 | 48/71, 7 | 15/28, 21 | 7/20, 4 | 2/12, 2 | 102/168, 34 |
+| age, boosting without stated age | 42/60, 2 | **47/71**, 6 | **12/28**, 9 | 8/20, 3 | 3/12, **4** | 106/168, 16 |
+| *what-if:* age, v2 rule | 32/60, 12 | 53/71, 19 | 12/28, 31 | 6/20, 6 | 2/12, 1 | 101/168, 67 |
+| *what-if:* age, boosting without stated age | 41/60, 11 | **52/71**, 16 | 14/28, 10 | **5/20**, 3 | 3/12, **3** | 109/168, 37 |
+
+Logistic regression gives stated age almost no weight (+0.23 per standard deviation for late
+bloomers, -0.15 for age misrepresentation). Without it, its late-bloomer row moves by a few cases
+("no more flags": 126 caught with 76 false flags, against 125 and 70). Its age row moves more
+(102 and 36, against 87 and 11) because of the threshold, not the input: under this cap the
+calibration seeds choose 0.90 without stated age and 0.95 with it.
+
+What the ablation says:
+
+- **Both detectors: part of the gain is stated age.** Without it, boosting keeps 61% of its F1
+  gain over the rule for late bloomers (+0.066 of +0.109) and 48% for age misrepresentation
+  (+0.056 of +0.115); in the what-if world 50% and 64%.
+- **Age misrepresentation: what survives is now fewer false accusations.** Without stated age,
+  boosting catches 109 cheats against the rule's 104 with 20 false accusations against 36 (95%
+  interval on the difference -24 to -7; -41 to -16 in the what-if world). On the previous
+  generator the same ablation made *more* (73 against 48), and this section concluded that the
+  whole improvement in accusations was stated age. That conclusion does not hold on the new
+  generator. "What the new generator changed" says what the difference can and cannot be put
+  down to.
+- It is not better everywhere: at 15 to 17 it catches 12 of 28 cheats against the rule's 15, and
+  at 13 to 15 47 of 71 against 48. It accuses 4 girls against the rule's 2 (3 against 1 in the
+  what-if world); 12 of the planted cheats are girls.
+- **Late bloomers: as before, a smaller and less certain gain.** 136 caught against 121 with 80
+  false flags against 101. The interval on the false flags is -41 to -3, and -42 to +0 in the
+  what-if world, where it reaches zero. At 11 to 13 it catches 31 of 69 against the rule's 33
+  (24 with stated age), so most of that weakness comes from stated age. The birth-quarter
+  difference disappears (p = 0.62, against 0.008).
+- Without stated age, boosting reads what the rules read (`explain`): for late bloomers the
+  lowest height z, whole-record growth and velocity z; for age misrepresentation output, height
+  for the stated age and growth.
+- So the headline stays: **gradient boosting beats the rules partly by learning where the
+  generator plants cases**. About half of the age-misrepresentation gain and 40% of the
+  late-bloomer gain go with stated age.
+
+**What the new generator changed.** Same features, models, settings, seeds and threshold rule;
+only the data is new. Boosting at its "no more flags" threshold:
+
+| | generator before #134 | generator now |
+| --- | --- | --- |
+| late bloomer, v1 rule: caught, false flags, F1 | 121, 101, 0.482 | 121, 101, 0.482 |
+| late bloomer, boosting | 140, 50, 0.596 (0.85) | 139, 51, 0.591 (0.85) |
+| late bloomer, boosting without stated age | 135, 81, 0.544 (0.80) | 136, 80, 0.548 (0.80) |
+| age, v2 rule | 94, 48, 0.584 | 104, 36, 0.650 |
+| age, boosting | 119, 29, 0.726 (0.85) | 122, 17, 0.765 (0.90) |
+| **age, boosting without stated age** | 131, **73**, 0.682 (0.75) | 109, **20**, 0.706 (0.90) |
+| age, false accusations at 13 to 15: rule, boosting, boosting without stated age | 9, 16, 17 | 7, 10, 6 |
+| F1 gain kept without stated age: late bloomer, age | 55%, 69% | 61%, 48% |
+
+- **Nothing but the generator changed.** As a control, `calibrate` on the generator before #134
+  (commit 0850593), on the same machine with the same libraries, reproduces the thresholds file
+  committed then exactly, every count in it.
+- Late bloomers hardly move: heights, maturity and the planted cases are the same, and the
+  models barely read output for them.
+- For age misrepresentation, part of it is the data. Skill now grows with age, so age cheats,
+  who are older, play like older players, and output is better evidence of true age: the rule
+  itself improved (94 to 104 caught, 48 to 36 false accusations), and so did both boosting models
+  on false accusations.
+- **Part of it is the operating point, and the two are not separated here.** On the calibration
+  seeds, boosting without stated age has its best F1 at 0.90, flagging 4 non-cases there; at its
+  old threshold, 0.75, it flags 7. The rule now makes 5 false accusations there instead of 2,
+  and "no more flags" allows as many as the rule makes. Under the old allowance of 2 the same
+  models without stated age would have been given 0.95, not 0.90; no choice with stated age
+  would have changed. That choice rests on 27 planted cheats, and the intervals do not include
+  its uncertainty. Separating the two would mean scoring the reported seeds at thresholds that
+  were never frozen, so it was not done.
+- Without stated age a smaller share of the age-misrepresentation F1 gain survives than before
+  (48%, against 69%). What changed is the kind of error: far fewer children wrongly accused (20,
+  against 73) and fewer cheats caught (109, against 131).
+
+**What it means.**
+
+- By the rule in the team plan, a model replaces a rule only if it wins on the reported seeds
+  without more false accusations. Gradient boosting at its "no more flags" threshold does that
+  for both detectors, in both worlds, and the 95% intervals on both differences exclude zero.
+  Without stated age (the ablation) it now does so for both detectors too, with a smaller gain;
+  only the late-bloomer false flags in the what-if world have an interval that reaches zero (-42
+  to +0). On the previous generator the age-misrepresentation ablation failed that rule.
+- Logistic regression is a small late-bloomer gain and no age-misrepresentation gain. At "best
+  F1" both models buy recall with many more false flags, which this project does not accept for
+  an accusation.
+- Three findings say the swap should not be automatic, and they concern the children this
+  platform exists for:
+  1. Age misrepresentation at 13 to 15: with stated age, 10 false accusations against the
+     rule's 7, and in the what-if world 32 against 31 across 11 to 15. The whole reduction is
+     above 15 (4 against 25; below 15 it makes 13 against 11), and at 15 to 17 it also catches
+     fewer cheats (10 of 28 against 15). Without stated age there are 6 at 13 to 15, and no age
+     band has more than the rule in either world.
+  2. Late bloomers aged 11 to 13: 24 of 69 caught against the rule's 33 (31 without stated
+     age). The gain is in older late bloomers.
+  3. The youngest-born gain least from the fewer late-bloomer false flags (above). Girls are
+     falsely accused 3 times with stated age and 4 without it, against the rule's 2; 12 of the
+     age cheats over 20 datasets are girls, too few to read more into.
+- Recorded result: gradient boosting beats both rules overall, partly by learning where the
+  generator plants cases, and is worse than them for younger children in the places listed.
+  Without stated age a smaller gain survives for both detectors.
+- **It still does not go into the app.** The condition set on 2026-11-22 was that it must not
+  falsely accuse more 13 to 15 year olds of lying about their age than the rule does. The full
+  model still does (10 against 7). **The model without stated age now meets that condition (6
+  against 7), and this section does not propose it.** It was built to explain the full model,
+  not as a candidate, and choosing it because of the table above would be choosing on the
+  reported seeds. Proposing it needs three things first: naming it as the candidate in advance,
+  a run on seeds that have never been reported, and the lead's decision. Until then the rules
+  stay, and this section is the measured alternative.
+
+**Limits.**
+
+- Synthetic data. The model learns the generator's world; on real children it could do better or
+  worse. The what-if world tests one assumption (performance following maturity), not all of them.
+- A supervised model needs labelled cases. A deployment has none until reviewers decide flags
+  (see "Reviewers' decisions as training data"), so today it can only be trained on synthetic
+  children.
+- The ablation removes one route to the planting ranges, not every one: an input such as
+  growth velocity also differs with age, so some of where cases are planted may still be
+  learned through it. What survives the ablation is an upper bound on what would carry over to
+  real children, not a measurement of it.
+- The age-misrepresentation gain that survives without stated age rests mostly on output
+  (0.41 in `explain`, then height for the stated age at 0.20). That output shows
+  true age is what the new generator assumes (skill grows with age, #134), not something
+  measured on real children.
+- Small groups: 20 girls among the late bloomers and 12 among the age cheats; a single dataset's
+  age-band counts are in single digits.
+- The scores are not calibrated probabilities (the classes are weighted), so a flag shows the
+  score and the threshold, never a "chance".
+
+**Reproduce.** The four commands at the top of this section, from the repository root, with
+`ml/requirements.txt` installed. `calibrate` takes about two minutes and `report` and `explain`
+about three each, most of it generating datasets.
+
+The numbers above were produced on Windows (Python 3.12, scikit-learn 1.5.2, xgboost 3.0.5),
+where the commands reproduce every count.
+
+**Linux has not been measured again since the refit.** This paragraph is about the models fitted
+before #134 (2026-11-22), and "here" in it means their Windows counts. On Linux (Python 3.11 with
+the same library versions, as in CI) the logistic regression reproduces exactly, but XGBoost
+builds slightly different trees: its calibration counts differ at 17 (late bloomer) and 15 (age)
+of the 19 thresholds, each by a few players, so `report` refuses to run unless given
+`--allow-refit-difference`, and then says so at the top of its output. With it, on the same
+frozen thresholds, the reported counts move by a few players and no conclusion changes:
+gradient boosting "no more flags" catches 139 late bloomers with 48 false flags (140 and 50
+here) and 118 age cheats with 26 false accusations (119 and 29 here), and it is still worse than
+the rules where this section says it is: 14 false accusations at 13 to 15 against the rule's 9,
+26 of 69 late bloomers caught at 11 to 13 against 33, and 5 girls accused against 2.
+`tree_method="exact"` in place of `"hist"` was tried (asked for in review): Linux still builds
+different trees (16 and 14 of the 19 calibration counts differ, against 17 and 15), so the
+committed settings stay. The ablation's rows were produced and are reproduced the same way, on
+Windows; they were not measured on Linux.
+
 ### What this says
 
 Neither method was a wasted experiment, and neither is a free win. The more complex forecaster
 earns its place where the simple one is known to struggle (few children to learn from, late
 spurts), and the unsupervised detector does not beat a well-reasoned rule on the metric that
 matters for an accusation. That matches the literature review's conclusion that evaluation
-design, not model complexity, is the constraint.
+design, not model complexity, is the constraint. Given labels, supervised boosting beats both
+detector rules overall, and the same evaluation design shows how much of that is the generator:
+without stated age it keeps 61% of the late-bloomer F1 gain and 48% of the age-fraud one
+(refitted 2026-11-29; on the generator before football skills, 55% and 69%, and there the
+age-fraud model without stated age made more false accusations than the rule).
 
 ## Table tennis rating
 
@@ -700,7 +1255,7 @@ for Brier and log loss):
 | --- | --- | --- | --- |
 | **point rating** | **0.1924** | **0.5642** | **0.701** |
 | point win rate | 0.1965 | 0.5769 | 0.688 |
-| match win rate | 0.2034 | 0.5929 | 0.690 |
+| match win rate | 0.2034 | 0.5928 | 0.690 |
 | Glicko-2 | 0.2079 | 0.6078 | 0.693 |
 | coin flip | 0.2500 | 0.6931 | |
 
@@ -735,8 +1290,8 @@ opponents close in level, with nothing retuned:
 | --- | --- | --- |
 | **point rating** | **0.785** | **0.682** |
 | Glicko-2 | 0.728 | 0.588 |
-| point win rate | 0.570 | 0.410 |
-| match win rate | 0.536 | 0.304 |
+| point win rate | 0.577 | 0.411 |
+| match win rate | 0.536 | 0.303 |
 
 When everyone plays their own level, everyone wins about half their matches, and a win rate
 says almost nothing (0.30 for boys). Opponent adjustment is what keeps the ranking. Two
@@ -1011,6 +1566,30 @@ does not show they forecast better.
 
 **How to reproduce.** `python -m ml.run_age_curve_eval --cache-dir <your FootyStats cache>`.
 Tests: `pytest -q ml/tests/test_age_curves.py`.
+
+## Team strength and club context, real data (2026-12-02)
+
+`python -m ml.run_context_eval --cache-dir D:/northstar-data/footystats`. Real Premier League data
+(FootyStats, 7 seasons), real outcomes, no simulation. `ml/pro/team_strength.py` rates each team
+from match xG (Poisson, attack and weakness), and gives a player's share of the club's minutes
+and goals.
+
+Ratings from each season's first half, predicting its second half (1,329 matches):
+
+| method | log loss | accuracy |
+| --- | --- | --- |
+| base rates | 1.056 | 45.6% |
+| ratings on goals | 0.975 | 52.7% |
+| **ratings on xG** | **0.981** | **54.2%** |
+| bookmakers | 0.949 | 55.6% |
+
+The ratings clearly beat base rates (log loss -0.091 to -0.060). xG and goals are no different
+(-0.011 to +0.021). The bookmakers stay ahead (+0.019 to +0.045).
+
+Players who changed club (43 test movers, next season's non-penalty goals + assists per 90):
+shrinking last season towards the position average cuts the error from 0.106 to 0.092 (-0.026 to
+-0.002). Scaling by the change in club strength did **not** help (0.096; -0.003 to +0.012).
+Null result, and the sample is small: one league gives about 15 movers a season.
 
 ## Team gap analysis
 
@@ -1353,7 +1932,8 @@ season and position group (players with analytics consent, 90+ minutes, at least
 them), and the range that percentile could plausibly be in. There is no minutes cut-off: a
 short season is shown with a wide range and a low weight on the player's own record. The peer
 rates are fitted on the whole group, the player included, as in the evaluation; the percentile
-is among the others.
+is among the others. Team gap analysis ranks the players of a league with basic data only on
+the same estimates and percentiles (`/gaps`; decision 0003, "Leagues with basic player data").
 
 ## Who to measure next (decision support)
 
@@ -1666,15 +2246,136 @@ each: 50 of the 673 strong links (0.9 and above), all 39 weaker links, 50 of the
 linked whose whole name after the given name matches, and 50 of the 2,563 not linked that share
 most of the name. A person marks each pair same, different or unsure, **without seeing the
 engine's score**. Each stratum is weighted by its size, which gives precision and recall on real
-players with bootstrap intervals; pairs sharing less than most of the name are taken to be
-different people, so recall is over the sampled strata. The integrity board's decisions are
-counted beside it, not in it: reviewers choose which cases to decide, so they are not a random
-sample. **The 189 pairs are drawn and not yet labelled; this section reports the result when
-they are, whatever it is.**
+players; the 95% intervals come from posterior draws of each stratum's share. Pairs sharing
+less than most of the name are taken to be different people, so recall is over the sampled
+strata. The integrity board's decisions are counted beside it, not in it: reviewers choose
+which cases to decide, so they are not a random sample.
+
+All 189 pairs are labelled (66 same, 123 different, none unsure), from public career records:
+clubs, national teams and dates of birth. They were labelled with an AI assistant, and a second
+pass on 30 of them, checked against those records without the first labels in view, agreed on
+all 30. That is one labeller twice, not two labellers, so it shows the labels are consistent,
+not that a second person would agree.
+
+```bash
+python -m ml.run_identity_labels score --labels D:/northstar-data/identity-labels
+```
+
+| stratum | size | labelled | same | share (95% interval) |
+| --- | --- | --- | --- | --- |
+| linked, 0.9 and above | 673 | 50 | 45 | 90.0% (78.6% to 95.7%) |
+| linked, under 0.9 | 39 | 39 | 8 | 20.5% (10.8% to 35.5%) |
+| not linked, whole name after the given name matches | 69 | 50 | 13 | 26.0% (15.9% to 39.6%) |
+| not linked, most of the name matches | 2,563 | 50 | 0 | 0.0% (0.0% to 7.1%) |
+
+**On real players the engine's precision is 86.2% (76.4% to 92.1%) and its recall 97.2% (80.5%
+to 97.8%).**
+
+- **Weak links are mostly wrong.** Only 8 of the 39 links under 0.9 are one player. A link
+  under 0.9 should go to a reviewer, never be merged on its own.
+- **The 5 wrong strong links** share a given name and one surname (David Silva and David López
+  Silva, Nicolás Ibáñez and Nicolás Tagliafico), or are two players with one name (the two
+  Aaron Ramseys).
+- **The missed pairs are the diaspora tier.** Of the 13 missed true pairs, 9 are players born
+  in one country who play for another (Mbeumo, Haller, Semenyo, Souttar, Diop): the two sources
+  record different nationalities and the StatsBomb record has no date of birth to outweigh it.
+  Three are one player under two FootyStats ids with birth dates months apart, and one is Kyle
+  Walker under his full and his short name. This is the
+  case NorthStar most needs, and the next fix should go there.
+
+**A fix tried for them, not adopted (2026-12-03).** The name matcher reads by sound, so Arabic
+meets Latin; it also lets "Juraj Kucka" meet "Coke" and "Tim Krul" meet "Tom Carroll", as
+strongly as an identical spelling. The missed dual nationals are all spelled identically, so the
+name and given-name levels were split into spelled the same and only sounding the same, with m
+refitted on the calibration seeds. A new engine is scored on the sample drawn for the old one with
+`rescore` (below), which given the old engine's links returns the published estimate exactly.
+
+| | before | with the split |
+| --- | --- | --- |
+| real labels: precision, recall | 86.2%, 97.6% | 86.4%, 98.5% |
+| real anchors with different nationalities, linked | 14 of 21 | 18 of 21 |
+| real links certainly wrong (two StatsBomb records) | 86 | 112 |
+| generated hard world, Latin clones found | 80.5% | 79.3% |
+| diaspora submissions: Latin spelling caught, day and month swapped caught | 99%, 88% | 93%, 62% |
+
+It finds four more dual nationals, and pays for them in more links between different players
+who share a spelling, and in weaker Arabic-to-Latin matching, which the diaspora submission
+check depends on. Not adopted. The missing evidence is a date of birth on the StatsBomb side;
+more weight on the name cannot stand in for it.
+
+```bash
+python -m ml.run_identity_labels rescore --labels D:/northstar-data/identity-labels \
+    --export D:/northstar-data/export-dec03       # the engine as it is now, on the labelled sample
+```
+
+The labels point at record ids, so `--export` must be the export the sample was drawn from (here
+the demo database of 2026-12-03, before it was regenerated).
 
 A bug this surfaced, fixed here: app/names.py looped forever on a Latin word with a y after a
 y read as a vowel ("Pryyma", a StatsBomb player). Any name search that met that name hung the
 API worker; the first run of the engine on the demo database ran out of memory on it.
+
+## Diaspora submission checks
+
+```bash
+python -m ml.run_submission_eval            # the reporting seeds, the numbers below
+python -m ml.run_submission_eval --tune     # the calibration seeds 101, 202 and 303
+```
+
+Decision 0011. When a player abroad is submitted, two checks built on the identity engine tell
+the federation reviewer whether the person is already on record
+(`ml/identity/submissions.py`, the code the API runs):
+
+- **likely the same person**: the engine's link threshold, or the same name born within a week;
+- **same name, different date of birth**: the same full name and given name, born more than a
+  week and at most three years apart. Possible age misrepresentation, or two people of one
+  name.
+
+**How it is graded.** `ml/submission_eval.py` takes a generated register of 1,060 players
+(the generator at 1,000, with its planted duplicates) and plants submissions with known
+answers:
+- **on record**: a player submitted again, half of them in Latin letters (the held-out
+  spellings), some with a typing slip or day and month swapped;
+- **age fraud**: a player with a date of birth 1 to 36 months later;
+- **sibling**: another given name, born the same day (twins) or 9 to 30 months apart;
+- **namesake**: another person of exactly the same name, born 1 to 10 years apart;
+- **new**: names recombined from the register's own words, nobody's name on record.
+
+Nothing is tuned: the link threshold and the week are the engine's. Five reporting seeds
+(20260827, 7, 99, 404, 555), 1,300 plants:
+
+| check | precision | recall | F1 |
+| --- | --- | --- | --- |
+| likely the same person (on-record plants) | 0.887 | 0.993 | 0.937 |
+| same name, different date (age-fraud plants) | 0.825 | 0.920 | 0.870 |
+
+- **A player on record is shown to the reviewer** by one check or the other in 483 of 500
+  plants (97%). Arabic as on record and Latin letters are found alike (99% and 99%), and so are
+  typing slips (50 of 50). Day and month swapped: 14 of 16.
+- **Someone new raises anything** in 1 of 500 plants.
+- **The false alarms are siblings and namesakes, and they are the reviewer's to resolve.**
+  Twins (same family name, same birthday) are named "likely the same person" in 38 of 41:
+  the engine weighs a different given name less than an exact date and family name together.
+  Other siblings: never. A namesake born within three years is named by the date check in 35
+  of 44, by design, since it cannot tell a namesake from a fraud; born further apart, never (0
+  of 106). The plant mix sets the precision: real registers have fewer twins than 30% of
+  siblings, and how many exact namesakes a register holds is not known.
+- **Age fraud by size**: 1 to 6 months 28 of 31, 7 to 12 months 26 of 28, 13 to 24 months 65 of
+  67, 25 to 36 months 65 of 74. In Latin letters 66 of 76, against 118 of 124 in Arabic.
+
+**What the three-year window bought.** The engine does not compare records born more than a
+year apart (its blocking). Built that way first, the date check missed 31 of the 48 frauds of
+13 to 24 months on the calibration seeds, so it now looks up to three years apart. Three is a
+judgment, wide enough for a player passed off as a year group or two younger, and was not
+fitted on any seed. On the reporting
+seeds, with the engine's blocking only, it found 77 of 200 frauds (recall 0.385, precision
+0.811, F1 0.522), none of 25 to 36 months, and named 13 of 150 namesakes; with the window, 184
+of 200 (F1 0.870) and 35 namesakes.
+
+**Limits.** The register and the names are generated; real registers have their own share of
+namesakes and twins, and the Latin spellings are a fixed table. A fraud with a changed name as
+well as a changed date is not caught by either check. Validation and the numbers check are
+deterministic and tested, not graded.
 
 ## Player similarity, professionals ("plays most like")
 
@@ -1746,8 +2447,8 @@ points):
 
 | | the 5 most similar players | chance or random | the obvious single number | best possible |
 | --- | --- | --- | --- | --- |
-| football, same kind of position (never read) | **73%** | 28% | | |
-| football, level: share of the gap from random to best | **37%** | 0% | 26% (shots per 90) | 100% |
+| football, same kind of position (never read) | **66%** | 28% | | |
+| football, level: share of the gap from random to best | **55%** | 0% | 30% (shots per 90) | 100% |
 | table tennis, level | **85%** | 0% | 72% (share of points won) | 100% |
 | table tennis, same playing style (not used by the generator) | 27% | 26% | | |
 
@@ -1756,14 +2457,13 @@ transcription slip, found by the results check and corrected 2026-11-22.)
 
 Read it this way:
 
-- **It finds role.** Without reading position, nearly three in four of a footballer's most
-  similar players play the same kind of position, against fewer than three in ten by chance.
-  Passing, tackling and distance give a role away.
+- **It finds role.** Without reading position, two in three of a footballer's most similar
+  players play the same kind of position, against fewer than three in ten by chance. Passing,
+  tackling and distance give a role away. (Nearly three in four, 73%, before football skills:
+  skill now varies within a position, so style says a little less about position.)
 - **It beats the obvious single number on level, in both sports**, but in football only
-  modestly: it closes about a third of the gap between random and perfect. Most of a
-  footballer's profile carries no ability in this data (only shots and key passes do), so the
-  rest is noise for this question. Real data, where more statistics reflect quality, should do
-  better here; that is untested.
+  by more since football skills: it closes 55% of the gap between random and perfect (37%
+  before, when only shots and key passes carried ability). Shots per 90 alone closes 30%.
 - **It does not find what is not there.** Playing style in table tennis is recorded but the
   generator never uses it, and the most similar players share a style at chance. A method that
   beat chance there would be fitting noise.
@@ -1918,6 +2618,136 @@ So the rules are a fallback for a demo, not a replacement for the model. Reading
 takes under a millisecond; a whole request with Ollama stopped took about 4 seconds, measured
 on the local stack.
 
+### Professional league seasons (added 2026-11-20)
+
+Ask now also answers "who leads a league season" on what FootyStats publishes per player
+(decision 0009): goals, assists, goals per 90, assists per 90, minutes and appearances, for one
+league and season, optionally one position group (FootyStats' own label for that season) and an
+age range (age on the season's first day). The ranking is `apps/api/app/services/pro_leaders.py`.
+Per 90 is ranked only from 450 minutes, and the answer says how many players that left out.
+A statistic FootyStats does not publish for players (xG, shots, chances created, passes,
+tackles, distance) is answered with that reason, not with a ranking of something else.
+
+46 new questions were added before any run, 23 per half, 6 per half in Egyptian Arabic or mixed
+Arabic and English, some misspelt ("premier leage", "premiere league"). Each is marked
+`"tier": "pro"`, and the scorer now prints youth and pro separately.
+
+**Read by rule, not by the model.** A question is about a league season when it names a league
+or a season, or asks per 90 or for xG, and no player. The league, the season and the more
+exact statistic (per 90, minutes, appearances, xG) are then read by rule (`pro_in` in
+`apps/api/app/services/assistant.py`), on top of the reader's own statistic, position and the
+age rule. The model's prompt and worked examples are unchanged, on purpose: the last time the
+model was taught new kinds of question it lost three old readings on dev (the breakouts table
+above), and leagues and seasons are a short list with fixed spellings, like ages. So the
+model's readings of the 88 academy questions cannot have moved.
+
+The rules were written from the dev questions and scored 67 of 67 on dev on their first run,
+so nothing was tuned. Then the held-out half was run once:
+
+| reader | dev, youth | dev, pro | **test, youth** | **test, pro (held out)** |
+| --- | --- | --- | --- | --- |
+| fixed rules, before | 44 of 44 | | 34 of 44 | |
+| **fixed rules, after** | 44 of 44 | 23 of 23 | **34 of 44** | **21 of 23 (91%)** |
+| **qwen2.5:3b, after** (Colab T4 GPU) | not run | not run | **37 of 44** | **12 of 23 (52%)** |
+
+The youth score did not move, and the same ten academy questions are missed. Reading a
+question by rule takes under a millisecond, the same as before. The two pro misses on the
+held-out half:
+
+- "Premier League 2022/23 top goalscorers": "goalscorers" as one word is in no word list, so no
+  statistic was read and the answer asks which statistic.
+- "مين صنع أكتر أهداف في الدوري المصري" (who made the most goals): "صنع أهداف" means assists,
+  and was read as goals.
+
+Both are left as they are: they were found on the held-out half. Also found while writing the
+tests, not on either half: "سجل" (scored) is in no word list either.
+
+**With the model reading (qwen2.5:3b), the held-out pro score is 12 of 23, much lower than
+the rules' 21.** It was run once, on a free Google Colab T4 GPU (2026-11-21), because the
+laptop it was first tried on (a 2012 Core i5 with no usable GPU) took 6.5 minutes for one
+question. The seconds per question were not captured, and a Colab T4 is not the GPU the
+earlier timings were measured on, so no speed is reported for it. The youth score is 37 of 44,
+the same as before the change, as expected with an unchanged prompt.
+
+Why the model does worse on pro questions: in 10 of the 11 pro misses it reads a position the
+question never says, "forward" for scorers and "midfielder" for assists or passes ("Premier
+League 2022/23 top goalscorers" read as forwards only). The rules read no position unless one
+is named. The other miss is "هداف الدوري الإنجليزي موسم 2019/20", read as an academy
+question. The same habit shows on the academy half ("most creative players aged 15" read as
+midfielders only), so it is the model's, not the pro rules'.
+
+The obvious fix is to take the position from the question's own words (the rule reader's
+position list) for pro questions instead of from the model. It was found on the held-out half,
+so it is not made here: it would have to be tried on dev, and a later held-out score would no
+longer be clean. Until then the reading is printed under "How this was read", so a narrowed
+answer says so on screen.
+
+#### The position fix, scored on a fresh held-out set (added 2026-11-21)
+
+The fix above is now made, for pro questions only: their position group comes from the
+question's own words (`rule_reader.position_in`), never from the model. "Top scorers" is no
+longer narrowed to forwards; "top scoring defenders" still means defenders. Academy questions
+are untouched.
+
+The first held-out half had already been scored for this change, so 23 new pro questions
+(`test2` in `apps/api/eval/assistant_questions.json`, 6 in Arabic or mixed) were written and
+committed **before** the fix. Each reader was then run once on them:
+
+| on Colab T4 GPU, qwen2.5:3b | dev, youth (44) | dev, pro (23) | **test2, pro (held out)** | seconds per question, median |
+| --- | --- | --- | --- | --- |
+| model, with the fix | 40 | 23 | **23 of 23 (100%)** | 0.7 (test2), 0.8 (dev) |
+| fixed rules, same code | 44 | 23 | **20 of 23 (87%)** | under 0.01 |
+
+So with the model reading, the pro questions went from 12 of 23 to 23 of 23 on held-out
+questions it was not tuned on. The rules' three misses are words not on their lists:
+"goalscorer", "scored" and "جوانات" (Egyptian slang for goals). They were found on `test2`,
+so they are left as they are.
+
+Two caveats. 23 questions is a small set: 23 of 23 says the remaining error rate is low, not
+zero. And the youth dev score here, 40 of 44, is one lower than the published 41 on the
+earlier GPU. The academy path is unchanged by this fix, so the difference is the hardware (the
+same effect as the CPU runs above). Two of those four youth misses are the same habit the fix
+removed for pro questions ("top scorers aged 16 and over" read as forwards). Fixing it for
+academy questions too is the next step; it needs a fresh academy held-out set first.
+
+One more fix came after these runs. Typing a question on Colab showed that "هداف الدوري انجليزي
+مهاجم" (the English league's top scorer, striker) was read as an academy question, because the
+league words only knew the Arabic forms with the article (الإنجليزي). The league words now also
+match انجليزي, إنجلترا and مكسيكي without it (test in `apps/api/tests/test_pro_leaders.py`). This
+question was not in any eval split, and the held-out sets were not re-run after the change; the
+rules still read all 67 dev questions right.
+
+#### Review fixes, scored on a third held-out set (added 2026-11-22)
+
+The first review found three faults that no eval question covered:
+
+1. A nationality was read as a league. "Top Egyptian scorers in the Premier League" was answered
+   about the Egyptian league, and a player named المصري (El-Masry, a common family name) was
+   dropped from the question as if he were the league.
+2. "Per 90" alone made a question a league question, though academy rankings are per 90 too.
+   "Most goals per 90 under 16" went to the latest Premier League season.
+3. A player whose FootyStats season is split across two ids, once merged, would be listed twice
+   with part totals.
+
+The fixes: league words now match only league names ("Egyptian Premier League", "الدوري
+المصري", "الدوري الممتاز", "in Egypt"), never the nationality alone. A name is dropped only when
+the whole of it is a league. Only a named league or season makes a question a league question.
+A nationality word outside a league name keeps only Egypt-eligible players
+(`Player.is_egypt_eligible`), with the reading field `egypt_eligible`. Entries for one player in
+one season are added up before ranking (`pro_leaders.combine`).
+
+`test3`, 23 fresh questions on exactly these cases (11 academy or named player, 12 league), was
+written and committed before the fixes. The rules reader was run on it once:
+
+| fixed rules | dev (67) | `test` (67) | `test2` (23) | **`test3` (23, held out)** |
+| --- | --- | --- | --- | --- |
+| after the review fixes | 67 | 55 (youth 34, pro 21) | 20 | **22 of 23 (96%)** |
+
+The one miss is "stats for Youssef El-Masry": the rules read the name as "Youssef El", because
+their name finder stops at a hyphen. That is an older limit of the rules' name finder, not this
+change, and it is left as found. The dev, `test` and `test2` scores did not move. The model
+(qwen2.5:3b) has not been run on `test3` yet; that needs the Colab T4 again.
+
 ## Relative age audit
 
 Children born early in the selection year are older, bigger and more mature than team-mates
@@ -1957,7 +2787,7 @@ still caught.
 | --- | --- | --- | --- | --- | --- |
 | late_bloomer v1 | 2.3% | 2.8% | 2.5% | 2.6% | 0.45, p = 0.93 |
 | baseline: shortest for age | 5.2% | 6.3% | 4.9% | 5.8% | 2.09, p = 0.55 |
-| fraud: age misrepresentation (v2, with performance) | 1.5% | 0.7% | 1.4% | 1.4% | 3.57, p = 0.31 |
+| fraud: age misrepresentation (v2, with performance) | 1.2% | 0.7% | 1.2% | 0.7% | 2.38, p = 0.50 |
 | fraud: age misrepresentation (v1, growth only) | 4.0% | 2.6% | 2.3% | 2.4% | 6.38, p = 0.095 |
 | duplicate v1 | 0.0% | 0.0% | 0.0% | 0.0% | 0.00, p = 1.0 |
 | **control: birth-year cohort** | **1.4%** | **2.0%** | **3.5%** | **4.1%** | **17.92, p < 0.001** |
@@ -1966,10 +2796,11 @@ No detector shows a detectable difference by quarter, and the biased control doe
 growth-only age-fraud rule (v1) was the closest call (p = 0.095), with the pattern to watch: the
 oldest quarter accused most (4.0% against about 2.4%), the direction a relative age effect
 would push. With performance evidence (v2, 2026-10-16) the rule accuses fewer than half as
-many children in every quarter, the oldest quarter is no longer singled out (1.5%, against 1.4%
-in Q3 and Q4; Q2 is lowest at 0.7%), and p = 0.31. In the what-if where early maturers also
-outplay their age group (see "Age misrepresentation, v2") it is 2.2%, 1.6%, 2.3%, 2.4%,
-p = 0.53. (Measured before result tampering was scored apart: v1 p = 0.12 and 3.9% against
+many children in every quarter, the oldest quarter is no longer singled out (1.2%, the same as
+Q3; Q2 and Q4 0.7%), and p = 0.50. In the what-if where early maturers also outplay their age
+group (see "Age misrepresentation, v2") it is 2.0%, 1.7%, 1.7%, 1.6%, p = 0.92. (Before
+football skills: v2 1.5%, 0.7%, 1.4%, 1.4%, p = 0.31; the what-if 2.2%, 1.6%, 2.3%, 2.4%,
+p = 0.53.) (Measured before result tampering was scored apart: v1 p = 0.12 and 3.9% against
 2.5%; v2 p = 0.28; the what-if 2.2%, 1.5%, 2.2%, 2.4%, p = 0.52. `python -m ml.run_age_bands`
 prints both rules' rows, with `--performance-follows-maturity` for the what-if.) Real academies over-select both early-born and early-maturing boys, so this is still
 the detector to re-audit first on real data. Before growth timing the closest call was the late-bloomer
@@ -2092,16 +2923,18 @@ later rows are removed. At 1000 players x 5:
 | --- | --- | --- |
 | small players with an outcome | 87% | 70% |
 | late bloomer recall, scored on everyone | 18% | 16% |
-| late bloomer recall, scored on stayers only | 17% | 15% |
-| players observed to catch up | 34 | 33 |
+| late bloomer recall, scored on stayers only | 17% | 17% |
+| players observed to catch up | 34 | 32 |
 
 The effect we expected, a backtest on the stayers overstating recall, **did not appear**:
 released late bloomers were flagged at about the same rate as the ones who stayed, so dropping
 them left the rate where it was. What release did do is cost about one in six of the evaluable
 players (410 down to 344). Before growth timing it also cost about a sixth of the observed
-success stories (46 down to 38); with growth timing that loss did not appear (34 down to 33),
+success stories (46 down to 38); with growth timing that loss did not appear (34 down to 32),
 so that finding does not hold up and is no longer claimed. On real data, the risk to plan for
-is fewer cases than the cohort size suggests. The report always prints how many
+is fewer cases than the cohort size suggests. (With release, stayers-only recall was 15% and 33
+players caught up until 2026-12-02, when the release draws got their own random stream; they
+had been sharing the football skills' stream.) The report always prints how many
 players have no outcome and how they compare with the rest.
 
 ### Running it on real data
@@ -2165,9 +2998,9 @@ requires anyway.
   birth date. Since growth timing gave the synthetic data early maturers, the growth-only rule's
   false accusations roughly doubled (57 to 112 over 20 seeds) while its catches fell (92 to
   83). Growth data alone cannot separate the two. v2 adds performance and brings false
-  accusations down to 48, but in the generator an early maturer plays like his age group, which
-  real ones do not. In the what-if where they outplay it too, v2 makes 82 false accusations,
-  and more than v1 among boys claiming 11 to 15. Every age flag is a question for a reviewer,
+  accusations down to 36, but in the generator an early maturer plays like his age group, which
+  real ones do not. In the what-if where they outplay it too, v2 makes 68 false accusations
+  (82, and more than v1 among boys claiming 11 to 15, before football skills). Every age flag is a question for a reviewer,
   never a finding.
 - **The cohort reference is built from the dataset itself**, planted cases included. At
   roughly 7% prevalence and using medians the effect is small, and it is the same problem
@@ -2194,8 +3027,11 @@ requires anyway.
 detectors/     late-bloomer, fraud, duplicate + the features they share   done
 evaluation/    metrics, the scoring harness, the relative age audit       done
 challengers/   XGBoost forecaster and isolation forest, scored against v1  done
+               learned.py: supervised late-bloomer and age detectors       done
 run_eval.py    CLI entry point                                            done
 run_age_bands.py  the age rule v1 against v2, by stated age and birth quarter  done
+pathway/       the chance an academy player turns pro, run_pathway_eval.py grades it  done
+run_results_check.py  re-runs every published evaluation against this file  done
 write_flags.py detector run that writes flags to the database             done
 forecasting/   height forecasters + walk-forward harness                 done
 backtest.py    the late-bloomer backtest, run_backtest.py is its CLI      done

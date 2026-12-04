@@ -15,6 +15,8 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { SubmittedSeasonsCard } from "@/components/submitted-seasons";
+import { LogTestDayCard, TestDayCard } from "@/components/test-day";
 import { GrowthChart, PercentileBar, PercentileRangeBar, Pitch, Radar, ShareRange, TennisTable } from "@/components/charts";
 import {
   Avatar,
@@ -54,6 +56,7 @@ import {
 import { canAccess, useAuth } from "@/lib/auth";
 import { cx, flagsByType, num, ordinal, shortDate, times } from "@/lib/format";
 import type {
+  ClubContext,
   EventAnalysis,
   MergedRecord,
   Opponent,
@@ -94,6 +97,7 @@ export default function PlayerProfilePage() {
   // depends on consent (percentiles, forecast, flags) shows the new state.
   const [version, setVersion] = useState(0);
   const [logging, setLogging] = useState(false);
+  const [testing, setTesting] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -167,6 +171,11 @@ export default function PlayerProfilePage() {
                   Log measurement
                 </Button>
               ) : null}
+              {data.permissions.canLog && p.primarySport === "football" ? (
+                <Button variant="ghost" onClick={() => setTesting((open) => !open)} aria-expanded={testing}>
+                  Log test day
+                </Button>
+              ) : null}
             </div>
           </div>
 
@@ -191,6 +200,17 @@ export default function PlayerProfilePage() {
           onCancel={() => setLogging(false)}
           onSaved={() => {
             setLogging(false);
+            setVersion((v) => v + 1);
+          }}
+        />
+      ) : null}
+
+      {testing ? (
+        <LogTestDayCard
+          playerId={p.id}
+          onCancel={() => setTesting(false)}
+          onSaved={() => {
+            setTesting(false);
             setVersion((v) => v + 1);
           }}
         />
@@ -228,15 +248,82 @@ export default function PlayerProfilePage() {
       {/* written summary, loaded after the profile because a local model takes seconds */}
       <SummaryCard playerId={playerId} />
 
-      {/* growth and maturity. No maturity estimate is computed yet (README, "What is not
-          built"), so the growth chart takes the row rather than sitting beside an empty card. */}
+      {/* strength against other players, for sports that have a rating */}
+      {data.rating ? <RatingCard rating={data.rating} /> : null}
+
+      <RadarCard playerId={playerId} />
+      <TestDayCard results={data.testDay ?? []} />
+
+      {data.player.primarySport === "football" ? <EstimatesCard playerId={playerId} /> : null}
+      {data.player.primarySport === "football" ? <LeagueSeasonsCard playerId={playerId} /> : null}
+      {data.player.primarySport === "football" ? <SubmittedSeasonsCard playerId={playerId} /> : null}
+      {data.player.primarySport === "football" ? <ShotMapCard playerId={playerId} /> : null}
+      {data.player.primarySport === "table_tennis" ? <PointsCard playerId={playerId} /> : null}
+      <TaggedRateCard playerId={playerId} sport={data.player.primarySport} gender={data.player.sex ?? null} />
+
+      {/* performance, laid out by the sport module */}
+      {data.performance.length === 0 ? (
+        <Card>
+          <SectionTitle>Performance</SectionTitle>
+          <p className="text-sm text-slate-500">No performance entries recorded.</p>
+        </Card>
+      ) : (
+        data.performance.map((section) => (
+          <PerformanceCard key={section.schemaRef} section={section} />
+        ))
+      )}
+
+      {/* percentiles: a professional with no age-group comparison gets no empty card */}
+      {data.percentiles.length || data.percentilesNote ? (
+      <Card>
+        <SectionTitle>Body measures against their age group</SectionTitle>
+        {data.percentilesNote ? (
+          <p className="text-sm text-slate-500">{data.percentilesNote}</p>
+        ) : null}
+        {data.percentiles.length ? (
+          <p className="mb-3 text-xs text-slate-500">
+            <span className="text-emerald-400">Green</span>: in the best 30% on that measure.{" "}
+            <span className="text-amber-400">Amber</span>: in the bottom 30%. For a time, lower is
+            better.
+          </p>
+        ) : null}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {data.percentiles.map((pc) => (
+            <div key={pc.metric} className="flex flex-col gap-1.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-sm">{pc.label}</span>
+                <span className="tabular-nums text-sm text-slate-400">
+                  {num(pc.value, pc.unit === "s" ? 2 : pc.value < 10 ? 2 : 0)} {pc.unit}
+                  <span className="ml-2 font-semibold text-slate-200">
+                    {ordinal(pc.percentile)}
+                  </span>
+                </span>
+              </div>
+              <PercentileBar percentile={pc.percentile} higherIsBetter={pc.higherIsBetter} />
+              <span className="text-[0.7rem] text-slate-500">
+                {inWords(pc.metric, pc.percentile, pc.higherIsBetter)} {pc.population}
+              </span>
+            </div>
+          ))}
+        </div>
+      </Card>
+      ) : null}
+
+      {/* growth and maturity: context, not ability. Height tells an early developer from a late
+          one, which is how a small, skilled child is protected from being judged on size. No
+          maturity estimate is computed yet (README, "What is not built"), so the growth chart
+          takes the row rather than sitting beside an empty card. */}
       <div className={cx("grid gap-4", data.maturity && "lg:grid-cols-[3fr_2fr]")}>
         <Card>
           <SectionTitle
             action={<span className="text-xs text-slate-500">{measuredSpan(data.growth.measured)}</span>}
           >
-            Height over time
+            Growth: early or late developer?
           </SectionTitle>
+          <p className="mb-2 text-xs text-slate-500">
+            Height is not football ability. It is here to tell an early developer from a late one, so a
+            small player is judged on how he plays.
+          </p>
           <GrowthChart series={data.growth} />
           {/* Which model, how its band was checked on this database, or why there is none. */}
           {data.growth.forecastNote ? (
@@ -278,65 +365,6 @@ export default function PlayerProfilePage() {
           </Card>
         ) : null}
       </div>
-
-      {/* percentiles: a professional with no age-group comparison gets no empty card */}
-      {data.percentiles.length || data.percentilesNote ? (
-      <Card>
-        <SectionTitle>Against their age group</SectionTitle>
-        {data.percentilesNote ? (
-          <p className="text-sm text-slate-500">{data.percentilesNote}</p>
-        ) : null}
-        {data.percentiles.length ? (
-          <p className="mb-3 text-xs text-slate-500">
-            <span className="text-emerald-400">Green</span>: in the best 30% on that measure.{" "}
-            <span className="text-amber-400">Amber</span>: in the bottom 30%. For a time, lower is
-            better.
-          </p>
-        ) : null}
-        <div className="grid gap-4 sm:grid-cols-2">
-          {data.percentiles.map((pc) => (
-            <div key={pc.metric} className="flex flex-col gap-1.5">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-sm">{pc.label}</span>
-                <span className="tabular-nums text-sm text-slate-400">
-                  {num(pc.value, pc.unit === "s" ? 2 : pc.value < 10 ? 2 : 0)} {pc.unit}
-                  <span className="ml-2 font-semibold text-slate-200">
-                    {ordinal(pc.percentile)}
-                  </span>
-                </span>
-              </div>
-              <PercentileBar percentile={pc.percentile} higherIsBetter={pc.higherIsBetter} />
-              <span className="text-[0.7rem] text-slate-500">
-                {inWords(pc.metric, pc.percentile, pc.higherIsBetter)} {pc.population}
-              </span>
-            </div>
-          ))}
-        </div>
-      </Card>
-      ) : null}
-
-      {/* strength against other players, for sports that have a rating */}
-      {data.rating ? <RatingCard rating={data.rating} /> : null}
-
-      <RadarCard playerId={playerId} />
-
-      {data.player.primarySport === "football" ? <EstimatesCard playerId={playerId} /> : null}
-      {data.player.primarySport === "football" ? <LeagueSeasonsCard playerId={playerId} /> : null}
-      {data.player.primarySport === "football" ? <ShotMapCard playerId={playerId} /> : null}
-      {data.player.primarySport === "table_tennis" ? <PointsCard playerId={playerId} /> : null}
-      <TaggedRateCard playerId={playerId} sport={data.player.primarySport} gender={data.player.sex ?? null} />
-
-      {/* performance, laid out by the sport module */}
-      {data.performance.length === 0 ? (
-        <Card>
-          <SectionTitle>Performance</SectionTitle>
-          <p className="text-sm text-slate-500">No performance entries recorded.</p>
-        </Card>
-      ) : (
-        data.performance.map((section) => (
-          <PerformanceCard key={section.schemaRef} section={section} />
-        ))
-      )}
 
       <SimilarCard playerId={playerId} />
 
@@ -810,7 +838,7 @@ function RadarCard({ playerId }: { playerId: string }) {
   if (radar === "failed") return null;
   return (
     <Card>
-      <SectionTitle>Match statistics against comparable players</SectionTitle>
+      <SectionTitle>Football skills against players of the same age and position</SectionTitle>
       {radar === "loading" ? (
         <Skeleton className="h-64" />
       ) : radar.axes.length === 0 ? (
@@ -1001,6 +1029,7 @@ function EstimatesCard({ playerId }: { playerId: string }) {
             season is not mistaken for a talent or for a lack of one. The mark is the best estimate;
             the band is where its percentile likely sits (80%).
           </p>
+          {season.club ? <ClubContextLine club={season.club} /> : null}
           {season.note ? <p className="text-sm text-slate-500">{season.note}</p> : null}
           <div className="grid gap-5 sm:grid-cols-2">
             {season.measures.map((m) => (
@@ -1640,5 +1669,23 @@ function TaggedRateCard({ playerId, sport, gender }: { playerId: string; sport: 
       </p>
       <p className="mt-1 text-xs text-slate-500">{data.note}</p>
     </Card>
+  );
+}
+
+/** Where a season was played: how strong the club was, and how much of it was this player. */
+function ClubContextLine({ club }: { club: ClubContext }) {
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  return (
+    <p className="mb-3 text-sm text-slate-300">
+      {club.name ?? "The club"}
+      {club.rank !== null && club.of !== null ? (
+        <>
+          : {ordinal(club.rank)} strongest of {club.of} by chances made and allowed ({num(club.xgFor ?? 0, 2)} xG for,{" "}
+          {num(club.xgAgainst ?? 0, 2)} against per match)
+        </>
+      ) : null}
+      . Played {pct(club.minutesShare)} of the club&apos;s league minutes
+      {club.goalShare !== null ? <>, and scored or set up {pct(club.goalShare)} of its goals</> : null}.
+    </p>
   );
 }
