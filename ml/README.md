@@ -457,6 +457,48 @@ knapsack sees 344. The gain is largest when days are scarce and fades as the bud
 academies. Limits: academies are equal in expectation and talent is spread evenly, so the gain
 comes from the model's player scores and travel costs, not from real differences between regions.
 
+## Policy simulation: the whole pipeline (2026-12-05)
+
+`python -m ml.run_policy_sim --json policy.json`, then `python -m ml.figure_policy_sim policy.json`
+for `docs/figures/policy-simulation.svg`. Code in `ml/simulation/policy.py`.
+
+Two decisions in a row. On one review day (a year before the data ends) academies release boys aged
+13 to 15; every policy releases the same number, the number today's size rule releases. Then scouts
+visit academies with 60 scout-days and see the boys who are still there. Every decision sees only
+the tables cut at the review day; the pathway model is trained on 20 other seeds cut the same way
+and calibrated on 101, 202, 303. Reported seeds 20260827, 7, 99, 404, 555 at 8,000 players and 120
+academies: 966 reviewed and 113 released a seed.
+
+The generator never lets height decide who makes it, so releasing small boys costs talent by
+construction. The simulation therefore re-draws the outcome in worlds where adult height counts
+with weight w (0 = the generator's world, 1 = as much as football level); the pathway model is
+retrained in each world and never sees height.
+
+Future pros kept **and** seen by a scout, mean a seed (95% interval of the gain over today, by seed):
+
+| height weight | today | nearest-first scouting, pathway release | pathway scouting, today's release | **NorthStar** | oracle |
+| --- | --- | --- | --- | --- | --- |
+| w = 0 | 40.0 | 44.0 (+2.8 to +5.0) | 52.0 (+7.2 to +16.8) | **57.2** (+10.4 to +22.8) | 81.6 |
+| w = 0.25 | 44.2 | 46.2 (+1.4 to +2.6) | 57.4 (+6.8 to +19.2) | **59.0** (+9.4 to +20.2) | 83.0 |
+| w = 0.5 | 45.2 | 46.0 (-0.2 to +1.6) | 59.6 (+10.2 to +18.6) | **61.4** (+11.2 to +20.8) | 86.0 |
+| w = 1 | 44.6 | 44.8 (-1.4 to +1.4) | 60.4 (+10.0 to +24.8) | **59.6** (+11.6 to +21.0) | 85.4 |
+
+At the review alone (future pros still at an academy, of 93 at w = 0): today keeps 82.6, the
+pathway model 92.6, the test day 92.8, the oracle 93.0. Today's rule loses 10.4 of the 41.2 future
+pros who are small for their age; the pathway model loses none.
+
+What it says:
+
+- **Most of the gain is scouting, not release.** Changing who is released adds 4 found pros at
+  w = 0, because most of the boys it saves are at academies nearest-first scouting never visits.
+- **The release gain shrinks as height matters, and is gone at w = 1.** There the pathway release
+  keeps the same as today (-2.0 to +1.6 at the review) and releasing by match output is worse
+  than today (-4.0 to -0.2). The scouting gain does not depend on w.
+- **The release numbers flatter the model.** Only 12% are released, and in the generator match
+  output, test times and the outcome all come from the same skills, so ranking by any of them
+  keeps nearly every future pro. On real data the gap between pathway and oracle would be wider.
+  Five seeds give wide intervals; academies are equal in expectation, as in the scouting result.
+
 ## Height forecasts, v1
 
 ```bash
