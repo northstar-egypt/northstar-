@@ -78,7 +78,8 @@ def main(argv: list[str] | None = None) -> int:
                     seen = [p for a in chosen for p in members[a]]
                     pros = sum(truth[p] for p in seen)
                     outside = sum(truth[p] for a in chosen if region[a] not in sc.GREATER_CAIRO_AND_ALEX for p in members[a])
-                    r = results[b].setdefault(name, {"pros": 0, "outside": 0, "academies": 0, "all": 0})
+                    r = results[b].setdefault(name, {"pros": 0, "outside": 0, "academies": 0, "all": 0, "governorates": 0})
+                    r["governorates"] += len({region[a] for a in chosen})
                     r["pros"] += pros
                     r["outside"] += outside
                     r["academies"] += len(chosen)
@@ -91,7 +92,8 @@ def main(argv: list[str] | None = None) -> int:
         for name, r in results[b].items():
             print(f"  {name:<24} {r['pros']:>5} pros ({r['pros'] / max(1, r['all']):5.1%} of all, "
                   f"{r['pros'] / max(1, oracle):5.1%} of the oracle)   outside: {r['outside']:>4}   "
-                  f"academies visited: {r['academies'] / len(REPORTED):.0f} a seed")
+                  f"academies visited: {r['academies'] / len(REPORTED):.0f} a seed   "
+                  f"governorates: {r['governorates'] / len(REPORTED):.1f} of 27")
         print()
     return 0
 

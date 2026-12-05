@@ -411,15 +411,20 @@ def _policy_rows(w: str) -> tuple[Number, ...]:
 
 
 _SCOUTING = (("nearest first (today)", 1), ("biggest first", 2), ("spread by population", 3),
-             ("pathway knapsack", 4), ("oracle", 5))
+             ("pathway knapsack", 4), ("pathway, every governorate", 5), ("oracle", 6))
 
 
 def _scouting_rows(days: str) -> tuple[Number, ...]:
-    """One budget's row of the scout allocation table: future pros seen by each policy."""
+    """One budget's row of the scout allocation tables: future pros seen by each policy, and the
+    governorates each visits."""
     return tuple(
-        Number(f"{days} days, {name}", md(days, col), rf"^\s+{re.escape(name)}\s+{NUM} pros",
-               readme_after="## Where scouts should go", after=f"budget {days} scout-days")
+        Number(f"{days} days, {name}{what}", md(days, col), rf"^\s+{re.escape(name)}\s+{pattern}",
+               readme_after=anchor, after=f"budget {days} scout-days")
         for name, col in _SCOUTING
+        for what, pattern, anchor in (
+            ("", rf"{NUM} pros", "## Where scouts should go"),
+            (", governorates", rf".*governorates: {NUM} of 27", "### Every governorate first"),
+        )
     )
 
 
