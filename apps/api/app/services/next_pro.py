@@ -124,16 +124,23 @@ def academy_matches(db: Session, caller: Caller, player: Player) -> dict:
     if not has_consent(db, player.id, ConsentPurpose.ANALYTICS.value):
         return {"pro": name, "items": [], "note":
                 "Analytics consent is not in effect for this player, so they are not compared."}
+    if player.position == "GK":
+        return {"pro": name, "items": [], "note":
+                "Goalkeepers are not matched yet: the academy record has no saves or clean sheets."}
+    no_season = (f" Matching needs a league season of at least {N.PRO_MIN_MINUTES} minutes with "
+                 "shots and passes.")
+    # Before the position check: a FootyStats record has a position group but no position code,
+    # and the reason it cannot be matched is its seasons (no shots or passes), not its position.
+    full = db.execute(select(PerformanceEntry.id).where(
+        PerformanceEntry.player_id == player.id, PerformanceEntry.schema_ref == pro.SCHEMA).limit(1)).first()
+    if full is None:
+        return {"pro": name, "items": [], "note": pro.no_seasons_note(db, player) + no_season}
     if N.family(player.position) is None:
-        return {"pro": name, "items": [], "note": (
-            "Goalkeepers are not matched yet: the academy record has no saves or clean sheets."
-            if player.position == "GK" else "This player has no outfield position on record.")}
+        return {"pro": name, "items": [], "note": "This player has no outfield position on record."}
     pros = _pros(db)
     me = next((p for p in pros if p.player_id == str(player.id)), None)
     if me is None:
-        return {"pro": name, "items": [], "note": (
-            pro.no_seasons_note(db, player) + f" Matching needs a league season of at least "
-            f"{N.PRO_MIN_MINUTES} minutes with shots and passes.")}
+        return {"pro": name, "items": [], "note": pro.no_seasons_note(db, player) + no_season}
 
     ranked = N.matches(me, pros, _youth(db), shown=200)
     if not ranked:
