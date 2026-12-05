@@ -120,5 +120,26 @@ def test_a_pro_with_no_league_season_is_told_why(client, auth, world):
     assert body["items"] == [] and "900 minutes" in body["note"]
 
 
+def test_a_footystats_pro_is_told_the_seasons_lack_shots_and_passes(client, auth, world, db):
+    """A FootyStats record has a position group but no position code, and only basic seasons:
+    the note gives the real reason (no shots or passes), not a missing position."""
+    from app.models.performance_entry import PerformanceEntry
+
+    player = _add_player(db, world["orgs"]["a"], "FootyStats Pro", age=27, position=None,
+                         shots=0, n_matches=0)
+    db.add(PerformanceEntry(
+        id=uuid.uuid4(), player_id=player.id, sport="football", period_type="season_aggregate",
+        period_start=date(2025, 8, 1), period_end=date(2026, 5, 31), event="Test League 2025/26",
+        metrics={"appearances": 30, "minutes_played": 2600, "goals": 8, "assists": 4,
+                 "yellow_cards": 2, "red_cards": 0},
+        schema_ref="football.season_basic.v1", source="footystats", is_validated=True,
+    ))
+    db.flush()
+    body = _get(client, auth, "federation", player).json()
+    assert body["items"] == []
+    assert "only appearances, minutes" in body["note"] and "shots and passes" in body["note"]
+    assert "no outfield position" not in body["note"]
+
+
 def test_a_player_the_caller_may_not_see_is_404(client, auth, league):
     assert _get(client, auth, "scout", league["players"]["minor_no_a"]).status_code == 404
