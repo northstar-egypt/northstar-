@@ -446,16 +446,37 @@ choose academies by a knapsack (scipy milp). Five reported seeds at 8,000 player
 academies in the 27 governorates by population (the network is built by the evaluation, players
 at random). Future professionals seen, summed over seeds:
 
-| scout-days | nearest first (today) | biggest first | spread by population | **pathway** | oracle |
-| --- | --- | --- | --- | --- | --- |
-| 30 | 437 | 461 | 335 | **543** | 730 |
-| 60 | 868 | 850 | 682 | **988** | 1185 |
-| 120 | 1578 | 1527 | 1428 | **1606** | 1676 |
+| scout-days | nearest first (today) | biggest first | spread by population | **pathway** | pathway, every governorate | oracle |
+| --- | --- | --- | --- | --- | --- | --- |
+| 30 | 437 | 461 | 335 | **543** | 443 | 730 |
+| 60 | 868 | 850 | 682 | **988** | 836 | 1185 |
+| 120 | 1578 | 1527 | 1428 | **1606** | 1580 | 1676 |
 
 At 30 days "nearest first" sees 13 future pros outside Greater Cairo and Alexandria; the pathway
 knapsack sees 344. The gain is largest when days are scarce and fades as the budget covers most
 academies. Limits: academies are equal in expectation and talent is spread evenly, so the gain
 comes from the model's player scores and travel costs, not from real differences between regions.
+
+### Every governorate first (2026-12-05)
+
+The pathway knapsack goes where future pros are cheapest to reach, so far governorates lose out:
+at 60 days it visits 16.6 of the 27 governorates a seed. A
+national body cannot write a governorate off for being far from Cairo. "Pathway, every
+governorate" (`fair_knapsack`) first visits as many governorates as the budget allows (all 27
+cost 40 days), then spends the rest where the model expects the most future pros. One integer
+program, nothing tuned. Governorates visited, mean a seed:
+
+| scout-days | nearest first | biggest first | spread by population | pathway | **pathway, every governorate** | oracle |
+| --- | --- | --- | --- | --- | --- | --- |
+| 30 | 4.0 | 15.2 | 18.0 | 14.0 | **23.0** | 13.6 |
+| 60 | 9.0 | 20.0 | 20.0 | 16.6 | **27.0** | 18.6 |
+| 120 | 21.0 | 25.4 | 24.0 | 23.0 | **27.0** | 25.4 |
+
+Fairness costs future pros: 100 fewer than the pathway knapsack at 30 days, 152 at 60, 26 at 120.
+Against the other plan that reaches most of the country, spread by population, it sees 108, 154
+and 152 more while visiting more governorates. It is not better at everything: at 60 days
+nearest first sees 868 against its 836, by staying near Cairo (9 governorates). The far visits
+cost days, so it visits fewer academies (47 a seed at 60 days, against 60).
 
 ## Policy simulation: the whole pipeline (2026-12-05)
 

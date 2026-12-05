@@ -9,6 +9,10 @@ academies to visit. Policies (graded by ml/run_scouting_eval.py):
 - spread by population: each governorate's share of visits follows its population;
 - pathway: a knapsack integer program (scipy milp) maximising the expected number of future
   professionals seen, the sum of the pathway model's calibrated chances (ml/pathway);
+- pathway, every governorate: the same knapsack, but it must first visit as many governorates as
+  the budget allows (all 27 from 40 scout-days), and only then spend the rest where the model
+  expects the most future pros (`fair_knapsack`). A national body cannot write off a governorate
+  because it is far from Cairo;
 - oracle: the same knapsack on the true number of future pros, the upper bound.
 """
 
@@ -76,6 +80,31 @@ def knapsack(value: dict[str, float], cost: dict[str, int], budget: int) -> set[
     return {a for a, x in zip(names, res.x) if x > 0.5}
 
 
+def fair_knapsack(value: dict[str, float], cost: dict[str, int], region: dict[str, str], budget: int) -> set[str]:
+    """Visit as many governorates as the budget allows, then maximise total value: one integer
+    program whose objective puts covering a governorate above any amount of value (each covered
+    governorate is worth more than all the value there is), so coverage always comes first and
+    the value decides which academies and the days left over."""
+    import numpy as np
+    from scipy.optimize import Bounds, LinearConstraint, milp
+
+    names = sorted(value)
+    govs = sorted({region[a] for a in names})
+    weight = sum(abs(v) for v in value.values()) + 1.0
+    # Variables: one per academy (visit it), then one per governorate (covered).
+    c = -np.array([value[a] for a in names] + [weight] * len(govs))
+    rows = [[cost[a] for a in names] + [0] * len(govs)]
+    lo, hi = [0], [budget]
+    for j, g in enumerate(govs):
+        # covered(g) <= academies visited in g
+        rows.append([-1 if region[a] == g else 0 for a in names] + [1 if k == j else 0 for k in range(len(govs))])
+        lo.append(-np.inf)
+        hi.append(0)
+    res = milp(c, constraints=LinearConstraint(np.array(rows), lo, hi),
+               integrality=np.ones(len(names) + len(govs)), bounds=Bounds(0, 1))
+    return {a for a, x in zip(names, res.x[: len(names)]) if x > 0.5}
+
+
 def greedy(order: list[str], cost: dict[str, int], budget: int) -> set[str]:
     """Take academies in order while the budget allows."""
     chosen, spent = set(), 0
@@ -109,5 +138,6 @@ def policies(region, members, cost, expected, truth, populations, budget, seed) 
         "biggest first": greedy(biggest, cost, budget),
         "spread by population": greedy(turns, cost, budget),
         "pathway knapsack": knapsack(exp_value, cost, budget),
+        "pathway, every governorate": fair_knapsack(exp_value, cost, region, budget),
         "oracle": knapsack(true_value, cost, budget),
     }
