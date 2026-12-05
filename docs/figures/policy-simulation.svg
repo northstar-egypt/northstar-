@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 420" font-family="sans-serif" font-size="12">
+<rect width="840" height="420" fill="#fff"/>
+<text x="60" y="22" font-size="14" font-weight="bold">Future professionals kept and seen by a scout (mean of 5 seeds)</text>
+<line x1="60" x2="510" y1="370.0" y2="370.0" stroke="#eee"/>
+<text x="52" y="374.0" text-anchor="end" fill="#555">0</text>
+<line x1="60" x2="510" y1="304.0" y2="304.0" stroke="#eee"/>
+<text x="52" y="308.0" text-anchor="end" fill="#555">20</text>
+<line x1="60" x2="510" y1="238.0" y2="238.0" stroke="#eee"/>
+<text x="52" y="242.0" text-anchor="end" fill="#555">40</text>
+<line x1="60" x2="510" y1="172.0" y2="172.0" stroke="#eee"/>
+<text x="52" y="176.0" text-anchor="end" fill="#555">60</text>
+<line x1="60" x2="510" y1="106.0" y2="106.0" stroke="#eee"/>
+<text x="52" y="110.0" text-anchor="end" fill="#555">80</text>
+<line x1="60" x2="510" y1="40.0" y2="40.0" stroke="#eee"/>
+<text x="52" y="44.0" text-anchor="end" fill="#555">100</text>
+<text x="60.0" y="388" text-anchor="middle" fill="#555">0</text>
+<text x="172.5" y="388" text-anchor="middle" fill="#555">0.25</text>
+<text x="285.0" y="388" text-anchor="middle" fill="#555">0.5</text>
+<text x="510.0" y="388" text-anchor="middle" fill="#555">1</text>
+<text x="60" y="410" fill="#333">Height weight: how much adult height decides who makes it (0 = not at all, 1 = as much as football level)</text>
+<polyline points="60.0,100.7 172.5,96.1 285.0,86.2 510.0,88.2" fill="none" stroke="#9aa0a6" stroke-width="2.5" stroke-dasharray="5 4"/>
+<circle cx="60.0" cy="100.7" r="3.5" fill="#9aa0a6"/>
+<circle cx="172.5" cy="96.1" r="3.5" fill="#9aa0a6"/>
+<circle cx="285.0" cy="86.2" r="3.5" fill="#9aa0a6"/>
+<circle cx="510.0" cy="88.2" r="3.5" fill="#9aa0a6"/>
+<polyline points="60.0,181.2 172.5,175.3 285.0,167.4 510.0,173.3" fill="none" stroke="#1a73e8" stroke-width="2.5"/>
+<circle cx="60.0" cy="181.2" r="3.5" fill="#1a73e8"/>
+<circle cx="172.5" cy="175.3" r="3.5" fill="#1a73e8"/>
+<circle cx="285.0" cy="167.4" r="3.5" fill="#1a73e8"/>
+<circle cx="510.0" cy="173.3" r="3.5" fill="#1a73e8"/>
+<polyline points="60.0,198.4 172.5,180.6 285.0,173.3 510.0,170.7" fill="none" stroke="#7baaf7" stroke-width="2.5"/>
+<circle cx="60.0" cy="198.4" r="3.5" fill="#7baaf7"/>
+<circle cx="172.5" cy="180.6" r="3.5" fill="#7baaf7"/>
+<circle cx="285.0" cy="173.3" r="3.5" fill="#7baaf7"/>
+<circle cx="510.0" cy="170.7" r="3.5" fill="#7baaf7"/>
+<polyline points="60.0,224.8 172.5,217.5 285.0,218.2 510.0,222.2" fill="none" stroke="#e8a33d" stroke-width="2.5"/>
+<circle cx="60.0" cy="224.8" r="3.5" fill="#e8a33d"/>
+<circle cx="172.5" cy="217.5" r="3.5" fill="#e8a33d"/>
+<circle cx="285.0" cy="218.2" r="3.5" fill="#e8a33d"/>
+<circle cx="510.0" cy="222.2" r="3.5" fill="#e8a33d"/>
+<polyline points="60.0,238.0 172.5,224.1 285.0,220.8 510.0,222.8" fill="none" stroke="#d93025" stroke-width="2.5"/>
+<circle cx="60.0" cy="238.0" r="3.5" fill="#d93025"/>
+<circle cx="172.5" cy="224.1" r="3.5" fill="#d93025"/>
+<circle cx="285.0" cy="220.8" r="3.5" fill="#d93025"/>
+<circle cx="510.0" cy="222.8" r="3.5" fill="#d93025"/>
+<polyline points="60.0,269.0 172.5,263.1 285.0,257.1 510.0,248.6" fill="none" stroke="#5f6368" stroke-width="2.5" stroke-dasharray="5 4"/>
+<circle cx="60.0" cy="269.0" r="3.5" fill="#5f6368"/>
+<circle cx="172.5" cy="263.1" r="3.5" fill="#5f6368"/>
+<circle cx="285.0" cy="257.1" r="3.5" fill="#5f6368"/>
+<circle cx="510.0" cy="248.6" r="3.5" fill="#5f6368"/>
+<line x1="530" x2="554" y1="50" y2="50" stroke="#9aa0a6" stroke-width="2.5" stroke-dasharray="5 4"/>
+<text x="560" y="54" fill="#333">Oracle (knows the future)</text>
+<line x1="530" x2="554" y1="72" y2="72" stroke="#1a73e8" stroke-width="2.5"/>
+<text x="560" y="76" fill="#333">NorthStar: pathway scouting and release</text>
+<line x1="530" x2="554" y1="94" y2="94" stroke="#7baaf7" stroke-width="2.5"/>
+<text x="560" y="98" fill="#333">Pathway scouting, today&#x27;s release</text>
+<line x1="530" x2="554" y1="116" y2="116" stroke="#e8a33d" stroke-width="2.5"/>
+<text x="560" y="120" fill="#333">Nearest-first scouting, pathway release</text>
+<line x1="530" x2="554" y1="138" y2="138" stroke="#d93025" stroke-width="2.5"/>
+<text x="560" y="142" fill="#333">Today: nearest first, release the smallest</text>
+<line x1="530" x2="554" y1="160" y2="160" stroke="#5f6368" stroke-width="2.5" stroke-dasharray="5 4"/>
+<text x="560" y="164" fill="#333">Random</text>
+<text x="530" y="192" fill="#777" font-size="11">Synthetic data, ml/simulation/policy.py</text>
+</svg>

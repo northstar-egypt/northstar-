@@ -41,6 +41,7 @@ import type {
   SearchResult,
   SessionUser,
   SimilarPlayers,
+  AcademyMatches,
   SportModule,
   SquadRow,
   PlayerImport,
@@ -323,6 +324,16 @@ export async function getRadar(playerId: string): Promise<PlayerRadar | null> {
 export async function getSimilar(playerId: string): Promise<SimilarPlayers | null> {
   try {
     return await request<SimilarPlayers>(`/players/${encodeURIComponent(playerId)}/similar`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/** Academy players whose style looks like this professional's. Null on 404, as `getSimilar`. */
+export async function getAcademyMatches(playerId: string): Promise<AcademyMatches | null> {
+  try {
+    return await request<AcademyMatches>(`/players/${encodeURIComponent(playerId)}/academy-matches`);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;

@@ -41,7 +41,7 @@ Published numbers must not move silently. `ml/run_results_check.py` re-runs each
 file publishes, with the command this file gives, reads the published number from this file and
 today's number from the evaluation's output, and prints every one that differs; the exit code is
 1 if any does. Today's value is rounded half up to the number of decimals written here before
-comparing (0.285 matches 0.29). It covers **308 numbers from 22 evaluations**, the headline
+comparing (0.285 matches 0.29). It covers **316 numbers from 23 evaluations**, the headline
 numbers of every section that runs on synthetic data. It only knows where each number is: the
 published values are read from this file, so a number edited here is checked as edited. Its
 tests (`ml/tests/test_results_check.py`) check in seconds that every one of those places still
@@ -446,16 +446,79 @@ choose academies by a knapsack (scipy milp). Five reported seeds at 8,000 player
 academies in the 27 governorates by population (the network is built by the evaluation, players
 at random). Future professionals seen, summed over seeds:
 
-| scout-days | nearest first (today) | biggest first | spread by population | **pathway** | oracle |
-| --- | --- | --- | --- | --- | --- |
-| 30 | 437 | 461 | 335 | **543** | 730 |
-| 60 | 868 | 850 | 682 | **988** | 1185 |
-| 120 | 1578 | 1527 | 1428 | **1606** | 1676 |
+| scout-days | nearest first (today) | biggest first | spread by population | **pathway** | pathway, every governorate | oracle |
+| --- | --- | --- | --- | --- | --- | --- |
+| 30 | 437 | 461 | 335 | **543** | 443 | 730 |
+| 60 | 868 | 850 | 682 | **988** | 836 | 1185 |
+| 120 | 1578 | 1527 | 1428 | **1606** | 1580 | 1676 |
 
 At 30 days "nearest first" sees 13 future pros outside Greater Cairo and Alexandria; the pathway
 knapsack sees 344. The gain is largest when days are scarce and fades as the budget covers most
 academies. Limits: academies are equal in expectation and talent is spread evenly, so the gain
 comes from the model's player scores and travel costs, not from real differences between regions.
+
+### Every governorate first (2026-12-05)
+
+The pathway knapsack goes where future pros are cheapest to reach, so far governorates lose out:
+at 60 days it visits 16.6 of the 27 governorates a seed. A
+national body cannot write a governorate off for being far from Cairo. "Pathway, every
+governorate" (`fair_knapsack`) first visits as many governorates as the budget allows (all 27
+cost 40 days), then spends the rest where the model expects the most future pros. One integer
+program, nothing tuned. Governorates visited, mean a seed:
+
+| scout-days | nearest first | biggest first | spread by population | pathway | **pathway, every governorate** | oracle |
+| --- | --- | --- | --- | --- | --- | --- |
+| 30 | 4.0 | 15.2 | 18.0 | 14.0 | **23.0** | 13.6 |
+| 60 | 9.0 | 20.0 | 20.0 | 16.6 | **27.0** | 18.6 |
+| 120 | 21.0 | 25.4 | 24.0 | 23.0 | **27.0** | 25.4 |
+
+Fairness costs future pros: 100 fewer than the pathway knapsack at 30 days, 152 at 60, 26 at 120.
+Against the other plan that reaches most of the country, spread by population, it sees 108, 154
+and 152 more while visiting more governorates. It is not better at everything: at 60 days
+nearest first sees 868 against its 836, by staying near Cairo (9 governorates). The far visits
+cost days, so it visits fewer academies (47 a seed at 60 days, against 60).
+
+## Policy simulation: the whole pipeline (2026-12-05)
+
+`python -m ml.run_policy_sim --json policy.json`, then `python -m ml.figure_policy_sim policy.json`
+for `docs/figures/policy-simulation.svg`. Code in `ml/simulation/policy.py`.
+
+Two decisions in a row. On one review day (a year before the data ends) academies release boys aged
+13 to 15; every policy releases the same number, the number today's size rule releases. Then scouts
+visit academies with 60 scout-days and see the boys who are still there. Every decision sees only
+the tables cut at the review day; the pathway model is trained on 20 other seeds cut the same way
+and calibrated on 101, 202, 303. Reported seeds 20260827, 7, 99, 404, 555 at 8,000 players and 120
+academies: 966 reviewed and 113 released a seed.
+
+The generator never lets height decide who makes it, so releasing small boys costs talent by
+construction. The simulation therefore re-draws the outcome in worlds where adult height counts
+with weight w (0 = the generator's world, 1 = as much as football level); the pathway model is
+retrained in each world and never sees height.
+
+Future pros kept **and** seen by a scout, mean a seed (95% interval of the gain over today, by seed):
+
+| height weight | today | nearest-first scouting, pathway release | pathway scouting, today's release | **NorthStar** | oracle |
+| --- | --- | --- | --- | --- | --- |
+| w = 0 | 40.0 | 44.0 (+2.8 to +5.0) | 52.0 (+7.2 to +16.8) | **57.2** (+10.4 to +22.8) | 81.6 |
+| w = 0.25 | 44.2 | 46.2 (+1.4 to +2.6) | 57.4 (+6.8 to +19.2) | **59.0** (+9.4 to +20.2) | 83.0 |
+| w = 0.5 | 45.2 | 46.0 (-0.2 to +1.6) | 59.6 (+10.2 to +18.6) | **61.4** (+11.2 to +20.8) | 86.0 |
+| w = 1 | 44.6 | 44.8 (-1.4 to +1.4) | 60.4 (+10.0 to +24.8) | **59.6** (+11.6 to +21.0) | 85.4 |
+
+At the review alone (future pros still at an academy, of 93 at w = 0): today keeps 82.6, the
+pathway model 92.6, the test day 92.8, the oracle 93.0. Today's rule loses 10.4 of the 41.2 future
+pros who are small for their age; the pathway model loses none.
+
+What it says:
+
+- **Most of the gain is scouting, not release.** Changing who is released adds 4 found pros at
+  w = 0, because most of the boys it saves are at academies nearest-first scouting never visits.
+- **The release gain shrinks as height matters, and is gone at w = 1.** There the pathway release
+  keeps the same as today (-2.0 to +1.6 at the review) and releasing by match output is worse
+  than today (-4.0 to -0.2). The scouting gain does not depend on w.
+- **The release numbers flatter the model.** Only 12% are released, and in the generator match
+  output, test times and the outcome all come from the same skills, so ranking by any of them
+  keeps nearly every future pro. On real data the gap between pathway and oracle would be wider.
+  Five seeds give wide intervals; academies are equal in expectation, as in the scouting result.
 
 ## Height forecasts, v1
 
@@ -2470,6 +2533,49 @@ Read it this way:
 - **Table tennis level comes mostly from the share of points won**, which is close to what the
   rating in the previous section measures, against opponents of any strength. The rating is
   the better number for level; similarity adds which kind of player.
+
+## Find the next pro (academy players with a professional's style)
+
+`ml/next_pro.py`, shown on a professional's profile as "Find the next <name>". Each side is
+standardised against its own peers (a pro against league players of the same position group;
+an academy player against academy players of the same position group, sex and age year), and the
+two are compared by a weighted cosine similarity on the statistics both data sets have: goals,
+assists, shots, shots on target, key passes, passes and tackles per 90, pass completion, shot
+accuracy, and lightly height. The position weights were set by hand, not tuned on any seed.
+
+There is no answer key for "this child plays like that professional", so whether a match is
+right cannot be measured. What is measured is whether the list follows the professional's style
+or chance: each pro's season is built in two halves, the ten closest academy players are found
+from each half, and the share on both lists is compared with two random draws of ten from the
+same academy position group.
+
+```
+python -m ml.next_pro_eval
+ seed  pros  overlap of top 10  by chance
+  101   164             66.3%      46.0%
+  202   158             61.1%      34.1%
+  303   163             61.2%      37.9%
+  404   153             58.6%      39.2%
+  505   159             60.3%      36.8%
+```
+
+About six of ten names stay when the half season changes, against about four by chance: above
+chance, far from fixed. Height is not in this check (the evaluation data has no pro heights).
+
+### Limits
+
+- The academy record has no dribbles, headers, interceptions, saves or speed in matches, so
+  defenders are compared on tackles and passing only and goalkeepers are not matched.
+- FootyStats seasons (`season_basic.v1`) have no shots or passes, so a professional with only
+  those gets a note, not a list.
+- The synthetic academy now gives each child five separate football skills (finishing, creating,
+  passing, defending, physical) that develop with age (#134), so two children of the same level
+  can play differently and "style" is more than level within the position. With those skills the
+  overlap rose on four seeds of five (mean 59.5% before, 61.5% now, against 38.8% by chance), so
+  the lists follow style a little more closely. They are still far from fixed: about four names
+  in ten change with the half season. The skills are our own invention, so real records may hold
+  more style, or less, than this data does.
+- A high match says two styles are alike, not that the child will reach the professional's level.
 
 ## Assistant
 

@@ -26,6 +26,7 @@ from app.schemas.views import (
     ProSeasonsOut,
     ScoutingReportOut,
     RadarOut,
+    AcademyMatchesOut,
     SimilarPlayersOut,
     SquadRowOut,
 )
@@ -45,6 +46,7 @@ from app.services import (
     estimates,
     imports,
     measuring_plan,
+    next_pro,
     pro,
     radar,
     scouting_report,
@@ -272,6 +274,22 @@ def player_similar(
 
 
 # ---------------------------------------------------------------------------
+@router.get("/players/{player_id}/academy-matches", response_model=AcademyMatchesOut)
+def player_academy_matches(
+    player_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    caller: Caller = Depends(current_user),
+) -> AcademyMatchesOut:
+    """Find the next <pro>: academy players whose style looks like this professional's.
+    See app/services/next_pro.py and ml/next_pro.py.
+
+    Only academy players the caller may see are listed, and only those with analytics consent
+    in effect are compared at all.
+    """
+    player = _viewable_player(db, caller, player_id)
+    return AcademyMatchesOut.model_validate(next_pro.academy_matches(db, caller, player))
+
+
 # Writes
 # ---------------------------------------------------------------------------
 

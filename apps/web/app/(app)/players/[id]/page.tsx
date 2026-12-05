@@ -24,6 +24,7 @@ import {
   Button,
   Card,
   Chip,
+  ErrorState,
   Label,
   SectionTitle,
   Skeleton,
@@ -44,6 +45,7 @@ import {
   getSports,
   getShortlistIds,
   getSimilar,
+  getAcademyMatches,
   getSummary,
   logMeasurement,
   removeFromShortlist,
@@ -70,6 +72,7 @@ import type {
   ScoutingReport,
   Rating,
   SimilarPlayers,
+  AcademyMatches,
   SummaryStat,
 } from "@/lib/types";
 
@@ -96,22 +99,28 @@ export default function PlayerProfilePage() {
   // Bumped after a write, so the whole profile is fetched again and every part of it that
   // depends on consent (percentiles, forecast, flags) shows the new state.
   const [version, setVersion] = useState(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [logging, setLogging] = useState(false);
   const [testing, setTesting] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
     let alive = true;
+    setLoadError(null);
     getProfile(playerId).then((p) => {
       if (!alive) return;
       // A second registration merged into another record: show the record kept instead.
       if (p && "mergedInto" in p) router.replace(`/players/${p.mergedInto}`);
       else setData(p ?? "missing");
+    }).catch(error => {
+      if (alive) setLoadError(error instanceof Error ? error.message : "The player profile is unavailable.");
     });
     return () => {
       alive = false;
     };
   }, [playerId, version, router]);
+
+  if (loadError) return <ErrorState title="Could not load this player" onRetry={() => setVersion(v => v + 1)}>{loadError}</ErrorState>;
 
   if (data === null) {
     return (
@@ -367,6 +376,10 @@ export default function PlayerProfilePage() {
       </div>
 
       <SimilarCard playerId={playerId} />
+
+      {data.player.primarySport === "football" && data.player.tier !== "youth" ? (
+        <NextProCard playerId={playerId} />
+      ) : null}
 
       {/* provenance */}
       <Card className="bg-slate-900/40">
@@ -1360,6 +1373,60 @@ function PointsCard({ playerId }: { playerId: string }) {
  * ml/README.md, "Player similarity"). Its own request, so the profile never waits for it. The
  * API lists only players the caller may see, and compares nobody without analytics consent.
  */
+/**
+ * "Find the next <pro>": academy players whose style looks like this professional's
+ * (ml/next_pro.py; stability in ml/README.md). Style, not level: the note under the list says
+ * so, and what the comparison cannot see. The API lists only players the caller may see.
+ */
+function NextProCard({ playerId }: { playerId: string }) {
+  const [data, setData] = useState<AcademyMatches | "loading" | "failed">("loading");
+  useEffect(() => {
+    let alive = true;
+    setData("loading");
+    getAcademyMatches(playerId)
+      .then((d) => alive && setData(d ?? "failed"))
+      .catch(() => alive && setData("failed"));
+    return () => {
+      alive = false;
+    };
+  }, [playerId]);
+
+  if (data === "failed") return null;
+
+  return (
+    <Card>
+      <SectionTitle>{data === "loading" ? "Find the next…" : `Find the next ${data.pro}`}</SectionTitle>
+      {data === "loading" ? (
+        <Skeleton className="h-16" />
+      ) : data.items.length === 0 ? (
+        <p className="text-sm text-slate-500">{data.note}</p>
+      ) : (
+        <>
+          <p className="mb-2 text-sm text-slate-400">Academy players whose style is most like this player&apos;s.</p>
+          <ul className="flex flex-col divide-y divide-slate-800">
+            {data.items.map((p) => (
+              <li key={p.playerId} className="flex flex-col gap-1 py-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <Link href={`/players/${p.playerId}`} className="font-semibold text-slate-100 hover:text-sky-300">
+                    <bdi>{p.fullName}</bdi>
+                  </Link>
+                  <span className="text-sm font-semibold tabular-nums text-sky-300">{p.percent}% style match</span>
+                </div>
+                <span className="text-xs text-slate-400">
+                  {[p.position, p.ageLabel].filter(Boolean).join(" · ")}
+                  {p.alike.length ? ` · both: ${p.alike.join("; ")}` : ""}
+                  {p.differs ? ` · differs most on ${p.differs}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-slate-500">{data.note}</p>
+        </>
+      )}
+    </Card>
+  );
+}
+
 function SimilarCard({ playerId }: { playerId: string }) {
   const [similar, setSimilar] = useState<SimilarPlayers | "loading" | "failed">("loading");
 

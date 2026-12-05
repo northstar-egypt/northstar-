@@ -7,7 +7,8 @@
     python -m ml.run_results_check --from-output DIR   # compare saved outputs, run nothing
 
 Run from the repository root; the whole run takes about 20 minutes with three evaluations at a
-time, most of it the three measurement evaluations (the paired one alone takes about 15). Save
+time, most of it the three measurement evaluations (the paired one alone takes about 15) and the
+policy simulation and the scout allocation (about 10 each). Save
 outputs outside the repository.
 
 Published numbers must not move silently (CLAUDE.md, "The quality bar"). This runs each
@@ -390,6 +391,42 @@ _REPORT_GROUPS = (
     ("Wingers", "wingers"),
     ("Strikers", "strikers"),
 )
+
+def _policy_rows(w: str) -> tuple[Number, ...]:
+    """One height weight's row of the policy simulation table: the found future pros of each
+    pipeline, and NorthStar's interval against today."""
+    row, anchor = rf"w = {re.escape(w)}", f"Height weight {w}:"
+    pipelines = (("today", 1, "today"), ("nearest-first scouting, pathway release", 2, "today's scouting, pathway release"),
+                 ("pathway scouting, today's release", 3, "pathway scouting, today's release"),
+                 ("NorthStar", 4, "NorthStar"), ("oracle", 5, "oracle"))
+    numbers = [Number(f"w {w}, {label}", md(row, col), rf"^\s+{re.escape(name)}\s+{NUM}\s+vs today", after=anchor)
+               for label, col, name in pipelines]
+    numbers += [
+        Number(f"w {w}, NorthStar gain, interval low", rf"^\| {row} \|(?:[^|\n]*\|){{3}} \**[\d.]+\** \(([+-][\d.]+) to",
+               rf"^\s+NorthStar\s+\S+\s+vs today {NUM} to", after=anchor),
+        Number(f"w {w}, NorthStar gain, interval high", rf"^\| {row} \|(?:[^|\n]*\|){{3}} \**[\d.]+\** \([+-][\d.]+ to ([+-][\d.]+)\)",
+               rf"^\s+NorthStar\s+\S+\s+vs today \S+ to {NUM}", after=anchor),
+    ]
+    return tuple(numbers)
+
+
+_SCOUTING = (("nearest first (today)", 1), ("biggest first", 2), ("spread by population", 3),
+             ("pathway knapsack", 4), ("pathway, every governorate", 5), ("oracle", 6))
+
+
+def _scouting_rows(days: str) -> tuple[Number, ...]:
+    """One budget's row of the scout allocation tables: future pros seen by each policy, and the
+    governorates each visits."""
+    return tuple(
+        Number(f"{days} days, {name}{what}", md(days, col), rf"^\s+{re.escape(name)}\s+{pattern}",
+               readme_after=anchor, after=f"budget {days} scout-days")
+        for name, col in _SCOUTING
+        for what, pattern, anchor in (
+            ("", rf"{NUM} pros", "## Where scouts should go"),
+            (", governorates", rf".*governorates: {NUM} of 27", "### Every governorate first"),
+        )
+    )
+
 
 CHECKS: tuple[Check, ...] = (
     Check(
@@ -859,6 +896,49 @@ CHECKS: tuple[Check, ...] = (
                    rf"^late bloomers caught, scored on stayers only\s+\d+ of \d+ \({NUM}"),
             Number("players observed to catch up, with release", md("players observed to catch up", 2),
                    rf"^of those who caught up, flagged at the time\s+\d+ of {NUM}"),
+        ),
+    ),
+    Check(
+        "next-pro",
+        "Find the next pro",
+        ("ml.next_pro_eval",),
+        tuple(
+            Number(f"seed {seed}, {what}", rf"^\s*{seed}\s+\d+\s+{skip}{NUM}", rf"^\s*{seed}\s+\d+\s+{skip}{NUM}",
+                   readme_after="python -m ml.next_pro_eval\n")
+            for seed in ("101", "202", "303", "404", "505")
+            for what, skip in (("overlap of top 10", ""), ("by chance", r"\S+\s+"))
+        ),
+    ),
+    Check(
+        "scouting",
+        "Where scouts should go",
+        ("ml.run_scouting_eval",),
+        (
+            *_scouting_rows("30"), *_scouting_rows("60"), *_scouting_rows("120"),
+            Number("30 days, nearest first, outside Cairo and Alexandria",
+                   rf'"nearest first" sees {NUM} future pros outside',
+                   rf"^\s+nearest first \(today\)\s+.*outside:\s+{NUM}", after="budget 30 scout-days"),
+            Number("30 days, pathway knapsack, outside Cairo and Alexandria",
+                   rf"knapsack sees {NUM}\.",
+                   rf"^\s+pathway knapsack\s+.*outside:\s+{NUM}", after="budget 30 scout-days"),
+        ),
+    ),
+    Check(
+        "policy-sim",
+        "Policy simulation: the whole pipeline",
+        ("ml.run_policy_sim",),
+        (
+            Number("reviewed a seed", r"academies: ([\d,]+) reviewed and \d+ released",
+                   rf"^Height weight 0: reviewed {NUM} a seed"),
+            Number("released a seed", r"academies: [\d,]+ reviewed and (\d+) released",
+                   rf"^Height weight 0: reviewed \S+ a seed, released {NUM}"),
+            Number("w 0, review, today keeps", rf"today keeps {NUM},",
+                   rf"^\s+smallest for age \(today\)\s+{NUM} of", after="Height weight 0:"),
+            Number("w 0, review, pathway keeps", rf"the\spathway\smodel {NUM}, the test day",
+                   rf"^\s+pathway\s+{NUM} of", after="Height weight 0:"),
+            Number("w 0, review, test day keeps", rf"the test day {NUM}, the oracle",
+                   rf"^\s+test day\s+{NUM} of", after="Height weight 0:"),
+            *_policy_rows("0"), *_policy_rows("0.25"), *_policy_rows("0.5"), *_policy_rows("1"),
         ),
     ),
 )
