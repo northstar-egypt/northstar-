@@ -8,7 +8,7 @@
 
 Run from the repository root; the whole run takes about 20 minutes with three evaluations at a
 time, most of it the three measurement evaluations (the paired one alone takes about 15) and the
-policy simulation (about 10). Save
+policy simulation and the scout allocation (about 10 each). Save
 outputs outside the repository.
 
 Published numbers must not move silently (CLAUDE.md, "The quality bar"). This runs each
@@ -408,6 +408,19 @@ def _policy_rows(w: str) -> tuple[Number, ...]:
                rf"^\s+NorthStar\s+\S+\s+vs today \S+ to {NUM}", after=anchor),
     ]
     return tuple(numbers)
+
+
+_SCOUTING = (("nearest first (today)", 1), ("biggest first", 2), ("spread by population", 3),
+             ("pathway knapsack", 4), ("oracle", 5))
+
+
+def _scouting_rows(days: str) -> tuple[Number, ...]:
+    """One budget's row of the scout allocation table: future pros seen by each policy."""
+    return tuple(
+        Number(f"{days} days, {name}", md(days, col), rf"^\s+{re.escape(name)}\s+{NUM} pros",
+               readme_after="## Where scouts should go", after=f"budget {days} scout-days")
+        for name, col in _SCOUTING
+    )
 
 
 CHECKS: tuple[Check, ...] = (
@@ -889,6 +902,20 @@ CHECKS: tuple[Check, ...] = (
                    readme_after="python -m ml.next_pro_eval\n")
             for seed in ("101", "202", "303", "404", "505")
             for what, skip in (("overlap of top 10", ""), ("by chance", r"\S+\s+"))
+        ),
+    ),
+    Check(
+        "scouting",
+        "Where scouts should go",
+        ("ml.run_scouting_eval",),
+        (
+            *_scouting_rows("30"), *_scouting_rows("60"), *_scouting_rows("120"),
+            Number("30 days, nearest first, outside Cairo and Alexandria",
+                   rf'"nearest first" sees {NUM} future pros outside',
+                   rf"^\s+nearest first \(today\)\s+.*outside:\s+{NUM}", after="budget 30 scout-days"),
+            Number("30 days, pathway knapsack, outside Cairo and Alexandria",
+                   rf"knapsack sees {NUM}\.",
+                   rf"^\s+pathway knapsack\s+.*outside:\s+{NUM}", after="budget 30 scout-days"),
         ),
     ),
     Check(
