@@ -312,7 +312,7 @@ def _weighted_deltas(age, change, weight, multiplicity, ages: list[int]) -> np.n
 def simple_average(records: list[SeasonRecord], position: str, measure: str,
                    min_n: int = MIN_PAIRS) -> dict[int, tuple[float, int]]:
     """The plain mean of a measure by age over player-seasons: {age: (mean, n)}, ages with at
-    least `min_n` seasons. It rises late in a career only because the players who declined left
+    least `min_n` seasons. It can be pulled upward late in a career, because the players who declined left
     the league, which is why the delta method exists."""
     values: dict[int, list[float]] = {}
     for record in records:

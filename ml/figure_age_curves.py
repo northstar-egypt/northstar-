@@ -13,7 +13,7 @@ What each panel shows
   age for players who stay in the league. The curve starts at the simple average of its youngest
   age, so the band has no width there; the band is the uncertainty of the change since then;
 - the simple average by age (dashed orange), drawn beside it to show why the method matters: it
-  rises after 30 only because the players who declined have left the league;
+  can be pulled upward late, because the players who declined have left the league;
 - ages with fewer than 30 player pairs are not drawn, and a panel with no such age says so.
 Goalkeepers have the minutes panel only. All panels of a measure share one vertical scale, so
 the positions can be compared. The figure holds aggregate curves, not player rows; as with all

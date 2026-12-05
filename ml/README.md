@@ -1530,8 +1530,8 @@ repository because it is about real people.
 - *Uncertainty.* Players are resampled with replacement 1,000 times and the 10th to 90th
   percentile drawn as the 80% band. It is the uncertainty of the change since the youngest age,
   so it has no width there.
-- *The simple average by age* is drawn beside the curve. It rises after 30 only because the
-  players who declined have left the league.
+- *The simple average by age* is drawn beside the curve. It can be pulled upward late in a career,
+  because the players who declined have left the league.
 - *The test.* Written before the first run. Curves are built only from season pairs ending in
   2022/23 or earlier. For the pairs 2022/23 to 2023/24 and 2023/24 to 2024/25, next season is
   predicted as "this season plus the curve's change at this age" and scored by mean absolute
@@ -1564,14 +1564,16 @@ depends on how many players there are:
 | forward | Assists per 90 | 76 | 23 to 27 |
 
 The minutes curves are the only ones long enough to read a shape from. Defenders reach their
-highest point at 23 (0.469 of a season, band 0.404 to 0.535) and fall to 0.212 at 31. Midfielders
-peak at 25 (0.528, band 0.469 to 0.604) and fall to 0.343 at 30. Forwards sit at about 0.31 until
-24 and fall to 0.119 at 29 (band 0.021 to 0.207, wide). Beside them the simple average by age
+highest point at 23 (0.469 of a season, band 0.404 to 0.535). Midfielders peak at 25 (0.528, band
+0.469 to 0.604). Forwards sit at about 0.31 until 24. All three fall after about 27 or 28, but how
+far they fall depends on the weighting (see the limits), so the late values (defenders 0.212 at
+31, midfielders 0.343 at 30, forwards 0.119 at 29 with a band of 0.021 to 0.207) show a direction,
+not a measured size. Beside them the simple average by age
 stays between 0.47 and 0.51 for defenders from 23 to 31, and between 0.40 and 0.47 for forwards
 from 24 to 29. It does not rise after 30 in this data, it stays flat while the curve falls; for
 midfielders it falls late (0.441 at 30, 0.390 at 31) but less than the curve. That gap is what the
 delta method is for: the players who stay in the league to an older age are the ones who still play
-a lot, so the plain average hides the decline. The per 90 curves are nearly flat for defenders
+a lot, so the plain average can hide the decline. The per 90 curves are nearly flat for defenders
 (goals 0.040 to 0.058, assists 0.056 to 0.077) and for midfielders and forwards cover four to five
 ages with wide bands, so this work does not read a shape from them.
 
@@ -1614,8 +1616,11 @@ does not show they forecast better.
 - Goalkeepers have no curve at all, and half of the position and measure rows could not be
   tested, so this is not a result for goalkeepers or for midfielders' and forwards' output.
 - The weight of a pair is the smaller of its two seasons' minutes, as the task specifies. It
-  gives less weight to pairs where a player's minutes collapsed. This work did not check how
-  much that moves the curves.
+  gives less weight to pairs where a player's minutes collapsed. The reviewer ran the same
+  evaluation with equal weights (not repeated here): the prediction test barely changes (defender
+  minutes MAE 0.223 against 0.222), but the late decline gets much steeper, and the defenders'
+  curve at 32 goes from 0.14 to -0.04, which is impossible for a minutes share. So the shape up
+  to about age 27 holds, and how large the decline is after 28 depends on the weighting.
 - The same player can appear in several pairs and in both test pairs, so rows are not
   independent. The intervals resample players, not rows, for that reason.
 - Mixing in another league (Liga MX is in the test key) would mix different age profiles, so it
