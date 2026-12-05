@@ -300,6 +300,29 @@ def test_the_story_plays_without_an_account_and_shows_the_graded_numbers(page):
     assert "is not a real person" in body
 
 
+def test_the_scouting_map_is_public_and_shows_the_graded_numbers(page):
+    """The map's headline and cards are the scout allocation evaluation's own means, and the
+    plan switch moves NorthStar between covering every governorate and chasing the most pros."""
+    data = json.loads(
+        (Path(__file__).resolve().parents[2] / "apps/web/public/story/scouting-map.sample.json").read_text("utf-8")
+    )
+    page.goto(f"{WEB_URL}/", wait_until="networkidle")
+    page.get_by_role("link", name="See where the next pros are").click()
+    page.wait_for_url("**/map", timeout=20000)
+    page.get_by_text("future pros seen").first.wait_for(timeout=30000)
+    page.locator("input[type=range]").fill("60")
+
+    def shown(x):
+        return str(round(x)) if abs(x - round(x)) < 0.05 else f"{x:.1f}"
+
+    fair = data["plans"]["NorthStar, every governorate"]["60"]["seen"]
+    assert shown(fair) in text_of(page)
+    assert "in 27 of 27 governorates" in text_of(page)
+    page.get_by_role("button", name="Most future pros").click()
+    assert shown(data["plans"]["NorthStar, most pros"]["60"]["seen"]) in text_of(page)
+    assert "not a description of how anyone scouts today" in text_of(page)
+
+
 # ---------------------------------------------------------------------------
 # Player home
 # ---------------------------------------------------------------------------

@@ -7,7 +7,10 @@
  * ring if a scout visits and finds no future professional there, green (sized by how many) if a
  * scout visits and sees future professionals, amber if future professionals are there and nobody
  * comes. NorthStar's plan (the pathway model's chances, a knapsack over travel days) is drawn
- * beside a plan the viewer picks; the slider is the season's budget of scout-days. The map is
+ * beside a plan the viewer picks; the slider is the season's budget of scout-days. NorthStar has
+ * two plans: "every governorate first" (the default: as many governorates as the days allow, then
+ * the most expected future pros) and "most future pros" (the knapsack alone, which leaves far
+ * governorates out); ml/README.md "Every governorate first" gives what each costs. The map is
  * cropped to the Nile valley and the Delta, where nearly all academies are.
  *
  * The data is public/story/scouting-map.sample.json, written by `python -m ml.scouting_map`: the
@@ -45,7 +48,9 @@ interface MapData {
   dots: { seed: number; academies: Academy[]; visits: Record<string, Record<string, number[]>> };
 }
 
-const OURS = "NorthStar";
+/** NorthStar's two plans: cover every governorate first (the default), or chase the most pros. */
+const FAIR = "NorthStar, every governorate";
+const GREEDY = "NorthStar, most pros";
 const PERFECT = "Perfect knowledge";
 /** The crop: the Delta, the Nile valley down to Aswan, Suez and the edge of Sinai. */
 const ZOOM = { x: 190, y: 0, w: 270, h: 532 };
@@ -139,6 +144,7 @@ export default function MapPage() {
   const [failed, setFailed] = useState(false);
   const [budget, setBudget] = useState(30);
   const [other, setOther] = useState("Every governorate in turn");
+  const [ours_, setOurs] = useState(FAIR);
   const [hover, setHover] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -187,11 +193,12 @@ export default function MapPage() {
   }
   if (!data) return <main className="min-h-screen bg-slate-950" />;
 
+  const OURS = ours_;
   const ours = data.plans[OURS][String(budget)];
   const theirs = data.plans[other][String(budget)];
   const perfect = data.plans[PERFECT][String(budget)];
   const gain = ours.seen - theirs.seen;
-  const comparisons = Object.keys(data.plans).filter((p) => p !== OURS && p !== PERFECT);
+  const comparisons = Object.keys(data.plans).filter((p) => p !== FAIR && p !== GREEDY && p !== PERFECT);
   const academies = data.dots.academies;
   const allPros = academies.reduce((s, a) => s + a.pros, 0);
   const g = hover ? data.governorates[hover] : null;
@@ -199,13 +206,14 @@ export default function MapPage() {
   const panel = (name: string, accent: string) => {
     const visits = new Set(data.dots.visits[name][String(budget)]);
     const seen = academies.reduce((s, a, i) => s + (visits.has(i) ? a.pros : 0), 0);
+    const reached = new Set([...visits].map((i) => academies[i].governorate)).size;
     return (
       <figure key={name} className="flex flex-col items-center gap-2">
         <figcaption className="text-center">
           <span className="block font-semibold">{name}</span>
           <span className="text-sm text-slate-400">
             <span className={`text-3xl font-bold tabular-nums ${accent}`}>{seen}</span> of {allPros} future pros seen,{" "}
-            {visits.size} academies visited
+            {visits.size} academies in {reached} of 27 governorates
           </span>
         </figcaption>
         <svg
@@ -351,6 +359,26 @@ export default function MapPage() {
                 {p}
               </button>
             ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-slate-400">NorthStar&apos;s plan:</span>
+            {[FAIR, GREEDY].map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setOurs(p)}
+                className={`rounded-full border px-3 py-1 ${
+                  p === OURS ? "border-emerald-400 bg-emerald-500/15 text-emerald-100" : "border-slate-700 text-slate-300 hover:bg-slate-800"
+                }`}
+              >
+                {p === FAIR ? "Every governorate first" : "Most future pros"}
+              </button>
+            ))}
+            <span className="text-slate-500">
+              {OURS === FAIR
+                ? "visits as many governorates as the days allow, then goes where it expects the most future pros"
+                : "goes wherever future pros are cheapest to reach, even if far governorates get no visit"}
+            </span>
           </div>
 
           <div className="grid gap-6 md:grid-cols-2">

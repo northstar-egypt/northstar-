@@ -30,7 +30,8 @@ BUDGETS = tuple(range(10, 201, 10))
 DOT_SEED = 20260827
 # The evaluation's names, and the names the map shows. "Today" is not claimed for any plan.
 PLANS = {
-    "pathway knapsack": "NorthStar",
+    "pathway, every governorate": "NorthStar, every governorate",
+    "pathway knapsack": "NorthStar, most pros",
     "spread by population": "Every governorate in turn",
     "nearest first (today)": "Nearest academies first",
     "biggest first": "Biggest academies first",
@@ -41,8 +42,10 @@ PLANS = {
 def readme_totals() -> dict[tuple[int, str], int]:
     """The published sums from ml/README.md, {(budget, evaluation plan): future pros seen}."""
     text = Path("ml/README.md").read_text(encoding="utf-8")
-    section = text.split("## Where scouts should go", 1)[1].split("\n## ", 1)[0]
-    cols = ("nearest first (today)", "biggest first", "spread by population", "pathway knapsack", "oracle")
+    # The section's first table, future pros seen; the governorates table follows under "###".
+    section = text.split("## Where scouts should go", 1)[1].split("\n#", 1)[0]
+    cols = ("nearest first (today)", "biggest first", "spread by population", "pathway knapsack",
+            "pathway, every governorate", "oracle")
     out = {}
     for m in re.finditer(r"^\| (\d+) \|(.*)\|$", section, re.M):
         cells = [c.strip().strip("*") for c in m.group(2).split("|")]
