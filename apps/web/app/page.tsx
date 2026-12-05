@@ -76,9 +76,12 @@ export default function Home() {
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
-              href="/story"
+              href="/map"
               className="rounded-full bg-sky-500 px-6 py-3 text-sm font-semibold text-slate-950 hover:bg-sky-400"
             >
+              See where the next pros are
+            </Link>
+            <Link href="/story" className="rounded-full border border-slate-700 px-6 py-3 text-sm font-semibold hover:bg-slate-900">
               See the boy a size cut would have released
             </Link>
             <Link href="/login" className="rounded-full border border-slate-700 px-6 py-3 text-sm font-semibold hover:bg-slate-900">
