@@ -9,7 +9,8 @@ academies, and the same plans, only at more budgets and broken down by governora
 checks itself: its totals at 30, 60 and 120 scout-days must equal the README's, or it stops
 without writing.
 
-Numbers are means over the five seeds (each seed is one synthetic national academy system), to
+The map's dots are one seed (DOT_SEED), academy by academy: which academies each plan visits
+and how many future professionals each holds. Totals are means over the five seeds (each seed is one synthetic national academy system), to
 one decimal. Synthetic, like everything committed here; named `.sample.json` as the repo's data
 rules ask.
 """
@@ -25,6 +26,8 @@ from pathlib import Path
 
 OUT = Path("apps/web/public/story/scouting-map.sample.json")
 BUDGETS = tuple(range(10, 201, 10))
+# The seed the map draws academy by academy (the first reported seed); the totals are all five.
+DOT_SEED = 20260827
 # The evaluation's names, and the names the map shows. "Today" is not claimed for any plan.
 PLANS = {
     "pathway knapsack": "NorthStar",
@@ -65,6 +68,7 @@ def main() -> int:
     totals = defaultdict(int)        # (plan, budget): pros seen, summed over seeds
     pros_in = defaultdict(float)     # governorate: future pros, summed over seeds
     academies_in = {}
+    dots: dict = {}                  # the one seed drawn academy by academy
     with tempfile.TemporaryDirectory(prefix="northstar-map-") as tmp:
         tmp = Path(tmp)
         print("training the pathway model ...", file=sys.stderr, flush=True)
@@ -88,8 +92,15 @@ def main() -> int:
             academies_in = {g: sum(1 for a in region if region[a] == g) for g in sc.CAPITALS}
             for a, g in region.items():
                 pros_in[g] += sum(truth[p] for p in members[a])
+            names = sorted(region)
+            if seed == DOT_SEED:
+                dots = {"seed": seed, "academies": [
+                    {"governorate": region[a], "players": len(members[a]), "pros": sum(truth[p] for p in members[a])}
+                    for a in names], "visits": {label: {} for label in PLANS.values()}}
             for b in BUDGETS:
                 for name, chosen in sc.policies(region, members, cost, expected, truth, populations, b, seed).items():
+                    if seed == DOT_SEED:
+                        dots["visits"][PLANS[name]][str(b)] = [i for i, a in enumerate(names) if a in chosen]
                     for a in chosen:
                         n = sum(truth[p] for p in members[a])
                         seen[(name, b, region[a])] += n
@@ -125,6 +136,7 @@ def main() -> int:
             }
             for name, label in PLANS.items()
         },
+        "dots": dots,
     }
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     print(f"wrote {OUT}; totals at 30, 60 and 120 scout-days match ml/README.md")
