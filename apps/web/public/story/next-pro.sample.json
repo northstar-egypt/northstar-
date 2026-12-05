@@ -1,0 +1,159 @@
+{
+ "about": "ml/figure_next_pro.py; ml/README.md 'Find the next pro'",
+ "seed": 20260827,
+ "boy": {
+  "name": "أشرف أنس نصر",
+  "age": 15.8,
+  "position": "RB",
+  "academy": "أكاديمية الشروق",
+  "governorate": "Dakahlia",
+  "governorateAr": "الدقهلية",
+  "peers": 18,
+  "peersAllAges": true,
+  "reachesProInAnswerKey": false
+ },
+ "pro": {
+  "name": "نادر عمرو الطوخي",
+  "position": "RB",
+  "age": 22.6,
+  "family": "full backs"
+ },
+ "match": {
+  "percent": 87,
+  "rank": 1,
+  "compared": 18,
+  "runnersUp": [
+   65,
+   60,
+   53,
+   43,
+   20
+  ],
+  "alike": [
+   "more goals per 90 than others in the position",
+   "more tackles per 90 than others in the position",
+   "more shots on target per 90 than others in the position"
+  ],
+  "alikeKeys": [
+   "goals",
+   "tackles",
+   "shots_on_target"
+  ],
+  "differs": null
+ },
+ "style": [
+  {
+   "key": "tackles",
+   "label": "tackles",
+   "pro": 1.25,
+   "boy": 0.81,
+   "boy90": 2.24,
+   "share": false,
+   "boyPercentile": 75
+  },
+  {
+   "key": "pass_completion",
+   "label": "pass completion",
+   "pro": 0.19,
+   "boy": -0.04,
+   "boy90": 0.79,
+   "share": true,
+   "boyPercentile": 58
+  },
+  {
+   "key": "passes_attempted",
+   "label": "passes",
+   "pro": 0.2,
+   "boy": -0.17,
+   "boy90": 42.22,
+   "share": false,
+   "boyPercentile": 47
+  },
+  {
+   "key": "assists",
+   "label": "assists",
+   "pro": 0.43,
+   "boy": 0.69,
+   "boy90": 0.22,
+   "share": false,
+   "boyPercentile": 81
+  },
+  {
+   "key": "key_passes",
+   "label": "key passes",
+   "pro": 0.32,
+   "boy": 0.51,
+   "boy90": 0.87,
+   "share": false,
+   "boyPercentile": 81
+  },
+  {
+   "key": "goals",
+   "label": "goals",
+   "pro": 1.61,
+   "boy": 2.9,
+   "boy90": 0.05,
+   "share": false,
+   "boyPercentile": 97
+  },
+  {
+   "key": "shot_accuracy",
+   "label": "shot accuracy",
+   "pro": 0.23,
+   "boy": 0.02,
+   "boy90": 0.5,
+   "share": true,
+   "boyPercentile": 50
+  },
+  {
+   "key": "shots",
+   "label": "shots",
+   "pro": 0.51,
+   "boy": 0.82,
+   "boy90": 0.55,
+   "share": false,
+   "boyPercentile": 81
+  },
+  {
+   "key": "shots_on_target",
+   "label": "shots on target",
+   "pro": 0.71,
+   "boy": 0.88,
+   "boy90": 0.27,
+   "share": false,
+   "boyPercentile": 81
+  }
+ ],
+ "pattern": [
+  {
+   "seed": 101,
+   "pros": 164,
+   "overlap": 0.663,
+   "chance": 0.46
+  },
+  {
+   "seed": 202,
+   "pros": 158,
+   "overlap": 0.611,
+   "chance": 0.341
+  },
+  {
+   "seed": 303,
+   "pros": 163,
+   "overlap": 0.612,
+   "chance": 0.379
+  },
+  {
+   "seed": 404,
+   "pros": 153,
+   "overlap": 0.586,
+   "chance": 0.392
+  },
+  {
+   "seed": 505,
+   "pros": 159,
+   "overlap": 0.603,
+   "chance": 0.368
+  }
+ ]
+}
