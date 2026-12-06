@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 928 863" width="928" height="863" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="Age curves for professional players by position group">
+<rect width="928" height="863" fill="#ffffff"/>
+<text x="56" y="22" font-size="15" font-weight="600" fill="#191919">How playing time and output change with age, by position group</text>
+<line x1="56" x2="82" y1="46" y2="46" stroke="#257de0" stroke-width="2"/>
+<rect x="56" y="41" width="26" height="10" fill="#257de0" fill-opacity="0.18"/>
+<text x="88" y="50" font-size="11" fill="#191919">Delta-method curve, with 80% band</text>
+<line x1="288" x2="314" y1="46" y2="46" stroke="#f47230" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="320" y="50" font-size="11" fill="#191919">Simple average by age</text>
+<text x="56" y="64" font-size="12" fill="#666666">Share of season minutes</text>
+<text x="370" y="64" font-size="12" fill="#666666">Goals per 90</text>
+<text x="684" y="64" font-size="12" fill="#666666">Assists per 90</text>
+<text x="56" y="88" font-size="13" font-weight="600" fill="#191919">Goalkeeper</text>
+<text x="56" y="157.0" font-size="11" fill="#666666">no age has 30 pairs</text>
+<text x="56" y="275" font-size="13" font-weight="600" fill="#191919">Defender</text>
+<line x1="56" x2="282" y1="397.0" y2="397.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="50" y="400.5" font-size="10" fill="#666666" text-anchor="end">0%</text>
+<line x1="56" x2="282" y1="363.8" y2="363.8" stroke="#e3e3e3" stroke-width="1"/>
+<text x="50" y="367.3" font-size="10" fill="#666666" text-anchor="end">20%</text>
+<line x1="56" x2="282" y1="330.7" y2="330.7" stroke="#e3e3e3" stroke-width="1"/>
+<text x="50" y="334.2" font-size="10" fill="#666666" text-anchor="end">40%</text>
+<line x1="56" x2="282" y1="297.5" y2="297.5" stroke="#e3e3e3" stroke-width="1"/>
+<text x="50" y="301.0" font-size="10" fill="#666666" text-anchor="end">60%</text>
+<text x="56.0" y="412" font-size="10" fill="#666666" text-anchor="middle">18</text>
+<text x="131.3" y="412" font-size="10" fill="#666666" text-anchor="middle">23</text>
+<text x="206.7" y="412" font-size="10" fill="#666666" text-anchor="middle">28</text>
+<text x="282.0" y="412" font-size="10" fill="#666666" text-anchor="middle">33</text>
+<polygon points="101.2,332.1 116.3,314.6 131.3,308.3 146.4,306.1 161.5,310.9 176.5,313.1 191.6,318.9 206.7,324.2 221.7,334.1 236.8,339.3 251.9,345.5 266.9,357.3 266.9,389.5 251.9,378.0 236.8,370.8 221.7,365.1 206.7,352.8 191.6,346.3 176.5,339.1 161.5,336.4 146.4,333.2 131.3,330.0 116.3,329.8 101.2,332.1" fill="#257de0" fill-opacity="0.18" stroke="none"/>
+<polyline points="56.0,374.6 71.1,359.4 86.1,349.0 101.2,332.1 116.3,329.9 131.3,318.1 146.4,312.3 161.5,312.0 176.5,315.1 191.6,319.4 206.7,313.0 221.7,317.8 236.8,313.1 251.9,316.7 266.9,318.8 282.0,333.1" fill="none" stroke="#f47230" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round"/>
+<polyline points="101.2,332.1 116.3,322.2 131.3,319.3 146.4,320.0 161.5,323.9 176.5,326.8 191.6,333.0 206.7,339.4 221.7,350.4 236.8,355.1 251.9,361.8 266.9,373.7" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<text x="370" y="275" font-size="13" font-weight="600" fill="#191919">Defender</text>
+<line x1="370" x2="596" y1="346.8" y2="346.8" stroke="#e3e3e3" stroke-width="1"/>
+<text x="364" y="350.3" font-size="10" fill="#666666" text-anchor="end">0.20</text>
+<line x1="370" x2="596" y1="295.3" y2="295.3" stroke="#e3e3e3" stroke-width="1"/>
+<text x="364" y="298.8" font-size="10" fill="#666666" text-anchor="end">0.40</text>
+<text x="370.0" y="412" font-size="10" fill="#666666" text-anchor="middle">21</text>
+<text x="472.7" y="412" font-size="10" fill="#666666" text-anchor="middle">26</text>
+<text x="575.5" y="412" font-size="10" fill="#666666" text-anchor="middle">31</text>
+<text x="596.0" y="412" font-size="10" fill="#666666" text-anchor="middle">32</text>
+<polygon points="390.5,386.4 411.1,385.2 431.6,381.2 452.2,379.2 472.7,379.4 493.3,382.0 513.8,379.3 534.4,378.7 554.9,379.9 575.5,378.7 575.5,390.5 554.9,390.9 534.4,389.2 513.8,389.8 493.3,391.3 472.7,388.2 452.2,387.6 431.6,388.6 411.1,390.8 390.5,386.4" fill="#257de0" fill-opacity="0.18" stroke="none"/>
+<polyline points="370.0,387.6 390.5,386.4 411.1,388.5 431.6,387.7 452.2,387.2 472.7,386.5 493.3,388.4 513.8,386.5 534.4,386.5 554.9,388.0 575.5,385.9 596.0,387.8" fill="none" stroke="#f47230" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round"/>
+<polyline points="390.5,386.4 411.1,387.9 431.6,384.7 452.2,383.4 472.7,383.9 493.3,386.7 513.8,384.7 534.4,384.0 554.9,385.4 575.5,384.5" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<text x="684" y="275" font-size="13" font-weight="600" fill="#191919">Defender</text>
+<line x1="684" x2="910" y1="378.7" y2="378.7" stroke="#e3e3e3" stroke-width="1"/>
+<text x="678" y="382.2" font-size="10" fill="#666666" text-anchor="end">0.05</text>
+<line x1="684" x2="910" y1="351.9" y2="351.9" stroke="#e3e3e3" stroke-width="1"/>
+<text x="678" y="355.4" font-size="10" fill="#666666" text-anchor="end">0.10</text>
+<line x1="684" x2="910" y1="325.0" y2="325.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="678" y="328.5" font-size="10" fill="#666666" text-anchor="end">0.15</text>
+<line x1="684" x2="910" y1="298.2" y2="298.2" stroke="#e3e3e3" stroke-width="1"/>
+<text x="678" y="301.7" font-size="10" fill="#666666" text-anchor="end">0.20</text>
+<text x="684.0" y="412" font-size="10" fill="#666666" text-anchor="middle">21</text>
+<text x="786.7" y="412" font-size="10" fill="#666666" text-anchor="middle">26</text>
+<text x="889.5" y="412" font-size="10" fill="#666666" text-anchor="middle">31</text>
+<text x="910.0" y="412" font-size="10" fill="#666666" text-anchor="middle">32</text>
+<polygon points="704.5,373.9 725.1,365.5 745.6,357.2 766.2,361.5 786.7,359.0 807.3,350.0 827.8,355.1 848.4,358.9 868.9,353.6 889.5,357.4 889.5,391.3 868.9,387.9 848.4,391.3 827.8,384.1 807.3,377.9 786.7,385.4 766.2,385.1 745.6,381.4 725.1,382.7 704.5,373.9" fill="#257de0" fill-opacity="0.18" stroke="none"/>
+<polyline points="684.0,375.9 704.5,373.9 725.1,374.6 745.6,370.4 766.2,379.3 786.7,375.2 807.3,375.9 827.8,379.5 848.4,384.1 868.9,380.4 889.5,383.5 910.0,382.0" fill="none" stroke="#f47230" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round"/>
+<polyline points="704.5,373.9 725.1,374.3 745.6,369.7 766.2,373.7 786.7,372.5 807.3,364.4 827.8,370.0 848.4,375.3 868.9,370.8 889.5,374.6" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<text x="56" y="462" font-size="13" font-weight="600" fill="#191919">Midfielder</text>
+<line x1="56" x2="282" y1="584.0" y2="584.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="50" y="587.5" font-size="10" fill="#666666" text-anchor="end">0%</text>
+<line x1="56" x2="282" y1="550.8" y2="550.8" stroke="#e3e3e3" stroke-width="1"/>
+<text x="50" y="554.3" font-size="10" fill="#666666" text-anchor="end">20%</text>
+<line x1="56" x2="282" y1="517.7" y2="517.7" stroke="#e3e3e3" stroke-width="1"/>
+<text x="50" y="521.2" font-size="10" fill="#666666" text-anchor="end">40%</text>
+<line x1="56" x2="282" y1="484.5" y2="484.5" stroke="#e3e3e3" stroke-width="1"/>
+<text x="50" y="488.0" font-size="10" fill="#666666" text-anchor="end">60%</text>
+<text x="56.0" y="599" font-size="10" fill="#666666" text-anchor="middle">18</text>
+<text x="136.7" y="599" font-size="10" fill="#666666" text-anchor="middle">23</text>
+<text x="217.4" y="599" font-size="10" fill="#666666" text-anchor="middle">28</text>
+<text x="282.0" y="599" font-size="10" fill="#666666" text-anchor="middle">32</text>
+<polygon points="104.4,521.1 120.6,501.8 136.7,493.4 152.9,488.3 169.0,483.8 185.1,490.4 201.3,494.7 217.4,500.1 233.6,507.1 249.7,511.2 265.9,523.1 265.9,557.1 249.7,541.9 233.6,535.7 217.4,528.5 201.3,519.3 185.1,513.8 169.0,506.3 152.9,509.7 136.7,513.8 120.6,517.0 104.4,521.1" fill="#257de0" fill-opacity="0.18" stroke="none"/>
+<polyline points="56.0,568.2 72.1,560.6 88.3,542.0 104.4,521.1 120.6,505.4 136.7,509.4 152.9,500.0 169.0,500.3 185.1,507.6 201.3,503.7 217.4,506.1 233.6,500.5 249.7,510.9 265.9,519.4 282.0,521.5" fill="none" stroke="#f47230" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round"/>
+<polyline points="104.4,521.1 120.6,510.1 136.7,504.4 152.9,500.1 169.0,496.5 185.1,503.1 201.3,507.9 217.4,515.1 233.6,521.6 249.7,527.2 265.9,540.7" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<text x="370" y="462" font-size="13" font-weight="600" fill="#191919">Midfielder</text>
+<line x1="370" x2="596" y1="533.8" y2="533.8" stroke="#e3e3e3" stroke-width="1"/>
+<text x="364" y="537.3" font-size="10" fill="#666666" text-anchor="end">0.20</text>
+<line x1="370" x2="596" y1="482.3" y2="482.3" stroke="#e3e3e3" stroke-width="1"/>
+<text x="364" y="485.8" font-size="10" fill="#666666" text-anchor="end">0.40</text>
+<text x="370.0" y="599" font-size="10" fill="#666666" text-anchor="middle">21</text>
+<text x="495.6" y="599" font-size="10" fill="#666666" text-anchor="middle">26</text>
+<text x="596.0" y="599" font-size="10" fill="#666666" text-anchor="middle">30</text>
+<polygon points="445.3,551.5 470.4,542.3 495.6,552.9 520.7,544.5 545.8,547.0 570.9,545.1 570.9,565.8 545.8,563.3 520.7,561.1 495.6,566.4 470.4,551.3 445.3,551.5" fill="#257de0" fill-opacity="0.18" stroke="none"/>
+<polyline points="370.0,544.1 395.1,557.6 420.2,551.1 445.3,551.5 470.4,553.0 495.6,557.8 520.7,551.8 545.8,557.3 570.9,557.7 596.0,556.5" fill="none" stroke="#f47230" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round"/>
+<polyline points="445.3,551.5 470.4,546.7 495.6,559.6 520.7,552.7 545.8,554.7 570.9,556.0" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<text x="684" y="462" font-size="13" font-weight="600" fill="#191919">Midfielder</text>
+<line x1="684" x2="910" y1="565.7" y2="565.7" stroke="#e3e3e3" stroke-width="1"/>
+<text x="678" y="569.2" font-size="10" fill="#666666" text-anchor="end">0.05</text>
+<line x1="684" x2="910" y1="538.9" y2="538.9" stroke="#e3e3e3" stroke-width="1"/>
+<text x="678" y="542.4" font-size="10" fill="#666666" text-anchor="end">0.10</text>
+<line x1="684" x2="910" y1="512.0" y2="512.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="678" y="515.5" font-size="10" fill="#666666" text-anchor="end">0.15</text>
+<line x1="684" x2="910" y1="485.2" y2="485.2" stroke="#e3e3e3" stroke-width="1"/>
+<text x="678" y="488.7" font-size="10" fill="#666666" text-anchor="end">0.20</text>
+<text x="684.0" y="599" font-size="10" fill="#666666" text-anchor="middle">21</text>
+<text x="809.6" y="599" font-size="10" fill="#666666" text-anchor="middle">26</text>
+<text x="910.0" y="599" font-size="10" fill="#666666" text-anchor="middle">30</text>
+<polygon points="759.3,526.9 784.4,516.5 809.6,518.7 834.7,510.0 859.8,496.6 884.9,500.6 884.9,532.0 859.8,528.3 834.7,540.1 809.6,544.4 784.4,533.9 759.3,526.9" fill="#257de0" fill-opacity="0.18" stroke="none"/>
+<polyline points="684.0,532.5 709.1,538.9 734.2,538.1 759.3,526.9 784.4,534.1 809.6,536.9 834.7,537.8 859.8,538.3 884.9,539.1 910.0,535.0" fill="none" stroke="#f47230" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round"/>
+<polyline points="759.3,526.9 784.4,524.4 809.6,530.9 834.7,524.6 859.8,511.7 884.9,515.2" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<text x="56" y="649" font-size="13" font-weight="600" fill="#191919">Forward</text>
+<line x1="56" x2="282" y1="771.0" y2="771.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="50" y="774.5" font-size="10" fill="#666666" text-anchor="end">0%</text>
+<line x1="56" x2="282" y1="737.8" y2="737.8" stroke="#e3e3e3" stroke-width="1"/>
+<text x="50" y="741.3" font-size="10" fill="#666666" text-anchor="end">20%</text>
+<line x1="56" x2="282" y1="704.7" y2="704.7" stroke="#e3e3e3" stroke-width="1"/>
+<text x="50" y="708.2" font-size="10" fill="#666666" text-anchor="end">40%</text>
+<line x1="56" x2="282" y1="671.5" y2="671.5" stroke="#e3e3e3" stroke-width="1"/>
+<text x="50" y="675.0" font-size="10" fill="#666666" text-anchor="end">60%</text>
+<text x="56.0" y="786" font-size="10" fill="#666666" text-anchor="middle">18</text>
+<text x="142.9" y="786" font-size="10" fill="#666666" text-anchor="middle">23</text>
+<text x="229.8" y="786" font-size="10" fill="#666666" text-anchor="middle">28</text>
+<text x="282.0" y="786" font-size="10" fill="#666666" text-anchor="middle">31</text>
+<text x="169.0" y="799" font-size="10" fill="#666666" text-anchor="middle">age</text>
+<polygon points="108.2,719.3 125.5,712.8 142.9,710.3 160.3,706.4 177.7,716.0 195.1,719.3 212.5,724.3 229.8,729.8 247.2,736.6 247.2,767.6 229.8,758.8 212.5,751.4 195.1,746.4 177.7,739.3 160.3,728.9 142.9,728.2 125.5,727.7 108.2,719.3" fill="#257de0" fill-opacity="0.18" stroke="none"/>
+<polyline points="56.0,752.0 73.4,739.7 90.8,731.3 108.2,719.3 125.5,711.0 142.9,702.6 160.3,693.4 177.7,704.1 195.1,699.6 212.5,700.1 229.8,704.9 247.2,703.5 264.6,702.7 282.0,701.3" fill="none" stroke="#f47230" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round"/>
+<polyline points="108.2,719.3 125.5,720.4 142.9,719.1 160.3,718.0 177.7,727.7 195.1,732.4 212.5,737.8 229.8,744.3 247.2,751.2" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<text x="370" y="649" font-size="13" font-weight="600" fill="#191919">Forward</text>
+<line x1="370" x2="596" y1="720.8" y2="720.8" stroke="#e3e3e3" stroke-width="1"/>
+<text x="364" y="724.3" font-size="10" fill="#666666" text-anchor="end">0.20</text>
+<line x1="370" x2="596" y1="669.3" y2="669.3" stroke="#e3e3e3" stroke-width="1"/>
+<text x="364" y="672.8" font-size="10" fill="#666666" text-anchor="end">0.40</text>
+<text x="370.0" y="786" font-size="10" fill="#666666" text-anchor="middle">21</text>
+<text x="511.2" y="786" font-size="10" fill="#666666" text-anchor="middle">26</text>
+<text x="596.0" y="786" font-size="10" fill="#666666" text-anchor="middle">29</text>
+<text x="483.0" y="799" font-size="10" fill="#666666" text-anchor="middle">age</text>
+<polygon points="426.5,689.0 454.8,681.7 483.0,683.2 511.2,670.7 539.5,672.9 539.5,700.8 511.2,696.9 483.0,705.9 454.8,699.0 426.5,689.0" fill="#257de0" fill-opacity="0.18" stroke="none"/>
+<polyline points="370.0,698.7 398.2,694.5 426.5,689.0 454.8,693.9 483.0,698.7 511.2,692.4 539.5,688.2 567.8,690.9 596.0,684.0" fill="none" stroke="#f47230" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round"/>
+<polyline points="426.5,689.0 454.8,690.1 483.0,695.1 511.2,683.9 539.5,686.8" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<text x="684" y="649" font-size="13" font-weight="600" fill="#191919">Forward</text>
+<line x1="684" x2="910" y1="752.7" y2="752.7" stroke="#e3e3e3" stroke-width="1"/>
+<text x="678" y="756.2" font-size="10" fill="#666666" text-anchor="end">0.05</text>
+<line x1="684" x2="910" y1="725.9" y2="725.9" stroke="#e3e3e3" stroke-width="1"/>
+<text x="678" y="729.4" font-size="10" fill="#666666" text-anchor="end">0.10</text>
+<line x1="684" x2="910" y1="699.0" y2="699.0" stroke="#e3e3e3" stroke-width="1"/>
+<text x="678" y="702.5" font-size="10" fill="#666666" text-anchor="end">0.15</text>
+<line x1="684" x2="910" y1="672.2" y2="672.2" stroke="#e3e3e3" stroke-width="1"/>
+<text x="678" y="675.7" font-size="10" fill="#666666" text-anchor="end">0.20</text>
+<text x="684.0" y="786" font-size="10" fill="#666666" text-anchor="middle">21</text>
+<text x="825.2" y="786" font-size="10" fill="#666666" text-anchor="middle">26</text>
+<text x="910.0" y="786" font-size="10" fill="#666666" text-anchor="middle">29</text>
+<text x="797.0" y="799" font-size="10" fill="#666666" text-anchor="middle">age</text>
+<polygon points="740.5,697.8 768.8,670.7 797.0,700.1 825.2,693.6 853.5,679.4 853.5,739.3 825.2,743.2 797.0,744.9 768.8,718.8 740.5,697.8" fill="#257de0" fill-opacity="0.18" stroke="none"/>
+<polyline points="684.0,694.0 712.2,696.0 740.5,697.8 768.8,687.5 797.0,711.7 825.2,702.4 853.5,686.9 881.8,691.3 910.0,701.3" fill="none" stroke="#f47230" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round"/>
+<polyline points="740.5,697.8 768.8,694.3 797.0,721.8 825.2,718.4 853.5,709.3" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<text x="56" y="819" font-size="10.5" fill="#666666">Premier League seasons 2018/19 to 2024/25. Per 90 measures use seasons of 900+ minutes. Ages with fewer than 30 pairs are not drawn.</text>
+<text x="56" y="833" font-size="10.5" fill="#666666">The curve adds up each age&#x27;s average change for players seen in two consecutive seasons, weighted by minutes; the band resamples players 1000 times.</text>
+<text x="56" y="847" font-size="10.5" fill="#666666">Each panel of a measure shares one vertical scale. Goalkeepers have the minutes panel only.</text>
+</svg>
