@@ -12,6 +12,10 @@
  *
  * Answers are drawn as cards and bars (the API's `blocks`), with the plain table one click
  * away, and each ends with questions to ask next about the players in it.
+ *
+ * A question asked in Arabic is answered in Arabic (`language: "ar"`): the API writes the
+ * answer's sentences, and this screen its own labels, right to left. What the question asked
+ * for and the answer could not use (speed, a side of the pitch) is listed under the reading.
  */
 
 import Link from "next/link";
@@ -29,9 +33,70 @@ const EXAMPLES = [
   "Best passers among midfielders under 17",
   "Which girls win the most points in table tennis?",
   "مين أحسن هداف تحت ١٦ سنة",
+  "عايز مهاجم سريع في القاهرة",
 ];
 
 type Entry = { id: number; question: string; answer?: AssistantAnswer; error?: string };
+
+/** The screen's own words in each language the answer can come in. */
+const WORDS = {
+  en: {
+    read: "How this was read:",
+    notUsed: "Not used:",
+    cards: "Show as cards",
+    table: "Show as a table",
+    next: "Ask next:",
+    percentile: (p: number) => `${ordinal(p)} percentile`,
+    noRank: "no rank",
+    compareFoot: "The longest bar in each row is in bold. The line marks the middle of the group.",
+    level: "Current level",
+    recommendation: "Recommendation",
+    confidence: "Confidence",
+    none: "None",
+    report: "Scouting report:",
+    readIt: "Read it",
+    rules:
+      "Question read by fixed rules, because the local model is not running or is switched off on this machine. " +
+      "The rules read fewer phrasings than the model; if the reading above is wrong, rephrase or use the link " +
+      "to set the filters by hand. The answer and every number in it come from the platform's own records.",
+    model: (m: string | null) =>
+      `Question read by a local model (${m}). The answer and every number in it come from the platform's own ` +
+      "records, not from the model.",
+  },
+  ar: {
+    read: "كيف فُهم السؤال:",
+    notUsed: "لم يُستخدم:",
+    cards: "اعرض كبطاقات",
+    table: "اعرض كجدول",
+    next: "اسأل بعدها:",
+    percentile: (p: number) => `المئين ${p}`,
+    noRank: "بلا ترتيب",
+    compareFoot: "أطول شريط في كل صف بخط عريض. الخط يحدد منتصف المجموعة.",
+    level: "المستوى الحالي",
+    recommendation: "التوصية",
+    confidence: "الثقة",
+    none: "لا شيء",
+    report: "تقرير الكشافة:",
+    readIt: "اقرأه",
+    rules:
+      "فُهم السؤال بقواعد ثابتة، لأن النموذج المحلي لا يعمل أو مُطفأ على هذا الجهاز. القواعد تفهم صيغًا أقل من " +
+      "النموذج؛ إن كان الفهم أعلاه خطأ فأعد الصياغة أو استخدم الرابط لضبط المرشحات يدويًا. الإجابة وكل رقم فيها " +
+      "من سجلات المنصة نفسها.",
+    model: (m: string | null) =>
+      `فهم السؤال نموذج محلي (${m}). الإجابة وكل رقم فيها من سجلات المنصة نفسها، لا من النموذج.`,
+  },
+};
+type Words = (typeof WORDS)["en"];
+// The verdict's fixed values, in Arabic. The report's own summary is shown as the report wrote it.
+const RECOMMENDATION_AR: Record<string, string> = {
+  Shortlist: "القائمة المختصرة",
+  Monitor: "متابعة",
+  "Not now": "ليس الآن",
+};
+const CONFIDENCE_AR: Record<string, string> = { high: "عالية", medium: "متوسطة", low: "منخفضة" };
+// Tags that mark a model's flag, in either language, and the one that marks a confirmed flag.
+const FLAG_TAGS = new Set(["late bloomer", "breakout", "متأخر في النمو", "طفرة"]);
+const CONFIRMED_TAGS = new Set(["confirmed", "مؤكَّد"]);
 
 export default function AskPage() {
   const { user } = useAuth();
@@ -151,20 +216,32 @@ function Thinking() {
 function Answer({ answer, busy, onAsk }: { answer: AssistantAnswer; busy: boolean; onAsk: (q: string) => void }) {
   const [table, setTable] = useState(false);
   const hasBlocks = answer.blocks.length > 0;
+  const ar = answer.language === "ar";
+  const w = WORDS[ar ? "ar" : "en"];
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" dir={ar ? "rtl" : "ltr"} lang={ar ? "ar" : "en"}>
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="mr-1 text-xs text-slate-500">How this was read:</span>
+        <span className="me-1 text-xs text-slate-500">{w.read}</span>
         {answer.chips.map((chip) => (
           <Chip key={chip}>{chip}</Chip>
         ))}
       </div>
+      {answer.notUsed.length > 0 ? (
+        <div className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-200" data-testid="not-used">
+          <span className="font-semibold">{w.notUsed}</span>
+          <ul className="mt-1 list-disc ps-4">
+            {answer.notUsed.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <p className="text-slate-200">{answer.answer}</p>
 
       {hasBlocks && !table ? (
         <div className="flex flex-col gap-4">
           {answer.blocks.map((block, i) => (
-            <Block key={i} block={block} />
+            <Block key={i} block={block} w={w} ar={ar} />
           ))}
         </div>
       ) : (
@@ -179,7 +256,7 @@ function Answer({ answer, busy, onAsk }: { answer: AssistantAnswer; busy: boolea
         ) : null}
         {hasBlocks && answer.rows.length > 0 ? (
           <button type="button" onClick={() => setTable((t) => !t)} className="text-slate-400 hover:text-slate-200">
-            {table ? "Show as cards" : "Show as a table"}
+            {table ? w.cards : w.table}
           </button>
         ) : null}
       </div>
@@ -187,7 +264,7 @@ function Answer({ answer, busy, onAsk }: { answer: AssistantAnswer; busy: boolea
 
       {answer.followUps.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
-          <span className="text-xs text-slate-500">Ask next:</span>
+          <span className="text-xs text-slate-500">{w.next}</span>
           {answer.followUps.map((q) => (
             <Suggestion key={q} text={q} disabled={busy} onAsk={onAsk} />
           ))}
@@ -195,32 +272,24 @@ function Answer({ answer, busy, onAsk }: { answer: AssistantAnswer; busy: boolea
       ) : null}
 
       {answer.reader === "rules" ? (
-        <p className="text-xs text-slate-500">
-          Question read by fixed rules, because the local model is not running or is switched off on this
-          machine. The rules read fewer
-          phrasings than the model; if the reading above is wrong, rephrase or use the link to set the
-          filters by hand. The answer and every number in it come from the platform&apos;s own records.
-        </p>
+        <p className="text-xs text-slate-500">{w.rules}</p>
       ) : (
-        <p className="text-xs text-slate-600">
-          Question read by a local model ({answer.model}). The answer and every number in it come from the
-          platform&apos;s own records, not from the model.
-        </p>
+        <p className="text-xs text-slate-600">{w.model(answer.model)}</p>
       )}
     </div>
   );
 }
 
-function Block({ block }: { block: AssistantBlock }) {
+function Block({ block, w, ar }: { block: AssistantBlock; w: Words; ar: boolean }) {
   switch (block.type) {
     case "bars":
-      return <Bars block={block} />;
+      return <Bars block={block} w={w} />;
     case "people":
       return <People block={block} />;
     case "verdict":
-      return <Verdict block={block} />;
+      return <Verdict block={block} w={w} ar={ar} />;
     case "compare":
-      return <Compare block={block} />;
+      return <Compare block={block} w={w} />;
   }
 }
 
@@ -243,7 +312,7 @@ function PercentileTrack({ percentile }: { percentile: number | null }) {
         />
       ) : null}
       {/* The middle of the group, so a bar reads as above or below it at a glance. */}
-      <div className="absolute inset-y-[-3px] left-1/2 w-px bg-slate-500" aria-hidden />
+      <div className="absolute inset-y-[-3px] start-1/2 w-px bg-slate-500" aria-hidden />
     </div>
   );
 }
@@ -258,7 +327,7 @@ function Name({ id, children }: { id: string | null; children: React.ReactNode }
   );
 }
 
-function Bars({ block }: { block: Extract<AssistantBlock, { type: "bars" }> }) {
+function Bars({ block, w }: { block: Extract<AssistantBlock, { type: "bars" }>; w: Words }) {
   return (
     <div>
       <p className="mb-2 text-xs text-slate-500">{block.title}</p>
@@ -277,10 +346,15 @@ function Bars({ block }: { block: Extract<AssistantBlock, { type: "bars" }> }) {
             <div className="max-sm:order-last max-sm:col-span-2">
               <PercentileTrack percentile={item.percentile} />
             </div>
-            <div className="text-right tabular-nums">
-              <div className="text-slate-200">{item.display}</div>
+            <div className="text-end tabular-nums">
+              {/* dir="auto": .tabular-nums is left to right, and an Arabic value has words in it. */}
+              <div className="text-slate-200" dir="auto">
+                {item.display}
+              </div>
               {item.percentile !== null ? (
-                <div className="text-xs text-slate-500">{ordinal(item.percentile)} percentile</div>
+                <div className="text-xs text-slate-500" dir="auto">
+                  {w.percentile(item.percentile)}
+                </div>
               ) : null}
             </div>
           </li>
@@ -304,7 +378,7 @@ function People({ block }: { block: Extract<AssistantBlock, { type: "people" }> 
             {p.tags.length > 0 ? (
               <div className="mt-1.5 flex flex-wrap gap-1">
                 {p.tags.map((t) => (
-                  <Chip key={t} tone={t === "late bloomer" || t === "breakout" ? "brand" : t === "confirmed" ? "good" : "default"}>
+                  <Chip key={t} tone={FLAG_TAGS.has(t) ? "brand" : CONFIRMED_TAGS.has(t) ? "good" : "default"}>
                     {t}
                   </Chip>
                 ))}
@@ -325,23 +399,25 @@ const GRADE_COLOUR: Record<string, string> = {
   D: "text-amber-400",
 };
 
-function Verdict({ block }: { block: Extract<AssistantBlock, { type: "verdict" }> }) {
+function Verdict({ block, w, ar }: { block: Extract<AssistantBlock, { type: "verdict" }>; w: Words; ar: boolean }) {
+  const recommendation = block.recommendation && ar ? RECOMMENDATION_AR[block.recommendation] ?? block.recommendation : block.recommendation;
+  const confidence = ar ? CONFIDENCE_AR[block.confidence] ?? block.confidence : block.confidence;
   return (
     <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div>
-          <p className="text-xs uppercase tracking-wide text-slate-500">Current level</p>
+          <p className="text-xs uppercase tracking-wide text-slate-500">{w.level}</p>
           <p className={cx("text-4xl font-bold leading-none", GRADE_COLOUR[block.grade ?? ""] ?? "text-slate-300")}>
             {block.grade ?? "n/a"}
           </p>
         </div>
         <div>
-          <p className="text-xs uppercase tracking-wide text-slate-500">Recommendation</p>
-          <p className="text-xl font-bold">{block.recommendation ?? "None"}</p>
+          <p className="text-xs uppercase tracking-wide text-slate-500">{w.recommendation}</p>
+          <p className="text-xl font-bold">{recommendation ?? w.none}</p>
         </div>
         <div>
-          <p className="text-xs uppercase tracking-wide text-slate-500">Confidence</p>
-          <p className="font-semibold capitalize">{block.confidence}</p>
+          <p className="text-xs uppercase tracking-wide text-slate-500">{w.confidence}</p>
+          <p className="font-semibold capitalize">{confidence}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {block.areas.map((a) => (
@@ -354,26 +430,29 @@ function Verdict({ block }: { block: Extract<AssistantBlock, { type: "verdict" }
           ))}
         </div>
       </div>
-      <p className="mt-3 text-sm text-slate-200">{block.summary}</p>
+      {/* The report's own summary, as the report wrote it (in English). */}
+      <p className="mt-3 text-sm text-slate-200" dir="auto">
+        {block.summary}
+      </p>
       <p className="mt-1 text-xs text-slate-500">
-        Scouting report: {block.context}.{" "}
+        {w.report} {block.context}.{" "}
         <Link href={`/players/${block.playerId}/report`} className="text-sky-300 hover:underline">
-          Read it
+          {w.readIt}
         </Link>
       </p>
     </div>
   );
 }
 
-function Compare({ block }: { block: Extract<AssistantBlock, { type: "compare" }> }) {
+function Compare({ block, w }: { block: Extract<AssistantBlock, { type: "compare" }>; w: Words }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[28rem] border-collapse text-sm">
         <thead>
           <tr>
-            <th className="w-36 border-b border-slate-700 px-2 py-2 text-left text-xs font-medium text-slate-500" />
+            <th className="w-36 border-b border-slate-700 px-2 py-2 text-start text-xs font-medium text-slate-500" />
             {block.players.map((p) => (
-              <th key={p.playerId} className="border-b border-slate-700 px-2 py-2 text-left font-semibold">
+              <th key={p.playerId} className="border-b border-slate-700 px-2 py-2 text-start font-semibold">
                 <Name id={p.playerId}>{p.name}</Name>
               </th>
             ))}
@@ -388,10 +467,10 @@ function Compare({ block }: { block: Extract<AssistantBlock, { type: "compare" }
                 {row.cells.map((c, i) => (
                   <td key={i} className="border-b border-slate-800/70 px-2 py-2">
                     <div className="flex items-baseline justify-between gap-2 tabular-nums">
-                      <span className={cx(c.percentile !== null && c.percentile === best && best >= 0 ? "font-semibold text-slate-100" : "text-slate-300")}>
+                      <span dir="auto" className={cx(c.percentile !== null && c.percentile === best && best >= 0 ? "font-semibold text-slate-100" : "text-slate-300")}>
                         {c.display}
                       </span>
-                      <span className="text-xs text-slate-500">{c.percentile !== null ? ordinal(c.percentile) : "no rank"}</span>
+                      <span className="text-xs text-slate-500" dir="auto">{c.percentile !== null ? (w === WORDS.ar ? c.percentile : ordinal(c.percentile)) : w.noRank}</span>
                     </div>
                     <div className="mt-1">
                       <PercentileTrack percentile={c.percentile} />
@@ -403,7 +482,7 @@ function Compare({ block }: { block: Extract<AssistantBlock, { type: "compare" }
           })}
         </tbody>
       </table>
-      <p className="mt-2 text-xs text-slate-500">The longest bar in each row is in bold. The line marks the middle of the group.</p>
+      <p className="mt-2 text-xs text-slate-500">{w.compareFoot}</p>
     </div>
   );
 }
@@ -420,7 +499,7 @@ function AnswerTable({ answer }: { answer: AssistantAnswer }) {
                 key={column}
                 className={cx(
                   "border-b border-slate-700 px-2 py-2 text-xs font-medium text-slate-500",
-                  i === 0 ? "text-left" : "text-right",
+                  i === 0 ? "text-start" : "text-end",
                 )}
               >
                 {column}
@@ -437,7 +516,7 @@ function AnswerTable({ answer }: { answer: AssistantAnswer }) {
                   dir={i === 0 ? "auto" : undefined}
                   className={cx(
                     "border-b border-slate-800/70 px-2 py-2 text-slate-300",
-                    i === 0 ? "text-left" : "text-right tabular-nums",
+                    i === 0 ? "text-start" : "text-end tabular-nums",
                   )}
                 >
                   {i === 0 && row.playerId ? (
@@ -445,7 +524,7 @@ function AnswerTable({ answer }: { answer: AssistantAnswer }) {
                       <bdi>{cell}</bdi>
                     </Link>
                   ) : (
-                    cell
+                    <span dir="auto">{cell}</span>
                   )}
                 </td>
               ))}

@@ -884,21 +884,45 @@ def test_the_assistant_answers_from_the_records_and_shows_its_reading(sign_in, p
     page.goto(f"{WEB_URL}/ask", wait_until="load")
     page.get_by_label("Your question").fill("مين أحسن هداف تحت ١٦ سنة")
     page.get_by_role("button", name="Ask", exact=True).click()
-    page.get_by_text("How this was read:").wait_for(timeout=120000)
-    page.get_by_text("Open in Explore").wait_for(timeout=20000)
+    # Asked in Arabic, answered in Arabic.
+    page.get_by_text("كيف فُهم السؤال:").wait_for(timeout=120000)
+    page.get_by_text("افتح في الاستكشاف").wait_for(timeout=20000)
     body = text_of(page)
-    assert "aged 15 and under" in body and "goals" in body
+    assert "بعمر 15 سنة فأقل" in body and "الأهداف" in body
     assert page.locator("main a[href^='/players/']").count() >= 1
 
     # A follow-up names the top player; asking it answers about that one player.
-    follow = page.get_by_role("button", name=re.compile(r"^How is .+ doing$")).first
+    follow = page.get_by_role("button", name=re.compile(r"^مستوى .+$")).first
     follow.click()
-    page.get_by_text("How this was read:").nth(1).wait_for(timeout=120000)
-    assert "one player's statistics" in text_of(page)
+    page.get_by_text("كيف فُهم السؤال:").nth(1).wait_for(timeout=120000)
+    assert "إحصائيات لاعب واحد" in text_of(page)
 
-    page.get_by_text("Open in Explore").click()
+    page.get_by_text("افتح في الاستكشاف").last.click()
     page.wait_for_url("**/explore?**ageTo=15**", timeout=20000)
     page.get_by_text("you may open, of").wait_for(timeout=20000)
+
+
+def test_an_arabic_question_with_a_governorate_is_answered_in_arabic_and_narrowed(sign_in, page, identities):
+    """Asked in Arabic, answered in Arabic, right to left. The governorate narrows the list, what
+    the records do not hold (speed, the left side) is said rather than dropped, and "Open in
+    Explore" opens the same list narrowed to the same governorate. Both readers read the
+    governorate and the unused words by rule, so this runs with or without the model."""
+    sign_in("Scout", "/scout", then="/search")
+    page.goto(f"{WEB_URL}/ask", wait_until="load")
+    page.get_by_label("Your question").fill("عايز ظهير شمال سريع في القاهرة")
+    page.get_by_role("button", name="Ask", exact=True).click()
+    page.get_by_text("كيف فُهم السؤال:").wait_for(timeout=180000)
+    answer = page.locator("[dir='rtl']", has=page.get_by_text("كيف فُهم السؤال:")).first
+    assert answer.count() == 1
+    not_used = page.get_by_test_id("not-used").inner_text()
+    assert "السرعة" in not_used and "اليمين والشمال" in not_used
+    assert "أندية القاهرة" in text_of(page)
+
+    link = page.get_by_role("link", name="افتح في الاستكشاف").first
+    assert "region=EG-C" in (link.get_attribute("href") or "")
+    link.click()
+    page.wait_for_url("**/explore?**region=EG-C**", timeout=20000)
+    page.get_by_text("at clubs in Cairo, ranked among").wait_for(timeout=30000)
 
 
 def test_a_coach_tags_a_match_and_the_shot_shows_on_the_profile(sign_in, page, identities):

@@ -32,6 +32,11 @@ class AssistantReadingOut(CamelModel):
     age_to: int | None = None
     statistic: str | None = None
     players: list[str] = []
+    league: str | None = None
+    season: str | None = None
+    egypt_eligible: bool = False
+    # The governorate the question named (ISO 3166-2:EG), read by rule.
+    region: str | None = None
 
 
 class AssistantRowOut(CamelModel):
@@ -67,6 +72,11 @@ class AssistantOut(CamelModel):
     reader: str
     # The model that read it; None when the rules did.
     model: str | None = None
+    # "ar" when the question was asked in Arabic: the answer's own sentences are in Arabic.
+    language: str = "en"
+    # What the question asked for that the answer does not use, and why (speed, a side of the
+    # pitch, several governorates), in the answer's language.
+    not_used: list[str] = []
 
 
 def _camel(value: Any) -> Any:

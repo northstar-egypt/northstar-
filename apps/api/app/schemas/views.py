@@ -966,5 +966,8 @@ class LeadersOut(CamelModel):
     total: int = 0
     shown: int = 0
     population: str
+    # The governorate the list was narrowed to, and how many players there could be listed.
+    region: str | None = None
+    listed: int = 0
     focus: uuid.UUID | None = None
     note: str
