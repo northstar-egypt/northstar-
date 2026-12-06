@@ -1250,6 +1250,18 @@ By stated age and gender, caught of planted, then false accusations:
 | *what-if:* v2 rule | 36/62, 8 | 41/68, 23 | 17/25, 32 | 2/25, 1 | 1/9, 1 | 95/171, 63 |
 | *what-if:* candidate | 39/62, 8 | 33/68, 24 | 9/25, 11 | 3/25, 1 | 1/9, 1 | 83/171, 43 |
 
+Relative age (`ml/evaluation/fairness.py`, pooled), the share of honest children falsely accused
+in each birth quarter:
+
+| false accusation rate by birth quarter | Jan to Mar (oldest) | Apr to Jun | Jul to Sep | Oct to Dec (youngest) | difference by quarter |
+| --- | --- | --- | --- | --- | --- |
+| v2 rule | 0.4% | 0.4% | 1.2% | 1.2% | p = 0.067 |
+| candidate | 0.3% | 0.3% | 1.0% | 0.6% | p = 0.174 |
+| *what-if:* v2 rule | 1.7% | 1.5% | 1.4% | 2.0% | p = 0.749 |
+| *what-if:* candidate | 1.1% | 0.7% | 1.4% | 1.3% | p = 0.534 |
+
+Neither the rule nor the candidate differs detectably by birth quarter, in either world.
+
 What it says:
 
 - **The result on the reported seeds did not hold up.** There, this model met the condition (6
