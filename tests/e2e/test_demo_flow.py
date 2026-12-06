@@ -323,6 +323,29 @@ def test_the_scouting_map_is_public_and_shows_the_graded_numbers(page):
     assert "not a description of how anyone scouts today" in text_of(page)
 
 
+def test_the_next_pro_story_is_public_and_shows_the_measured_stability(page):
+    """Public, honest about the answer key, and its stability numbers are the evaluation's own."""
+    data = json.loads(
+        (Path(__file__).resolve().parents[2] / "apps/web/public/story/next-pro.sample.json").read_text("utf-8")
+    )
+    page.goto(WEB_URL, wait_until="networkidle")
+    page.get_by_role("link", name="Meet a boy who plays like a pro").click()
+    page.wait_for_url("**/next-pro", timeout=20000)
+    page.get_by_role("button", name="Lay the professional over him").click()
+    page.get_by_role("button", name="Hide the professional").wait_for(timeout=10000)
+    body = text_of(page)
+    assert f"{data['match']['percent']}%" in body
+    overlaps = [round(100 * p["overlap"]) for p in data["pattern"]]
+    chances = [round(100 * p["chance"]) for p in data["pattern"]]
+    assert f"{min(overlaps)}% to {max(overlaps)}%" in body
+    assert f"{min(chances)}% to {max(chances)}%" in body
+    answer = "in the dataset's answer key he does" if data["boy"]["reachesProInAnswerKey"] else "not in the dataset's answer key"
+    assert answer in body
+    for reason in data["match"]["alike"]:
+        assert reason.lower() in body
+    assert "are not real" in body and "height" not in body
+
+
 # ---------------------------------------------------------------------------
 # Player home
 # ---------------------------------------------------------------------------
