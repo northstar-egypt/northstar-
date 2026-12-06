@@ -81,6 +81,9 @@ export default function Home() {
             >
               See where the next pros are
             </Link>
+            <Link href="/next-pro" className="rounded-full border border-slate-700 px-6 py-3 text-sm font-semibold hover:bg-slate-900">
+              Meet a boy who plays like a pro
+            </Link>
             <Link href="/story" className="rounded-full border border-slate-700 px-6 py-3 text-sm font-semibold hover:bg-slate-900">
               See the boy a size cut would have released
             </Link>

@@ -328,7 +328,9 @@ def test_the_next_pro_story_is_public_and_shows_the_measured_stability(page):
     data = json.loads(
         (Path(__file__).resolve().parents[2] / "apps/web/public/story/next-pro.sample.json").read_text("utf-8")
     )
-    page.goto(f"{WEB_URL}/next-pro", wait_until="networkidle")
+    page.goto(WEB_URL, wait_until="networkidle")
+    page.get_by_role("link", name="Meet a boy who plays like a pro").click()
+    page.wait_for_url("**/next-pro", timeout=20000)
     page.get_by_role("button", name="Lay the professional over him").click()
     page.get_by_role("button", name="Hide the professional").wait_for(timeout=10000)
     body = text_of(page)
