@@ -1563,11 +1563,6 @@ depends on how many players there are:
 | forward | Goals per 90 | 76 | 23 to 27 |
 | forward | Assists per 90 | 76 | 23 to 27 |
 
-The committed `docs/figures/age-curves.svg` was rebuilt from the tables this command prints (three
-decimals), because the cache was not at hand. Its panels, curves and bands are those tables; its simple
-average line is shorter than the one `python -m ml.figure_age_curves` draws, because the printed tables
-hold the simple average only over the curve's ages. Running that command replaces it with the full figure.
-
 The minutes curves are the only ones long enough to read a shape from. Defenders reach their
 highest point at 23 (0.469 of a season, band 0.404 to 0.535). Midfielders peak at 25 (0.528, band
 0.469 to 0.604). Forwards sit at about 0.31 until 24. All three fall after about 27 or 28, but how
