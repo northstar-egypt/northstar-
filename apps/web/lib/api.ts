@@ -42,6 +42,7 @@ import type {
   SessionUser,
   SimilarPlayers,
   AcademyMatches,
+  PlayerAgeCurve,
   SportModule,
   SquadRow,
   PlayerImport,
@@ -331,6 +332,15 @@ export async function getSimilar(playerId: string): Promise<SimilarPlayers | nul
 }
 
 /** Academy players whose style looks like this professional's. Null on 404, as `getSimilar`. */
+export async function getAgeCurve(playerId: string): Promise<PlayerAgeCurve | null> {
+  try {
+    return await request<PlayerAgeCurve>(`/players/${encodeURIComponent(playerId)}/age-curve`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
 export async function getAcademyMatches(playerId: string): Promise<AcademyMatches | null> {
   try {
     return await request<AcademyMatches>(`/players/${encodeURIComponent(playerId)}/academy-matches`);

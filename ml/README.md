@@ -1503,7 +1503,14 @@ rates rather than a percentage change.
 python -m ml.run_age_curve_eval --cache-dir D:/northstar-data/footystats            # curves and the test
 python -m ml.run_age_curve_eval --cache-dir D:/northstar-data/footystats --markdown # the table below
 python -m ml.figure_age_curves --cache-dir D:/northstar-data/footystats             # docs/figures/age-curves.svg
+python -m ml.export_age_curves --cache-dir D:/northstar-data/footystats             # the profile's curves
 ```
+
+**On the profile.** A professional's profile shows his age on his position group's minutes curve
+(`ml/pro/age_curves.premier_league.json`, averages by age only, written by `ml.export_age_curves`,
+which refuses to write if its numbers differ from the tables below). The card gives the forecast
+test's result in words, says when he plays in another league, treats ages from 28 as a direction,
+and reads nothing at an age the curve does not cover. The per 90 curves are not shown.
 
 **Question.** How do a professional's playing time and output change with age, for each position
 group, and does knowing the age help predict next season better than assuming nothing changes?
