@@ -27,6 +27,7 @@ from app.schemas.views import (
     ScoutingReportOut,
     RadarOut,
     AcademyMatchesOut,
+    PlayerAgeCurveOut,
     SimilarPlayersOut,
     SquadRowOut,
 )
@@ -43,6 +44,7 @@ from app.schemas.writes import (
     PlayerImportOut,
 )
 from app.services import (
+    age_curve,
     estimates,
     imports,
     measuring_plan,
@@ -288,6 +290,18 @@ def player_academy_matches(
     """
     player = _viewable_player(db, caller, player_id)
     return AcademyMatchesOut.model_validate(next_pro.academy_matches(db, caller, player))
+
+
+@router.get("/players/{player_id}/age-curve", response_model=PlayerAgeCurveOut)
+def player_age_curve(
+    player_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    caller: Caller = Depends(current_user),
+) -> PlayerAgeCurveOut:
+    """Where a professional's age sits on his position's minutes curve: scouting context, not a
+    forecast. See app/services/age_curve.py and ml/README.md, "Age curves, professionals"."""
+    player = _viewable_player(db, caller, player_id)
+    return PlayerAgeCurveOut.model_validate(age_curve.player_age_curve(db, player))
 
 
 # Writes

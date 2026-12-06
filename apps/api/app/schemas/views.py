@@ -585,6 +585,47 @@ class AcademyMatchesOut(CamelModel):
     note: str
 
 
+class AgeCurveOut(CamelModel):
+    """The share of season minutes by age for one position group, with its 80% band."""
+
+    ages: list[int]
+    level: list[float]
+    low: list[float]
+    high: list[float]
+    players: int
+
+
+class AgeCurveForecastOut(CamelModel):
+    """ml/README.md's test of the curve as a one-year forecast, against "the same as this season"."""
+
+    scored: int
+    mae_curve: float
+    mae_same: float
+    # 80% interval of curve MAE minus same-as-this-season MAE; negative means the curve is better.
+    curve_minus_same: list[float]
+
+
+class PlayerAgeCurveOut(CamelModel):
+    """GET /players/{id}/age-curve. `curve` is None when there is nothing to draw; `note` then says
+    why. See app/services/age_curve.py."""
+
+    league: str
+    seasons: str
+    source: str
+    band: str
+    direction_only_from: int
+    group: str | None = None
+    age: int | None = None
+    season: str | None = None
+    # The competition of that season, as the league-seasons card names it.
+    competition: str | None = None
+    # Whether that competition is the curve's own league.
+    same_league: bool = False
+    curve: AgeCurveOut | None = None
+    forecast: AgeCurveForecastOut | None = None
+    note: str | None = None
+
+
 class ProfileSummaryOut(CamelModel):
     """The written summary for the profile, from GET /players/{id}/summary.
 

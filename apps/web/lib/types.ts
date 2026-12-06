@@ -350,6 +350,32 @@ export interface EventAnalysis {
  * The written summary, from GET /players/{id}/summary. `summary` is null when there is none,
  * and `note` always says why, or which model wrote it and that its numbers were checked.
  */
+/**
+ * GET /players/{id}/age-curve: where a professional's age sits on his position's Premier League
+ * minutes curve (ml/README.md, "Age curves, professionals"). Context, not a forecast. `curve` is
+ * null when there is nothing to draw, and `note` says why; with a curve, `note` is set when his
+ * age cannot be read on it.
+ */
+export interface PlayerAgeCurve {
+  league: string;
+  seasons: string;
+  source: string;
+  band: string;
+  /** From this age the size of the curve's fall is not measured, only its direction. */
+  directionOnlyFrom: number;
+  group: string | null;
+  /** Whole years on 1 September of his latest league season. */
+  age: number | null;
+  season: string | null;
+  competition: string | null;
+  /** Whether his competition is the curve's own league. */
+  sameLeague: boolean;
+  curve: { ages: number[]; level: number[]; low: number[]; high: number[]; players: number } | null;
+  /** The README's one-year forecast test against "the same as this season". */
+  forecast: { scored: number; maeCurve: number; maeSame: number; curveMinusSame: number[] } | null;
+  note: string | null;
+}
+
 /** GET /players/{id}/academy-matches ("find the next <pro>"). `note` always says what this is. */
 export interface AcademyMatches {
   pro: string;

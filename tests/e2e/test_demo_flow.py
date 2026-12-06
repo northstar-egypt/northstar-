@@ -419,6 +419,26 @@ def test_a_scout_reads_a_scouting_report_from_the_profile(sign_in, page, identit
     assert f"graded against {report['population']}" in body
 
 
+def test_a_professional_profile_places_his_age_on_the_curve(sign_in, page, identities):
+    """The age curve card: his age read on his position's curve, and the forecast test in words."""
+    scout = identities["scout"]["email"]
+    found = api("/search", scout, body={"query": "", "sport": "football", "limit": 200})["results"]
+    curve = player_id = None
+    for r in found:
+        body = api(f"/players/{r['player']['id']}/age-curve", scout)
+        if body["curve"] and body["note"] is None:
+            curve, player_id = body, r["player"]["id"]
+            break
+    assert player_id, "the seeded league should have an outfield professional at an age the curves cover"
+
+    sign_in("Scout", "/scout")
+    open_profile(page, player_id)
+    page.get_by_text(f"{curve['age']} in {curve['season']}.").wait_for(timeout=30000)
+    text = text_of(page)
+    assert "as a forecast of next season" in text and "not a prediction for him" in text
+    assert f"{curve['curve']['players']} " in text and curve["league"].lower() in text
+
+
 # ---------------------------------------------------------------------------
 # Scout search
 # ---------------------------------------------------------------------------

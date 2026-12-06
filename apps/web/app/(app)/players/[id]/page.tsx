@@ -15,6 +15,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { AgeCurveCard } from "@/components/age-curve";
 import { SubmittedSeasonsCard } from "@/components/submitted-seasons";
 import { LogTestDayCard, TestDayCard } from "@/components/test-day";
 import { GrowthChart, PercentileBar, PercentileRangeBar, Pitch, Radar, ShareRange, TennisTable } from "@/components/charts";
@@ -265,6 +266,9 @@ export default function PlayerProfilePage() {
 
       {data.player.primarySport === "football" ? <EstimatesCard playerId={playerId} /> : null}
       {data.player.primarySport === "football" ? <LeagueSeasonsCard playerId={playerId} /> : null}
+      {data.player.primarySport === "football" && data.player.tier !== "youth" ? (
+        <AgeCurveCard playerId={playerId} />
+      ) : null}
       {data.player.primarySport === "football" ? <SubmittedSeasonsCard playerId={playerId} /> : null}
       {data.player.primarySport === "football" ? <ShotMapCard playerId={playerId} /> : null}
       {data.player.primarySport === "table_tennis" ? <PointsCard playerId={playerId} /> : null}
