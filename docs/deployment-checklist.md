@@ -1,0 +1,85 @@
+# NorthStar production deployment checklist
+
+NorthStar currently runs as a local development stack (`docker/docker-compose.yml`). Before deploying it anywhere with real athlete data, every item below must be changed or verified. Each item points to the exact file and setting involved.
+
+---
+
+## 1. Open ports and exposed services
+
+- [ ] **Do not publish PostgreSQL port `5432` to the host or internet.**
+  - File: `docker/docker-compose.yml` (`services.db.ports`: `"5432:5432"`).
+  - Change: Remove the `ports` mapping so only containers on the internal Docker network can reach `db`.
+- [ ] **Do not publish Ollama port `11434` externally.**
+  - File: `docker/docker-compose.yml` (`services.ollama.ports`: `"11434:11434"`).
+  - Change: Remove the `ports` mapping so only the `api` container can reach `OLLAMA_URL`.
+- [ ] **Put `api` (`8000`) and `web` (`3000`) behind a TLS reverse proxy.**
+  - Files: `docker/docker-compose.yml` (`services.api.ports`: `"8000:8000"`, `services.web.ports`: `"3000:3000"`), `apps/api/Dockerfile` (line 32: `EXPOSE 8000`).
+  - Change: Bind containers to localhost or an internal network only, and terminate HTTPS at a reverse proxy (for example Nginx or Caddy).
+- [ ] **Remove local source bind-mounts and dev reload flags.**
+  - Files: `docker/docker-compose.yml` (`services.api.volumes`: `../apps/api:/app`, `services.web.volumes`: `../apps/web:/app`), `apps/api/Dockerfile` (line 35: `CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]`).
+  - Change: Remove `--reload` in production and run from immutable built images without host source mounts. Build `apps/web` for production (`next build` and `next start`) instead of running a dev server.
+
+---
+
+## 2. Default passwords and secrets
+
+- [ ] **Replace hard-coded PostgreSQL credentials (`northstar:northstar`).**
+  - Files: `docker/docker-compose.yml` (`services.db.environment`: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`; `services.api.environment.DATABASE_URL`; `services.seed.environment.DATABASE_URL`), `.env.example` (`DATABASE_URL`), `apps/api/app/config.py` (`Settings.database_url`).
+  - Change: Use a strong random database password injected via environment variables or a secret manager, never committed to Git.
+- [ ] **Set a strong `JWT_SECRET` (at least 32 random characters).**
+  - Files: `apps/api/app/config.py` (`DEVELOPMENT_JWT_SECRET`, `Settings.jwt_secret`, `Settings._refuse_the_development_secret`), `.env.example` (`JWT_SECRET`).
+  - Change: Generate a secret with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Outside `ENVIRONMENT=development`, the API refuses to start if `JWT_SECRET` is missing, shorter than 32 characters, or equal to `DEVELOPMENT_JWT_SECRET`.
+- [ ] **Never seed synthetic demo accounts (`northstar-demo`) in production.**
+  - Files: `apps/api/app/security.py` (`DEMO_PASSWORD`), `CLAUDE.md` ("Decisions already made").
+  - Change: Create real staff/admin accounts with unique strong passwords; never run the synthetic account seeder against a real database.
+- [ ] **Protect `FOOTYSTATS_API_KEY` outside Git and container images.**
+  - Files: `.env.example` (`FOOTYSTATS_API_KEY`), `data/pipelines/footystats/fetch.py` (`key_from_env`), `data/pipelines/footystats/client.py` (`Client.redact`).
+  - Change: Inject `FOOTYSTATS_API_KEY` only on the host or secret store running ingestion jobs. Never bake it into Docker images or commit `.env`.
+
+---
+
+## 3. Development-only routes, flags, and seeders
+
+- [ ] **Set `ENVIRONMENT` to `production` (anything other than `development`).**
+  - Files: `docker/docker-compose.yml` (`services.api.environment.ENVIRONMENT`: `development`), `apps/api/app/config.py` (`Settings.environment`).
+  - Effect: Enables `Secure` cookies and activates the `JWT_SECRET` startup guard.
+- [ ] **Disable or remove the `/dev/identities` endpoint.**
+  - Files: `apps/api/app/routers/dev.py` (`@router.get("/identities")`), `apps/api/app/main.py` (line 80: `app.include_router(dev.router)`).
+  - Current behavior: Returns `404` when `environment != "development"`. For defense in depth, remove `app.include_router(dev.router)` or exclude it from production builds.
+- [ ] **Disable interactive OpenAPI/Swagger UI if the API is internet-facing.**
+  - Files: `apps/api/app/main.py` (line 52: `FastAPI(title=settings.app_name, lifespan=lifespan)`, line 86: `root()` returning `{"docs": "/docs"}`).
+  - Change: Set `docs_url=None, redoc_url=None, openapi_url=None` when `environment != "development"` if API docs should not be public.
+- [ ] **Disable and remove the one-shot `seed` service.**
+  - Files: `docker/docker-compose.yml` (`services.seed`), `docker/seed.Dockerfile`.
+  - Change: Do not include the `seed` container in production compose/orchestration manifests.
+
+---
+
+## 4. Cookie, session, CORS, and Origin settings
+
+- [ ] **Serve over HTTPS so `Secure` session cookies work.**
+  - Files: `apps/api/app/routers/auth.py` (`login`, `logout` setting `SESSION_COOKIE` with `httponly=True`, `samesite="lax"`, `secure=settings.session_cookie_secure`), `apps/api/app/config.py` (`Settings.cookie_secure`, `Settings.session_cookie_secure`).
+  - Change: Ensure `COOKIE_SECURE` is not overridden to `false` in production, and serve both `web` and `api` over HTTPS.
+- [ ] **Set `CORS_ORIGINS` and `NEXT_PUBLIC_API_URL` to exact production HTTPS origins.**
+  - Files: `apps/api/app/config.py` (`Settings.cors_origins`), `apps/api/app/main.py` (`CORSMiddleware` with `allow_credentials=True`), `apps/api/app/deps.py` (`check_origin`), `docker/docker-compose.yml` (`CORS_ORIGINS`, `NEXT_PUBLIC_API_URL`), `.env.example` (`NEXT_PUBLIC_API_URL`), `apps/web/lib/api.ts` (`credentials: "include"`).
+  - Change: Replace `http://localhost:3000` and `http://localhost:8000` with the exact production URLs. Note that `check_origin` relies on `CORS_ORIGINS` to block cross-site state-changing requests.
+- [ ] **Review `SESSION_HOURS` and stateless token revocation limits.**
+  - Files: `apps/api/app/config.py` (`Settings.session_hours`: `8`), `apps/api/app/security.py` (`issue_token`), `.env.example` (`SESSION_HOURS`).
+  - Note: Tokens cannot be revoked individually before expiry unless the account is deactivated (`User.is_active = false`). Keep `SESSION_HOURS` short.
+
+---
+
+## 5. Database, audit, and operational hardening
+
+- [ ] **Enforce append-only `audit_log` and `flag_event` at the PostgreSQL level.**
+  - Files: `apps/api/app/models/audit_log.py` (line 6 `TODO`), `docs/schema.md` (line 429 `TODO`).
+  - Change: Add a PostgreSQL `BEFORE UPDATE OR DELETE` trigger (or `REVOKE UPDATE, DELETE ON audit_log, flag_event` from the application DB user) so neither app bugs nor compromised app credentials can alter audit history.
+- [ ] **Add rate limiting on authentication and submission endpoints.**
+  - Files: `apps/api/app/routers/auth.py` (`/auth/login`), `apps/api/app/routers/submissions.py`, `docs/threat-model.md` ("Known gaps").
+  - Change: Enforce per-IP and per-account rate limiting at the reverse proxy or API middleware before public exposure.
+- [ ] **Configure encrypted, automated PostgreSQL backups and keep real data out of Git.**
+  - Files: `docker/docker-compose.yml` (`volumes.pgdata`), `data/pipelines/footystats/fetch.py` (`check_outside_repo`).
+  - Change: Replace the single local `pgdata` volume with managed or encrypted backup storage, and keep any FootyStats cache or database dump outside the repository.
+- [ ] **Confirm Next.js production build and security headers.**
+  - File: `apps/web/next.config.mjs`.
+  - Change: Add HTTP security headers (such as `Content-Security-Policy`, `X-Content-Type-Options`, and `Referrer-Policy`) at the reverse proxy or in `next.config.mjs`.
