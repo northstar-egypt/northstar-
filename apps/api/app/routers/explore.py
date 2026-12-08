@@ -71,17 +71,21 @@ def leaders(
     age_to: int | None = Query(default=None, alias="ageTo", ge=0, le=60),
     focus: uuid.UUID | None = None,
     own_age: bool = Query(default=True, alias="ownAge"),
+    region: str | None = Query(default=None, max_length=8),
     db: Session = Depends(get_db),
     caller: Caller = Depends(current_user),
 ) -> LeadersOut:
     """For each statistic, the group's median and its best players the caller may open.
 
     `focus` works as for the scatter, and each board also says where that player stands.
+    `region` (an ISO 3166-2:EG code) lists only players at a club in that governorate, still
+    ranked against the whole group.
     """
     try:
         body = explore.leaders(
             db, caller, sport=sport, gender=gender, group=group, age_from=age_from,
             age_to=age_to, focus=_focus(db, caller, focus), own_age=own_age,
+            region=region,
         )
     except explore.ExploreError as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from None

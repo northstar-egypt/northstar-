@@ -42,11 +42,11 @@ from urllib.parse import urlencode
 
 from sqlalchemy.orm import Session
 
-from app import ages, names, sports
+from app import ages, names, regions, sports
 from app.config import get_settings
 from app.models.player import Player
 from app.services import (
-    explore, flags, pro_leaders, radar, rule_reader, scout_home, scouting_report, similar,
+    arabic, explore, flags, pro_leaders, radar, rule_reader, scout_home, scouting_report, similar,
 )
 from app.services.access import Caller, may_view, permissions, visible_players
 from app.services.cohort import age_label
@@ -163,6 +163,9 @@ class Reading:
     season: str | None = None
     # Only players eligible for Egypt ("top Egyptian scorers in the Premier League").
     egypt_eligible: bool = False
+    # The one governorate the question names (ISO 3166-2:EG), read by rule (arabic.region_in).
+    # Only "best in a group" lists are narrowed by it.
+    region: str | None = None
 
 
 def ages_in(question: str) -> tuple[int | None, int | None] | None:
@@ -460,7 +463,8 @@ def _finish(raw: dict, question: str) -> Reading:
     # only when the whole of it is a league or the nationality, so "محمد المصري" stays.
     raw = {**raw, "players": [
         p for p in raw.get("players") or []
-        if not (isinstance(p, str) and (is_league_name(p) or _EGYPTIAN.fullmatch(p.strip())))
+        if not (isinstance(p, str) and (is_league_name(p) or _EGYPTIAN.fullmatch(p.strip())
+                                        or arabic.names_a_region(p)))
     ]}
     reading = _clean(raw)
     if (
@@ -480,12 +484,19 @@ def _finish(raw: dict, question: str) -> Reading:
     # A flag list named in the question, with no player named, is that list.
     if not reading.players and reading.intent != "pro_leaders" and (topic := topic_in(question)) is not None:
         reading.intent = topic
+    # Read by rule whichever reader made the reading, so the model's scored fields are unchanged.
+    reading.region = arabic.region_in(question)
     return reading
 
 
 # ---------------------------------------------------------------------------
 # Answering, from the services the screens use
 # ---------------------------------------------------------------------------
+#
+# A question asked in Arabic is answered in Arabic (app/services/arabic.py): every handler takes
+# `ar` and writes its own sentences in both languages, with the same numbers from the same
+# service. Text another service wrote is rewritten only by its fixed pattern; anything else stays
+# as written, in English, rather than guessed at.
 
 GROUP_WORDS = {
     "goalkeeper": "goalkeepers", "defender": "defenders", "midfielder": "midfielders",
@@ -502,6 +513,17 @@ CAN_DO = (
     "seasons, who leads one on goals, assists, per 90, minutes or appearances (\"top scorers "
     "in the Premier League 2023/24\")."
 )
+CAN_DO_AR = (
+    "أقدر أجاوب على أربعة أنواع من الأسئلة من سجلات المباريات: مين الأفضل في إحصائية داخل مجموعة "
+    "(«أحسن مهاجم تحت 17 سنة في الأهداف»)، ومستوى لاعب واحد («مستوى عمر حسن»)، ومين بيلعب زي لاعب "
+    "(«لاعبين زي عمر حسن»)، ومقارنة لاعبين أو ثلاثة («قارن بين عمر حسن و علي عادل»). ولمواسم "
+    "الدوري: مين المتصدر في الأهداف أو التمريرات الحاسمة أو لكل 90 دقيقة أو الدقائق أو المباريات "
+    "(«هدافين الدوري الإنجليزي 2023/24»)."
+)
+
+
+def _say(ar: bool, english: str, arabic_text: str) -> str:
+    return arabic_text if ar else english
 
 
 def _ordinal(n: int) -> str:
@@ -510,44 +532,99 @@ def _ordinal(n: int) -> str:
     return str(n) + {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
 
 
-def _value(value: float, unit: str) -> str:
+def _place(p: int, ar: bool) -> str:
+    """A percentile in a table cell: "90th", or "90" under an Arabic المئين column."""
+    return str(p) if ar else _ordinal(p)
+
+
+def _value(value: float, unit: str, ar: bool = False) -> str:
+    if ar:
+        return arabic.value(value, unit)
     return f"{value}%" if unit == "%" else f"{value} {unit}"
 
 
-def chips(reading: Reading) -> list[str]:
+def _stat(key: str, ar: bool) -> str:
+    return arabic.stat(key) if ar else STAT_LABELS[key][0]
+
+
+def _age(label: str, ar: bool) -> str:
+    return arabic.age_label(label) if ar else label
+
+
+def _region_name(code: str, ar: bool) -> str:
+    g = regions.GOVERNORATES[code]
+    return g.name_ar if ar else g.name
+
+
+def _ask(ar: bool, kind: str, *names: str) -> str:
+    """A follow-up question, worded so the rule reader reads it back (tests/test_assistant.py)."""
+    if kind == "player":
+        return _say(ar, f"How is {names[0]} doing", f"مستوى {names[0]}")
+    if kind == "similar":
+        return _say(ar, f"Players like {names[0]}", f"لاعبين زي {names[0]}")
+    if kind == "compare":
+        return _say(ar, f"Compare {names[0]} and {names[1]}", f"قارن بين {names[0]} و {names[1]}")
+    if kind == "late_bloomers":
+        return _say(ar, "Who are the late bloomers", "مين المتأخرين في النمو؟")
+    return _say(ar, "Who broke out this season", "مين اللي برز الموسم ده؟")
+
+
+def chips(reading: Reading, ar: bool = False) -> list[str]:
     """The reading in words, for "How this was read"."""
     words = {
-        "leaders": "best in a group", "player": "one player's statistics",
-        "similar": "players like one player", "compare": "players compared",
-        "breakouts": "breakouts this season", "late_bloomers": "late bloomers",
-        "unsupported": "not a question these records answer",
-        "pro_leaders": "best in a league season",
+        "leaders": ("best in a group", "الأفضل في مجموعة"),
+        "player": ("one player's statistics", "إحصائيات لاعب واحد"),
+        "similar": ("players like one player", "لاعبون يشبهون لاعبًا"),
+        "compare": ("players compared", "مقارنة لاعبين"),
+        "breakouts": ("breakouts this season", "طفرات هذا الموسم"),
+        "late_bloomers": ("late bloomers", "المتأخرون في النمو"),
+        "unsupported": ("not a question these records answer", "سؤال لا تجيب عنه هذه السجلات"),
+        "pro_leaders": ("best in a league season", "الأفضل في موسم دوري"),
     }
-    out = [words[reading.intent]]
+    out = [words[reading.intent][1 if ar else 0]]
     if reading.intent == "pro_leaders":
-        out.append(pro_leaders.LEAGUES[reading.league][0] if reading.league else "league not named")
-        out.append(f"season {reading.season}" if reading.season else "latest season")
+        if reading.league:
+            league = pro_leaders.LEAGUES[reading.league][0]
+            out.append(arabic.LEAGUES.get(league, league) if ar else league)
+        else:
+            out.append(_say(ar, "league not named", "لم يُذكر الدوري"))
+        if reading.season:
+            out.append(_say(ar, f"season {reading.season}", f"موسم {reading.season}"))
+        else:
+            out.append(_say(ar, "latest season", "آخر موسم"))
         if reading.egypt_eligible:
-            out.append("Egypt-eligible players only")
+            out.append(_say(ar, "Egypt-eligible players only", "المؤهلون لتمثيل مصر فقط"))
         if reading.position_group:
-            out.append(GROUP_WORDS[reading.position_group])
+            out.append(arabic.GROUPS[reading.position_group] if ar else GROUP_WORDS[reading.position_group])
         if reading.age_from is not None or reading.age_to is not None:
-            out.append(f"aged {ages.words(reading.age_from, reading.age_to)} at the season's start")
+            out.append(
+                f"{arabic.ages(reading.age_from, reading.age_to)} في بداية الموسم" if ar
+                else f"aged {ages.words(reading.age_from, reading.age_to)} at the season's start"
+            )
         stat = reading.statistic
-        out.append(
-            pro_leaders.PUBLISHED[stat][0].lower() if stat in pro_leaders.PUBLISHED
-            else pro_leaders.NOT_PUBLISHED[stat] if stat in pro_leaders.NOT_PUBLISHED
-            else "no statistic named"
-        )
+        if stat in pro_leaders.PUBLISHED:
+            label = pro_leaders.PUBLISHED[stat][0]
+            out.append(arabic.PRO_STATISTICS.get(label, label) if ar else label.lower())
+        elif stat in pro_leaders.NOT_PUBLISHED:
+            name = pro_leaders.NOT_PUBLISHED[stat]
+            out.append(arabic.PRO_NOT_PUBLISHED.get(name, name) if ar else name)
+        else:
+            out.append(_say(ar, "no statistic named", "لم تُذكر إحصائية"))
         return out
     if reading.intent == "leaders":
-        out.append((reading.sport or "football").replace("_", " "))
+        sport = reading.sport or "football"
+        out.append(arabic.SPORTS.get(sport, sport) if ar else sport.replace("_", " "))
         if reading.gender:
-            out.append({"male": "men and boys", "female": "women and girls"}[reading.gender])
+            out.append(
+                arabic.GENDERS[reading.gender] if ar
+                else {"male": "men and boys", "female": "women and girls"}[reading.gender]
+            )
         if reading.position_group:
-            out.append(GROUP_WORDS[reading.position_group])
+            out.append(arabic.GROUPS[reading.position_group] if ar else GROUP_WORDS[reading.position_group])
         if reading.age_from is not None or reading.age_to is not None:
-            if reading.age_from == reading.age_to:
+            if ar:
+                out.append(arabic.ages(reading.age_from, reading.age_to))
+            elif reading.age_from == reading.age_to:
                 out.append(f"aged {reading.age_from}")
             elif reading.age_to is None:
                 out.append(f"aged {reading.age_from} and over")
@@ -555,18 +632,22 @@ def chips(reading: Reading) -> list[str]:
                 out.append(f"aged {reading.age_to} and under")
             else:
                 out.append(f"aged {reading.age_from} to {reading.age_to}")
+        if reading.region:
+            out.append(_say(ar, f"clubs in {_region_name(reading.region, False)}",
+                            f"أندية {_region_name(reading.region, True)}"))
     if reading.statistic and reading.intent in ("leaders", "player"):
-        out.append(STAT_LABELS[reading.statistic][0].lower())
+        out.append(_stat(reading.statistic, ar) if ar else STAT_LABELS[reading.statistic][0].lower())
     if reading.intent not in ("leaders", "breakouts", "late_bloomers"):
-        out += [f"player: {name}" for name in reading.players]
+        out += [_say(ar, f"player: {name}", f"لاعب: {name}") for name in reading.players]
     return out
 
 
-def _role_label(sport: str | None) -> str:
+def _role_label(sport: str | None, ar: bool = False) -> str:
     """What the sport module calls a player's role: a position in football, a style in table
     tennis."""
     module = sports.registry().get(sport or "football")
-    return module.role_label if module is not None else "Role"
+    label = module.role_label if module is not None else "Role"
+    return arabic.ROLE_LABELS.get(label, label) if ar else label
 
 
 def _result(answer: str, *, columns=(), rows=(), link=None, note="", blocks=(), follow_ups=()) -> dict:
@@ -609,34 +690,38 @@ def _find(db: Session, caller: Caller, name: str) -> list[Player]:
     return [p for p in exact or found if may_view(db, caller, p)[0]]
 
 
-def _one(db: Session, caller: Caller, name: str) -> tuple[Player | None, dict | None]:
+def _one(db: Session, caller: Caller, name: str, ar: bool = False) -> tuple[Player | None, dict | None]:
     """The single player a name means, or a result that says why there is not one."""
     found = _find(db, caller, name)
     if len(found) == 1:
         return found[0], None
     if not found:
         return None, _result(
-            f"No player you may open matches \"{name}\". Check the spelling, or find them on "
-            "the search screen.",
-            link={"label": "Search", "href": "/search"},
+            _say(ar,
+                 f"No player you may open matches \"{name}\". Check the spelling, or find them on "
+                 "the search screen.",
+                 f"لا يوجد لاعب يمكنك فتح ملفه يطابق «{name}». راجع الإملاء، أو ابحث عنه في شاشة البحث."),
+            link={"label": _say(ar, "Search", "البحث"), "href": "/search"},
         )
     today = date.today()
     found.sort(key=lambda p: p.full_name)
     return None, _result(
-        f"{len(found)} players you may open match \"{name}\". Which one did you mean?",
-        columns=["Player", "Role", "Age"],
+        _say(ar, f"{len(found)} players you may open match \"{name}\". Which one did you mean?",
+             f"{arabic.players(len(found))} يمكنك فتح ملفاتهم يطابقون «{name}». أيهم تقصد؟"),
+        columns=_say(ar, "Player|Role|Age", "اللاعب|المركز|العمر").split("|"),
         rows=[
             {
                 "player_id": str(p.id),
-                "cells": [p.full_name, p.position or "", age_label(p.date_of_birth, today)],
+                "cells": [p.full_name, p.position or "", _age(age_label(p.date_of_birth, today), ar)],
             }
             for p in found[:MAX_CANDIDATES]
         ],
-        note=f"Showing {MAX_CANDIDATES} of {len(found)}." if len(found) > MAX_CANDIDATES else "",
+        note=(_say(ar, f"Showing {MAX_CANDIDATES} of {len(found)}.", f"يظهر {MAX_CANDIDATES} من {len(found)}.")
+              if len(found) > MAX_CANDIDATES else ""),
     )
 
 
-def _explore_link(reading: Reading) -> dict:
+def _explore_link(reading: Reading, ar: bool = False) -> dict:
     params: dict = {"view": "leaders", "sport": reading.sport or "football"}
     if reading.gender:
         params["gender"] = reading.gender
@@ -645,96 +730,151 @@ def _explore_link(reading: Reading) -> dict:
         params["ageFrom"] = reading.age_from
     if reading.age_to is not None:
         params["ageTo"] = reading.age_to
-    return {"label": "Open in Explore", "href": "/explore?" + urlencode(params)}
+    if reading.region:
+        params["region"] = reading.region
+    return {"label": _say(ar, "Open in Explore", "افتح في الاستكشاف"), "href": "/explore?" + urlencode(params)}
 
 
-def _answer_leaders(db: Session, caller: Caller, reading: Reading) -> dict:
+def _leaders_note(body: dict, ar: bool) -> str:
+    """explore.leaders' note. In Arabic it is written again from the same counts."""
+    if not ar:
+        return body["note"]
+    parts = [
+        f"أفضل {explore.LEADERS} في كل إحصائية بين اللاعبين الذين يمكنك فتح ملفاتهم. كل مئين محسوب بين "
+        "المجموعة كلها المذكورة أعلاه، فيُقرأ كما يُقرأ في الملف الشخصي."
+    ]
+    hidden = body["total"] - body["shown"]
+    if hidden:
+        parts.append(f"{hidden} من {body['total']} محسوبون في الوسيط والمئين لكنهم غير معروضين، لأنك لا تملك "
+                     "فتح ملفاتهم.")
+    if body.get("region"):
+        parts.append(f"المعروضون هم لاعبو أندية {_region_name(body['region'], True)} فقط ({arabic.players(body['listed'])})، "
+                     "وكل منهم ما زال مرتّبًا بين المجموعة كلها في كل المحافظات.")
+    empty = sum(b["median"] is None for b in body["boards"])
+    if empty:
+        parts.append(f"{empty} من {len(body['boards'])} إحصائيات بلا متصدرين: أقل من {explore.MIN_COHORT} لاعبين "
+                     "لديهم بيانات فيها، أو كلهم بنفس القيمة.")
+    needed = "450 دقيقة من كرة القدم" if body["sport"] == "football" else "20 شوطًا"
+    parts.append(f"يُشترط أن يكون للاعب {needed} مسجلة وموافقة على التحليلات ليُضمَّن.")
+    return " ".join(parts)
+
+
+def _answer_leaders(db: Session, caller: Caller, reading: Reading, ar: bool = False) -> dict:
     try:
         body = explore.leaders(
             db, caller, sport=reading.sport, gender=reading.gender,
             group=reading.position_group, age_from=reading.age_from, age_to=reading.age_to,
-            own_age=False,
+            region=reading.region, own_age=False,
         )
     except explore.ExploreError as error:
         return _result(str(error))
-    link = _explore_link(reading)
+    link = _explore_link(reading, ar)
+    note = _leaders_note(body, ar)
+    population = arabic.population(body["population"]) if ar else body["population"]
     boards = {b["key"]: b for b in body["boards"]}
+    where_en = f" at clubs in {_region_name(reading.region, False)}" if reading.region else ""
+    where_ar = f" من أندية {_region_name(reading.region, True)}" if reading.region else ""
 
     if reading.statistic:
         board = boards.get(reading.statistic)
         label, unit = STAT_LABELS[reading.statistic]
+        label_ar = arabic.stat(reading.statistic)
         if board is None:
             return _result(
-                f"{label} is not compared for goalkeepers: the records hold no goalkeeping "
-                "statistics, so goalkeepers are compared on passing and distance only.",
+                _say(ar,
+                     f"{label} is not compared for goalkeepers: the records hold no goalkeeping "
+                     "statistics, so goalkeepers are compared on passing and distance only.",
+                     f"{label_ar} لا تُقارن لحراس المرمى: السجلات لا تحتوي إحصائيات حراسة، فالحراس يُقارنون "
+                     "في التمرير والمسافة فقط."),
                 link=link,
             )
         if not board["leaders"]:
-            reason = (
-                "none of them are players you may open" if board["median"] is not None
-                else "too few players have it on record, or they all have the same value. Try "
-                "a wider age range or every position"
-            )
+            if board["median"] is None:
+                reason = _say(ar, "too few players have it on record, or they all have the same value. Try "
+                                  "a wider age range or every position",
+                              "عدد قليل جدًا من اللاعبين لديهم بيانات فيها، أو كلهم بنفس القيمة. جرّب مدى أعمار "
+                              "أوسع أو كل المراكز")
+            elif reading.region:
+                reason = _say(ar, f"none of them is at a club in {_region_name(reading.region, False)} "
+                                  "and yours to open",
+                              f"لا أحد منهم في نادٍ في {_region_name(reading.region, True)} ويمكنك فتح ملفه")
+            else:
+                reason = _say(ar, "none of them are players you may open",
+                              "لا أحد منهم من اللاعبين الذين يمكنك فتح ملفاتهم")
             return _result(
-                f"No leaders for {label.lower()} among {body['population']}: {reason}.",
-                link=link, note=body["note"],
+                _say(ar, f"No leaders for {label.lower()} among {population}: {reason}.",
+                     f"لا متصدرين في {label_ar} بين {population}: {reason}."),
+                link=link, note=note,
             )
-        direction = "" if board["higher_is_better"] else " (lower is better)"
+        direction = "" if board["higher_is_better"] else _say(ar, " (lower is better)", " (الأقل أفضل)")
         top = board["leaders"]
-        follow = [f"How is {top[0]['full_name']} doing", f"Players like {top[0]['full_name']}"]
+        follow = [_ask(ar, "player", top[0]["full_name"]), _ask(ar, "similar", top[0]["full_name"])]
         if len(top) > 1:
-            follow.append(f"Compare {top[0]['full_name']} and {top[1]['full_name']}")
+            follow.append(_ask(ar, "compare", top[0]["full_name"], top[1]["full_name"]))
         blocks = [{
             "type": "bars",
-            "title": f"{label}, percentile among {body['population']}",
+            "title": _say(ar, f"{label}, percentile among {population}", f"{label_ar}، المئين بين {population}"),
             "items": [
                 {
                     "label": leader["full_name"], "player_id": str(leader["player_id"]),
-                    "sub": _sub(leader["position"], leader["age_label"]),
-                    "display": _value(leader["value"], unit), "percentile": leader["percentile"],
+                    "sub": _sub(leader["position"], _age(leader["age_label"], ar)),
+                    "display": _value(leader["value"], unit, ar), "percentile": leader["percentile"],
                 }
                 for leader in top
             ],
         }]
+        median = _value(board["median"], unit, ar)
         return _result(
-            f"Best for {label.lower()}{direction} among {body['population']}. "
-            f"The median is {_value(board['median'], unit)}.",
-            columns=["Player", _role_label(body["sport"]), "Age", label, "Percentile"],
+            _say(ar,
+                 f"Best for {label.lower()}{direction}{where_en}, ranked among {population}. "
+                 f"The median is {median}." if reading.region else
+                 f"Best for {label.lower()}{direction} among {population}. The median is {median}.",
+                 f"الأفضل في {label_ar}{direction}{where_ar}، مرتّبين بين {population}. الوسيط {median}."
+                 if reading.region else
+                 f"الأفضل في {label_ar}{direction} بين {population}. الوسيط {median}."),
+            columns=[_say(ar, "Player", "اللاعب"), _role_label(body["sport"], ar), _say(ar, "Age", "العمر"),
+                     label_ar if ar else label, _say(ar, "Percentile", "المئين")],
             rows=[
                 {
                     "player_id": str(leader["player_id"]),
                     "cells": [
-                        leader["full_name"], leader["position"] or "", leader["age_label"],
-                        _value(leader["value"], unit), _ordinal(leader["percentile"]),
+                        leader["full_name"], leader["position"] or "", _age(leader["age_label"], ar),
+                        _value(leader["value"], unit, ar), _place(leader["percentile"], ar),
                     ],
                 }
-                for leader in board["leaders"]
+                for leader in top
             ],
-            link=link, note=body["note"], blocks=blocks, follow_ups=follow,
+            link=link, note=note, blocks=blocks, follow_ups=follow,
         )
+
+    tops = [(board, board["leaders"][0]) for board in body["boards"] if board["leaders"]]
+    if not tops:
+        return _result(
+            _say(ar, f"No leaders{where_en} among {population}.", f"لا متصدرين{where_ar} بين {population}."),
+            link=link, note=note,
+        )
+
+    def board_label(board: dict) -> str:
+        return arabic.stat(board["key"]) if ar else board["label"]
 
     rows = [
         {
-            "player_id": str(board["leaders"][0]["player_id"]),
+            "player_id": str(leader["player_id"]),
             "cells": [
-                board["leaders"][0]["full_name"], board["label"],
-                _value(board["leaders"][0]["value"], board["unit"]),
-                _ordinal(board["leaders"][0]["percentile"]),
+                leader["full_name"], board_label(board), _value(leader["value"], board["unit"], ar),
+                _place(leader["percentile"], ar),
             ],
         }
-        for board in body["boards"]
-        if board["leaders"]
+        for board, leader in tops
     ]
-    if not rows:
-        return _result(f"No leaders among {body['population']}.", link=link, note=body["note"])
-    tops = [(board, board["leaders"][0]) for board in body["boards"] if board["leaders"]]
     blocks = [{
         "type": "bars",
-        "title": f"The best on each statistic, percentile among {body['population']}",
+        "title": _say(ar, f"The best on each statistic, percentile among {population}",
+                      f"الأفضل في كل إحصائية، المئين بين {population}"),
         "items": [
             {
                 "label": leader["full_name"], "player_id": str(leader["player_id"]),
-                "sub": board["label"], "display": _value(leader["value"], board["unit"]),
+                "sub": board_label(board), "display": _value(leader["value"], board["unit"], ar),
                 "percentile": leader["percentile"],
             }
             for board, leader in tops
@@ -742,10 +882,13 @@ def _answer_leaders(db: Session, caller: Caller, reading: Reading) -> dict:
     }]
     first = tops[0][1]["full_name"]
     return _result(
-        f"The best on each statistic among {body['population']}.",
-        columns=["Player", "Statistic", "Value", "Percentile"], rows=rows, link=link,
-        note=body["note"], blocks=blocks,
-        follow_ups=[f"How is {first} doing", f"Players like {first}"],
+        _say(ar, f"The best on each statistic{where_en}, ranked among {population}." if reading.region
+             else f"The best on each statistic among {population}.",
+             f"الأفضل في كل إحصائية{where_ar}، مرتّبين بين {population}." if reading.region
+             else f"الأفضل في كل إحصائية بين {population}."),
+        columns=_say(ar, "Player|Statistic|Value|Percentile", "اللاعب|الإحصائية|القيمة|المئين").split("|"),
+        rows=rows, link=link, note=note, blocks=blocks,
+        follow_ups=[_ask(ar, "player", first), _ask(ar, "similar", first)],
     )
 
 
@@ -756,189 +899,256 @@ def _flags(db: Session, caller: Caller, player: Player) -> tuple[list[str], str 
     return [f["label"] for f in flags.flags_for_player(db, player.id)], flags.flag_reason(db, player.id)
 
 
-def _verdict(db: Session, caller: Caller, player: Player) -> dict | None:
-    """A pro adult's scouting report verdict, or None when there is no report for them."""
+def _tags(tags: list[str], ar: bool) -> list[str]:
+    return [arabic.TAGS.get(t, t) for t in tags] if ar else tags
+
+
+def _verdict(db: Session, caller: Caller, player: Player, ar: bool = False) -> dict | None:
+    """A pro adult's scouting report verdict, or None when there is no report for them.
+
+    In Arabic the recommendation and confidence are translated on the screen from their fixed
+    values; the report's own summary stays as the report wrote it."""
     if player.is_minor or (player.primary_sport or "football") != "football":
         return None
     report = scouting_report.player_report(db, caller, player)["report"]
     if report is None:
         return None
+    competition = report["competition"]
     return {
         "type": "verdict", "player_id": str(player.id), "grade": report["level_grade"],
         "recommendation": report["recommendation"], "confidence": report["confidence"],
         "summary": report["summary"],
-        "context": f"{report['competition']} {report['season']}, among {report['population']} "
-                   f"{report['group_label'].lower()}, {report['minutes']:,} minutes",
+        "context": (
+            f"{arabic.LEAGUES.get(competition, competition)} {report['season']}، بين {arabic.players(report['population'])} "
+            f"في نفس المركز، {report['minutes']:,} دقيقة" if ar else
+            f"{competition} {report['season']}, among {report['population']} "
+            f"{report['group_label'].lower()}, {report['minutes']:,} minutes"
+        ),
         "areas": [{"label": a["label"], "grade": a["grade"]} for a in report["areas"] if a["graded"]],
     }
 
 
-def _answer_player(db: Session, caller: Caller, reading: Reading) -> dict:
+def _radar_note(body: dict, axes: list[dict], ar: bool) -> str:
+    """radar.player_radar's note. In Arabic it is written again from the same axes."""
+    if not ar:
+        return body["note"]
+    parts = ["كل محور مئين بين اللاعبين المذكورين: 50 هو المنتصف، والأعلى أفضل في كل المحاور."]
+    missing = sum(a["percentile"] is None for a in axes)
+    if missing:
+        parts.append(f"{missing} من {len(axes)} بلا مئين: أقل من {radar.MIN_COHORT} لاعبين مشابهين لديهم بيانات "
+                     "فيها، أو كلهم بنفس القيمة.")
+    if "goalkeeping" in body["note"]:
+        parts.append("لا تحتوي البيانات إحصائيات حراسة (التصديات، الأهداف المستقبلة)، فالحارس يُعرض في التمرير "
+                     "والمسافة فقط.")
+    return " ".join(parts)
+
+
+def _answer_player(db: Session, caller: Caller, reading: Reading, ar: bool = False) -> dict:
     if not reading.players:
-        return _result("Which player? Name them in the question.")
-    player, problem = _one(db, caller, reading.players[0])
+        return _result(_say(ar, "Which player? Name them in the question.", "أي لاعب؟ اذكر اسمه في السؤال."))
+    player, problem = _one(db, caller, reading.players[0], ar)
     if problem:
         return problem
     today = date.today()
     body = radar.player_radar(db, player)
-    link = {"label": "Open profile", "href": f"/players/{player.id}"}
+    link = {"label": _say(ar, "Open profile", "افتح الملف"), "href": f"/players/{player.id}"}
     clubs = organization_names(db, [player.id])
     flag_labels, flag_reason = _flags(db, caller, player)
-    verdict = _verdict(db, caller, player)
+    verdict = _verdict(db, caller, player, ar)
+    tier = None
+    if player.tier:
+        tier = _say(ar, f"{player.tier} tier", f"فئة {arabic.TIERS.get(player.tier, player.tier)}")
     card = {
         "type": "people", "title": None,
         "items": [{
             "player_id": str(player.id), "name": player.full_name,
-            "sub": _sub(player.position, age_label(player.date_of_birth, today), clubs.get(player.id),
-                        f"{player.tier} tier" if player.tier else None),
-            "text": flag_reason or "", "tags": flag_labels,
+            "sub": _sub(player.position, _age(age_label(player.date_of_birth, today), ar), clubs.get(player.id),
+                        tier),
+            "text": (arabic.reason(flag_reason) if ar else flag_reason) or "", "tags": _tags(flag_labels, ar),
         }],
     }
-    follow = [f"Players like {player.full_name}"]
+    follow = [_ask(ar, "similar", player.full_name)]
     if "late bloomer" in flag_labels:
-        follow.append("Who are the late bloomers")
+        follow.append(_ask(ar, "late_bloomers"))
     if verdict:
-        follow.append("Who broke out this season")
+        follow.append(_ask(ar, "breakouts"))
 
     if not body["axes"]:
         if verdict:
             return _result(
-                f"{player.full_name}: the scouting report's verdict, from the league season.",
-                link={"label": "Open the scouting report", "href": f"/players/{player.id}/report"},
+                _say(ar, f"{player.full_name}: the scouting report's verdict, from the league season.",
+                     f"{player.full_name}: حكم تقرير الكشافة، من موسم الدوري."),
+                link={"label": _say(ar, "Open the scouting report", "افتح تقرير الكشافة"),
+                      "href": f"/players/{player.id}/report"},
                 blocks=[card, verdict], follow_ups=follow,
             )
-        return _result(f"{player.full_name}: {body['note']}", link=link, blocks=[card], follow_ups=follow)
+        note = arabic.fixed(body["note"]) if ar else body["note"]
+        return _result(f"{player.full_name}: {note}", link=link, blocks=[card], follow_ups=follow)
     # The statistic asked about first, then the rest as the radar orders them.
     axes = sorted(body["axes"], key=lambda a: a["key"] != reading.statistic)
-    who = (
-        f"{player.full_name} ({player.position or 'no ' + _role_label(player.primary_sport).lower()}, "
-        f"{age_label(player.date_of_birth, today)})"
-    )
+    population = arabic.population(body["population"]) if ar else body["population"]
+    role = player.position or _say(ar, "no " + _role_label(player.primary_sport).lower(),
+                                   "بدون " + _role_label(player.primary_sport, True))
+    who = f"{player.full_name} ({role}{_say(ar, ', ', '، ')}{_age(age_label(player.date_of_birth, today), ar)})"
+    few = _say(ar, ", too few players to rank", "، لاعبون قليلون جدًا للترتيب")
     bars = {
-        "type": "bars", "title": f"Percentile among {body['population']}",
+        "type": "bars", "title": _say(ar, f"Percentile among {population}", f"المئين بين {population}"),
         "items": [
             {
-                "label": a["label"], "player_id": None, "sub": "",
-                "display": _value(a["value"], a["unit"]) if a["percentile"] is not None
-                else f"{_value(a['value'], a['unit'])}, too few players to rank",
+                "label": arabic.stat_label(a["label"]) if ar else a["label"], "player_id": None, "sub": "",
+                "display": _value(a["value"], a["unit"], ar) + ("" if a["percentile"] is not None else few),
                 "percentile": a["percentile"],
             }
             for a in axes
         ],
     }
     return _result(
-        f"{who}, compared among {body['population']}.",
-        columns=["Statistic", "Value", "Percentile"],
+        _say(ar, f"{who}, compared among {population}.", f"{who}، مقارنةً بـ{population}."),
+        columns=_say(ar, "Statistic|Value|Percentile", "الإحصائية|القيمة|المئين").split("|"),
         rows=[
             {
                 "player_id": None,
                 "cells": [
-                    a["label"], _value(a["value"], a["unit"]),
-                    _ordinal(a["percentile"]) if a["percentile"] is not None
-                    else "not enough players",
+                    arabic.stat_label(a["label"]) if ar else a["label"], _value(a["value"], a["unit"], ar),
+                    _place(a["percentile"], ar) if a["percentile"] is not None
+                    else _say(ar, "not enough players", "لاعبون غير كافين"),
                 ],
             }
             for a in axes
         ],
-        link=link, note=body["note"],
+        link=link, note=_radar_note(body, axes, ar),
         blocks=[card, *([verdict] if verdict else []), bars], follow_ups=follow,
     )
 
 
-def _answer_similar(db: Session, caller: Caller, reading: Reading) -> dict:
+def _answer_similar(db: Session, caller: Caller, reading: Reading, ar: bool = False) -> dict:
     if not reading.players:
-        return _result("Like which player? Name them in the question.")
-    player, problem = _one(db, caller, reading.players[0])
+        return _result(_say(ar, "Like which player? Name them in the question.",
+                            "يشبهون أي لاعب؟ اذكر اسمه في السؤال."))
+    player, problem = _one(db, caller, reading.players[0], ar)
     if problem:
         return problem
     body = similar.similar_players(db, caller, player)
-    link = {"label": "Open profile", "href": f"/players/{player.id}"}
+    link = {"label": _say(ar, "Open profile", "افتح الملف"), "href": f"/players/{player.id}"}
     if not body["items"]:
-        return _result(f"No similar players for {player.full_name}. {body['note']}", link=link)
+        return _result(
+            _say(ar, f"No similar players for {player.full_name}. {body['note']}",
+                 f"لا لاعبين مشابهين لـ{player.full_name}. {arabic.fixed(body['note'])}"),
+            link=link,
+        )
+    football = player.primary_sport in (None, "football")
+    note = body["note"] if not ar else (
+        f"المقارنة على سجل المباريات فقط ({'لكل 90 دقيقة' if football else 'لكل شوط'})، مع لاعبين من نفس الرياضة "
+        "والجنس، في أي عمر. تجد لاعبين يؤدون دورًا مشابهًا بشكل جيد، ولاعبين في مستوى مشابه جزئيًا فقط."
+    )
+
+    def alike(item: dict) -> list[str]:
+        return [arabic.stat_label(a) for a in item["alike"]] if ar else item["alike"]
+
+    first = body["items"][0]["full_name"]
     return _result(
-        f"Players whose match record is most like that of {player.full_name}, closest first.",
-        columns=["Player", _role_label(player.primary_sport), "Age", "Most alike on"],
+        _say(ar, f"Players whose match record is most like that of {player.full_name}, closest first.",
+             f"اللاعبون الأقرب في سجل مبارياتهم إلى {player.full_name}، الأقرب أولًا."),
+        columns=[_say(ar, "Player", "اللاعب"), _role_label(player.primary_sport, ar), _say(ar, "Age", "العمر"),
+                 _say(ar, "Most alike on", "الأكثر تشابهًا في")],
         rows=[
             {
                 "player_id": str(item["player_id"]),
                 "cells": [
-                    item["full_name"], item["position"] or "", item["age_label"],
-                    ", ".join(item["alike"]),
+                    item["full_name"], item["position"] or "", _age(item["age_label"], ar),
+                    _say(ar, ", ", "، ").join(alike(item)),
                 ],
             }
             for item in body["items"]
         ],
-        link=link, note=body["note"],
+        link=link, note=note,
         blocks=[{
             "type": "people", "title": None,
             "items": [
                 {
                     "player_id": str(item["player_id"]), "name": item["full_name"],
-                    "sub": _sub(item["position"], item["age_label"]),
-                    "text": "", "tags": [f"alike on {a.lower()}" for a in item["alike"]],
+                    "sub": _sub(item["position"], _age(item["age_label"], ar)),
+                    "text": "",
+                    "tags": [f"يشبهه في {a}" for a in alike(item)] if ar
+                    else [f"alike on {a.lower()}" for a in item["alike"]],
                 }
                 for item in body["items"]
             ],
         }],
-        follow_ups=[
-            f"Compare {player.full_name} and {body['items'][0]['full_name']}",
-            f"How is {body['items'][0]['full_name']} doing",
-        ],
+        follow_ups=[_ask(ar, "compare", player.full_name, first), _ask(ar, "player", first)],
     )
 
 
-def _answer_compare(db: Session, caller: Caller, reading: Reading) -> dict:
+def _answer_compare(db: Session, caller: Caller, reading: Reading, ar: bool = False) -> dict:
     asked = reading.players[:3]
     if len(asked) < 2:
-        return _result("Compare whom? Name two or three players in the question.")
+        return _result(_say(ar, "Compare whom? Name two or three players in the question.",
+                            "قارن بين مين؟ اذكر اسمين أو ثلاثة في السؤال."))
     players = []
     for name in asked:
-        player, problem = _one(db, caller, name)
+        player, problem = _one(db, caller, name, ar)
         if problem:
             return problem
         players.append(player)
     if len({p.primary_sport for p in players}) > 1:
-        return _result("Those players play different sports, so their statistics do not compare.")
+        return _result(_say(ar, "Those players play different sports, so their statistics do not compare.",
+                            "هؤلاء اللاعبون يلعبون رياضات مختلفة، فإحصائياتهم لا تُقارن."))
     radars = [radar.player_radar(db, p) for p in players]
     keys = [a["key"] for a in max(radars, key=lambda r: len(r["axes"]))["axes"]]
     compare_link = {
-        "label": "Open in Compare",
+        "label": _say(ar, "Open in Compare", "افتح في المقارنة"),
         "href": "/compare?players=" + ",".join(str(p.id) for p in players),
     }
+    follow = [_ask(ar, "similar", p.full_name) for p in players]
     if not keys:
         # Pros have league seasons rather than match records: compare their verdicts instead.
-        verdicts = [_verdict(db, caller, p) for p in players]
+        verdicts = [_verdict(db, caller, p, ar) for p in players]
         if any(verdicts):
             return _result(
-                "Their scouting reports side by side, each among their own position group.",
+                _say(ar, "Their scouting reports side by side, each among their own position group.",
+                     "تقارير الكشافة جنبًا إلى جنب، كل لاعب بين مجموعة مركزه."),
                 link=compare_link,
                 blocks=[
                     v or {"type": "people", "title": None, "items": [{
                         "player_id": str(p.id), "name": p.full_name, "sub": "",
-                        "text": "No scouting report: " + r["note"], "tags": []}]}
+                        "text": _say(ar, "No scouting report: " + r["note"],
+                                     "لا يوجد تقرير كشافة: " + (arabic.fixed(r["note"]) or "")),
+                        "tags": []}]}
                     for p, v, r in zip(players, verdicts, radars)
                 ],
-                follow_ups=[f"Players like {p.full_name}" for p in players],
+                follow_ups=follow,
             )
     by_player = [{a["key"]: a for a in r["axes"]} for r in radars]
+    missing = _say(ar, "n/a", "غير متاح")
 
     def cell(axes: dict, key: str) -> str:
         a = axes.get(key)
         if a is None:
-            return "n/a"
-        place = _ordinal(a["percentile"]) if a["percentile"] is not None else "no percentile"
-        return f"{_value(a['value'], a['unit'])} ({place})"
+            return missing
+        if a["percentile"] is None:
+            place = _say(ar, "no percentile", "بلا مئين")
+        else:
+            place = _say(ar, _ordinal(a["percentile"]), arabic.percentile(a["percentile"]))
+        return f"{_value(a['value'], a['unit'], ar)} ({place})"
 
-    among = "; ".join(
-        f"{p.full_name} among {r['population']}" if r["population"]
-        else f"{p.full_name}: {r['note']}"
-        for p, r in zip(players, radars)
-    )
+    if ar:
+        among = "؛ ".join(
+            f"{p.full_name} بين {arabic.population(r['population'])}" if r["population"]
+            else f"{p.full_name}: {arabic.fixed(r['note'])}"
+            for p, r in zip(players, radars)
+        )
+    else:
+        among = "; ".join(
+            f"{p.full_name} among {r['population']}" if r["population"]
+            else f"{p.full_name}: {r['note']}"
+            for p, r in zip(players, radars)
+        )
     return _result(
-        "Each value with its percentile among comparable players. " + among + ".",
-        columns=["Statistic", *(p.full_name for p in players)],
+        _say(ar, "Each value with its percentile among comparable players. " + among + ".",
+             "كل قيمة مع مئينها بين لاعبين مشابهين. " + among + "."),
+        columns=[_say(ar, "Statistic", "الإحصائية"), *(p.full_name for p in players)],
         rows=[
-            {"player_id": None, "cells": [STAT_LABELS[k][0], *(cell(a, k) for a in by_player)]}
+            {"player_id": None, "cells": [_stat(k, ar), *(cell(a, k) for a in by_player)]}
             for k in keys
         ],
         link=compare_link,
@@ -947,94 +1157,112 @@ def _answer_compare(db: Session, caller: Caller, reading: Reading) -> dict:
             "players": [{"player_id": str(p.id), "name": p.full_name} for p in players],
             "rows": [
                 {
-                    "label": STAT_LABELS[k][0],
+                    "label": _stat(k, ar),
                     "cells": [
-                        {"display": _value(a[k]["value"], a[k]["unit"]), "percentile": a[k]["percentile"]}
-                        if k in a else {"display": "n/a", "percentile": None}
+                        {"display": _value(a[k]["value"], a[k]["unit"], ar), "percentile": a[k]["percentile"]}
+                        if k in a else {"display": missing, "percentile": None}
                         for a in by_player
                     ],
                 }
                 for k in keys
             ],
         }],
-        follow_ups=[f"Players like {p.full_name}" for p in players],
-        note=(
-            "Each player is placed among players like them, so two percentiles can come from "
-            "different groups."
-        ),
+        follow_ups=follow,
+        note=_say(ar,
+                  "Each player is placed among players like them, so two percentiles can come from "
+                  "different groups.",
+                  "كل لاعب يوضع بين لاعبين يشبهونه، فقد يأتي مئينان من مجموعتين مختلفتين."),
     )
 
 
-def _answer_breakouts(db: Session, caller: Caller, reading: Reading) -> dict:
+def _answer_breakouts(db: Session, caller: Caller, reading: Reading, ar: bool = False) -> dict:
     found, season = scout_home._breakouts(db, caller, date.today())
-    link = {"label": "Open the scout home", "href": "/scout"}
+    link = {"label": _say(ar, "Open the scout home", "افتح صفحة الكشاف"), "href": "/scout"}
     if not found:
-        return _result("No breakouts this season among the players you may open.", link=link)
+        return _result(_say(ar, "No breakouts this season among the players you may open.",
+                            "لا طفرات هذا الموسم بين اللاعبين الذين يمكنك فتح ملفاتهم."), link=link)
+
+    def why(b: dict) -> str:
+        return arabic.reason(b["reason"]) if ar else b["reason"]
+
+    first = found[0]["fullName"]
     return _result(
-        f"Players aged 18 to 23 whose share of their team's chances clearly rose in {season} on "
-        "the season before, strongest first. A claim to check, not a verdict.",
-        columns=["Player", "Club", "Age", "Why"],
+        _say(ar,
+             f"Players aged 18 to 23 whose share of their team's chances clearly rose in {season} on "
+             "the season before, strongest first. A claim to check, not a verdict.",
+             f"لاعبون من 18 إلى 23 سنة ارتفع نصيبهم من فرص فريقهم بوضوح في {season} عن الموسم السابق، الأقوى "
+             "أولًا. ادعاء يُتحقق منه، لا حكم."),
+        columns=_say(ar, "Player|Club|Age|Why", "اللاعب|النادي|العمر|السبب").split("|"),
         rows=[
-            {"player_id": b["playerId"], "cells": [b["fullName"], b["club"] or "", b["ageLabel"], b["reason"]]}
+            {"player_id": b["playerId"], "cells": [b["fullName"], b["club"] or "", _age(b["ageLabel"], ar), why(b)]}
             for b in found
         ],
         link=link,
-        note="How often the breakout detector is right is in ml/README.md, \"Pro tier\".",
+        note=_say(ar, "How often the breakout detector is right is in ml/README.md, \"Pro tier\".",
+                  "مدى صحة كاشف الطفرات منشور في ml/README.md، قسم «Pro tier»."),
         blocks=[{
             "type": "people", "title": None,
             "items": [
                 {
                     "player_id": b["playerId"], "name": b["fullName"],
-                    "sub": _sub(b["position"], b["ageLabel"], b["club"]),
-                    "text": b["reason"] + ".", "tags": ["breakout"],
+                    "sub": _sub(b["position"], _age(b["ageLabel"], ar), b["club"]),
+                    "text": why(b) + ".", "tags": _tags(["breakout"], ar),
                 }
                 for b in found
             ],
         }],
-        follow_ups=[f"How is {found[0]['fullName']} doing", f"Players like {found[0]['fullName']}",
-                    "Who are the late bloomers"],
+        follow_ups=[_ask(ar, "player", first), _ask(ar, "similar", first), _ask(ar, "late_bloomers")],
     )
 
 
-def _answer_late_bloomers(db: Session, caller: Caller, reading: Reading) -> dict:
+def _answer_late_bloomers(db: Session, caller: Caller, reading: Reading, ar: bool = False) -> dict:
     if caller.is_player:
-        return _result(
-            "The models' flags are for coaches, scouts and federation staff, so they are not "
-            "shown here."
-        )
+        return _result(_say(ar,
+                            "The models' flags are for coaches, scouts and federation staff, so they are not "
+                            "shown here.",
+                            "علامات النماذج للمدربين والكشافين وموظفي الاتحاد، فلا تظهر هنا."))
     found = [
         f for f in scout_home._late_bloomers(db, caller, date.today())
         if permissions(db, caller, db.get(Player, uuid.UUID(f["playerId"])))["can_see_flags"]
     ]
     if not found:
-        return _result("No late-bloomer flags among the players you may open.")
+        return _result(_say(ar, "No late-bloomer flags among the players you may open.",
+                            "لا علامات نضج متأخر بين اللاعبين الذين يمكنك فتح ملفاتهم."))
+
+    def why(f: dict) -> str:
+        return arabic.reason(f["reason"]) if ar else f["reason"]
+
+    first = found[0]["fullName"]
     return _result(
-        "Young players the models think are behind their age group in growth, not in ability. "
-        "Federation staff review each one.",
-        columns=["Player", "Club", "Age", "Why"],
+        _say(ar,
+             "Young players the models think are behind their age group in growth, not in ability. "
+             "Federation staff review each one.",
+             "لاعبون صغار ترى النماذج أنهم متأخرون عن فئتهم العمرية في النمو، لا في القدرة. موظفو الاتحاد "
+             "يراجعون كل حالة."),
+        columns=_say(ar, "Player|Club|Age|Why", "اللاعب|النادي|العمر|السبب").split("|"),
         rows=[
-            {"player_id": f["playerId"], "cells": [f["fullName"], f["club"] or "", f["ageLabel"], f["reason"]]}
+            {"player_id": f["playerId"], "cells": [f["fullName"], f["club"] or "", _age(f["ageLabel"], ar), why(f)]}
             for f in found
         ],
-        note="How often the late-bloomer detector is right is in ml/README.md.",
+        note=_say(ar, "How often the late-bloomer detector is right is in ml/README.md.",
+                  "مدى صحة كاشف النضج المتأخر منشور في ml/README.md."),
         blocks=[{
             "type": "people", "title": None,
             "items": [
                 {
                     "player_id": f["playerId"], "name": f["fullName"],
-                    "sub": _sub(f["position"], f["ageLabel"], f["club"]),
-                    "text": f["reason"],
-                    "tags": ["late bloomer", *(["confirmed"] if f["status"] == "confirmed" else [])],
+                    "sub": _sub(f["position"], _age(f["ageLabel"], ar), f["club"]),
+                    "text": why(f),
+                    "tags": _tags(["late bloomer", *(["confirmed"] if f["status"] == "confirmed" else [])], ar),
                 }
                 for f in found
             ],
         }],
-        follow_ups=[f"How is {found[0]['fullName']} doing", f"Players like {found[0]['fullName']}",
-                    "Who broke out this season"],
+        follow_ups=[_ask(ar, "player", first), _ask(ar, "similar", first), _ask(ar, "breakouts")],
     )
 
 
-def _answer_pro_leaders(db: Session, caller: Caller, reading: Reading) -> dict:
+def _answer_pro_leaders(db: Session, caller: Caller, reading: Reading, ar: bool = False) -> dict:
     try:
         body = pro_leaders.leaders(
             db, caller, league=reading.league, season=reading.season, statistic=reading.statistic,
@@ -1043,33 +1271,55 @@ def _answer_pro_leaders(db: Session, caller: Caller, reading: Reading) -> dict:
         )
     except pro_leaders.ProLeadersError as error:
         return _result(str(error))
-    group = f" {GROUP_WORDS[reading.position_group]}" if reading.position_group else ""
-    if reading.egypt_eligible:
-        group = f" Egypt-eligible{group or ' players'}"
-    ages_said = (
-        f", aged {ages.words(reading.age_from, reading.age_to)} at the season's start"
-        if reading.age_from is not None or reading.age_to is not None else ""
-    )
-    where = f"{body['competition']} {body['season']}"
-    left = "; ".join(f"{n} left out: {why}" for why, n in body["left_out"].items())
-    note = " ".join(filter(None, [
-        f"Per 90 only for players with {pro_leaders.MIN_MINUTES_PER_90}+ minutes." if body["per_90"] else "",
-        f"{left}." if left else "",
-        "From FootyStats' season totals.",
-    ]))
-    if not body["leaders"]:
-        who = group if group.endswith("players") else f"{group} players"
-        return _result(f"No{who} on record for {where}{ages_said}.", note=note)
+    competition = arabic.LEAGUES.get(body["competition"], body["competition"]) if ar else body["competition"]
+    where = f"{competition} {body['season']}"
+    label = arabic.PRO_STATISTICS.get(body["label"], body["label"]) if ar else body["label"]
+    has_ages = reading.age_from is not None or reading.age_to is not None
+    if ar:
+        group = arabic.GROUPS[reading.position_group] if reading.position_group else ""
+        if reading.egypt_eligible:
+            group = f"{group or 'اللاعبين'} المؤهلين لتمثيل مصر"
+        ages_said = f"، {arabic.ages(reading.age_from, reading.age_to)} في بداية الموسم" if has_ages else ""
+        left = "؛ ".join(f"{n} مستبعدون: {arabic.left_out(why)}" for why, n in body["left_out"].items())
+        note = " ".join(filter(None, [
+            f"لكل 90 دقيقة فقط للاعبين الذين لعبوا {pro_leaders.MIN_MINUTES_PER_90} دقيقة أو أكثر."
+            if body["per_90"] else "",
+            f"{left}." if left else "",
+            "من مجاميع الموسم في FootyStats.",
+        ]))
+        if not body["leaders"]:
+            return _result(f"لا يوجد {group or 'لاعبون'} مسجلون في {where}{ages_said}.", note=note)
+        headline = (f"{label}، {where}{'، ' + group if group else ''}{ages_said}. "
+                    f"{arabic.players(body['considered'])} في الترتيب.")
+        columns = ["اللاعب", "النادي", "المركز", "العمر", label, "الدقائق"]
+    else:
+        group = f" {GROUP_WORDS[reading.position_group]}" if reading.position_group else ""
+        if reading.egypt_eligible:
+            group = f" Egypt-eligible{group or ' players'}"
+        ages_said = f", aged {ages.words(reading.age_from, reading.age_to)} at the season's start" if has_ages else ""
+        left = "; ".join(f"{n} left out: {why}" for why, n in body["left_out"].items())
+        note = " ".join(filter(None, [
+            f"Per 90 only for players with {pro_leaders.MIN_MINUTES_PER_90}+ minutes." if body["per_90"] else "",
+            f"{left}." if left else "",
+            "From FootyStats' season totals.",
+        ]))
+        if not body["leaders"]:
+            who = group if group.endswith("players") else f"{group} players"
+            return _result(f"No{who} on record for {where}{ages_said}.", note=note)
+        headline = (f"{label}, {where}{', ' + group.strip() if group else ''}{ages_said}. "
+                    f"{body['considered']} players ranked.")
+        columns = ["Player", "Club", "Position", "Age", label, "Minutes"]
     top = body["leaders"]
     return _result(
-        f"{body['label']}, {where}{', ' + group.strip() if group else ''}{ages_said}. "
-        f"{body['considered']} players ranked.",
-        columns=["Player", "Club", "Position", "Age", body["label"], "Minutes"],
+        headline,
+        columns=columns,
         rows=[
             {
                 "player_id": leader["player_id"],
                 "cells": [
-                    leader["name"], leader["club"] or "", leader["position_group"] or "",
+                    leader["name"], leader["club"] or "",
+                    (arabic.ONE_OF_GROUP.get(leader["position_group"], leader["position_group"]) if ar
+                     else leader["position_group"]) or "",
                     "" if leader["age"] is None else str(leader["age"]),
                     str(leader["value"]), f"{leader['minutes']:,}",
                 ],
@@ -1077,7 +1327,7 @@ def _answer_pro_leaders(db: Session, caller: Caller, reading: Reading) -> dict:
             for leader in top
         ],
         note=note,
-        follow_ups=[f"How is {top[0]['name']} doing"],
+        follow_ups=[_ask(ar, "player", top[0]["name"])],
     )
 
 
@@ -1093,15 +1343,22 @@ _ANSWERS = {
 
 
 def answer(db: Session, caller: Caller, question: str) -> dict:
-    """Read the question, run it as the caller, and say what was read and what was found."""
+    """Read the question, run it as the caller, and say what was read and what was found.
+
+    The answer is in the question's language (`language`), and `not_used` lists what the
+    question asked for that the answer could not use (speed, a side of the pitch, several
+    governorates), so nothing asked for is dropped without a word."""
     reading, reader = read(question)
+    ar = arabic.is_arabic(question, reading.players)
     handler = _ANSWERS.get(reading.intent)
-    result = handler(db, caller, reading) if handler else _result(CAN_DO)
+    result = handler(db, caller, reading, ar) if handler else _result(CAN_DO_AR if ar else CAN_DO)
     return {
         "question": question,
         "reading": dict(reading.__dict__),
-        "chips": chips(reading),
+        "chips": chips(reading, ar),
         "reader": reader,
         "model": get_settings().ollama_assistant_model if reader == "model" else None,
+        "language": "ar" if ar else "en",
+        "not_used": arabic.not_used(question, intent=reading.intent, region=reading.region, arabic=ar),
         **result,
     }

@@ -816,6 +816,10 @@ export interface Leaders {
   total: number;
   shown: number;
   population: string;
+  /** The governorate the list is narrowed to (ISO 3166-2:EG), and how many listed players are
+   * at a club there. Percentiles are still among the whole group. */
+  region: string | null;
+  listed: number;
   focus: string | null;
   note: string;
 }
@@ -839,6 +843,8 @@ export interface AssistantAnswer {
     season: string | null;
     /** League seasons only: true when the question asks only for Egypt-eligible players. */
     egyptEligible: boolean;
+    /** The one governorate the question named (ISO 3166-2:EG), read by rule. */
+    region: string | null;
   };
   /** The reading in words, for "How this was read". */
   chips: string[];
@@ -858,6 +864,10 @@ export interface AssistantAnswer {
   reader: "model" | "rules";
   /** The model that read it; null when the rules did. */
   model: string | null;
+  /** "ar" when the question was asked in Arabic: the answer's own sentences are Arabic. */
+  language: "en" | "ar";
+  /** What the question asked for that the answer does not use, and why, in its language. */
+  notUsed: string[];
 }
 
 export type AssistantBlock =

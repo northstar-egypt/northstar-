@@ -575,7 +575,9 @@ export async function getScatter(query: ScatterQuery): Promise<Scatter> {
 }
 
 /** For each statistic, a group's median and its best players the viewer may open. */
-export async function getLeaders(query: Omit<ScatterQuery, "x" | "y">): Promise<Leaders> {
+export async function getLeaders(
+  query: Omit<ScatterQuery, "x" | "y"> & { region?: string | null },
+): Promise<Leaders> {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && value !== null && value !== "") params.set(key, String(value));

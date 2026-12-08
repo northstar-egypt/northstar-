@@ -2866,6 +2866,22 @@ their name finder stops at a hyphen. That is an older limit of the rules' name f
 change, and it is left as found. The dev, `test` and `test2` scores did not move. The model
 (qwen2.5:3b) has not been run on `test3` yet; that needs the Colab T4 again.
 
+### Arabic answers, governorates, and what was not used (added 2026-12-06)
+
+- **A question in Arabic is answered in Arabic.** The assistant writes each sentence in both
+  languages from the same service results (`apps/api/app/services/arabic.py`), so the numbers
+  are the same. Text another service wrote (a population, a late-bloomer or breakout reason) is
+  rewritten only by its fixed pattern. Anything else stays in English: the scouting report's
+  summary, and the error messages from Explore and league leaders.
+- **A governorate narrows a "best in a group" list** ("أحسن مهاجم في أسيوط"). It is read by
+  rule for both readers. Only the list is narrowed; each percentile is still among the whole
+  group. Several governorates, or an area such as الصعيد, narrow nothing and the answer says so.
+- **What the records do not hold is said, not dropped**: speed, dribbling, headers, size and
+  strength, the stronger foot, and left or right.
+
+None of these is a field the eval scores, and the rules-reader scores did not move: dev 67,
+`test` 55, `test2` 20, `test3` 22, the same on `main` and on this branch.
+
 ## Relative age audit
 
 Children born early in the selection year are older, bigger and more mature than team-mates

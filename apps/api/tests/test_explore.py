@@ -228,3 +228,26 @@ def test_own_age_off_keeps_every_age(client, auth, world, db, forwards, only):
     body = _scatter(client, auth, focus=str(forwards[0].id), ownAge="false").json()
     assert body["ageFrom"] is None and body["ageTo"] is None
     assert body["total"] == len(forwards) + 1
+
+
+def test_a_governorate_narrows_the_list_but_not_the_percentiles(client, auth, db, forwards):
+    from tests.conftest import move_to_region
+
+    best, worst = forwards[-1], forwards[0]
+    move_to_region(db, [best, worst], "EG-C")
+    everywhere = _board(_leaders(client, auth, group="forward").json(), "shots")
+    body = _leaders(client, auth, group="forward", region="EG-C").json()
+    shots = _board(body, "shots")
+    assert [row["playerId"] for row in shots["leaders"]] == [str(best.id), str(worst.id)]
+    # Ranked against the whole group, so the best keeps the percentile he has everywhere.
+    assert shots["leaders"][0]["percentile"] == everywhere["leaders"][0]["percentile"]
+    assert shots["median"] == everywhere["median"] and shots["comparedWith"] == len(forwards)
+    assert body["region"] == "EG-C" and body["listed"] == 2
+    assert "Cairo" in body["note"]
+
+
+def test_a_governorate_with_nobody_in_it_lists_nobody_and_an_unknown_one_is_400(client, auth, forwards):
+    body = _leaders(client, auth, group="forward", region="EG-ASN").json()
+    assert all(b["leaders"] == [] for b in body["boards"]) and body["listed"] == 0
+    response = _leaders(client, auth, group="forward", region="EG-XX")
+    assert response.status_code == 400 and "governorate" in response.json()["detail"]

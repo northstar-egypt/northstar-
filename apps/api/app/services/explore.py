@@ -17,6 +17,9 @@ radar's and the profile's rules:
 - Medians and percentiles come only from `cohort.MIN_COHORT` players or more. "Above the
   median of five" is not a finding.
 - The group is always named, with how many are in it and how many are shown.
+- A governorate (`region`) narrows who is **listed** among the leaders, never who is compared:
+  percentiles stay among the whole group, so "90th percentile" means the same in Aswan as on a
+  profile, and a small governorate does not fall under `MIN_COHORT`.
 
 TODO: profiles come from `similar._profiles`, which rebuilds per request when data changes.
 At national scale this belongs in a batch job.
@@ -31,8 +34,10 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import sports
+from app import regions, sports
+from app.models.organization import Organization
 from app.models.player import Player
+from app.models.player_organization import PlayerOrganization
 from app.services import radar, similar
 from app.services.access import Caller, may_view, visible_players
 from app.services.cohort import MIN_COHORT, age_label, age_years, percentile_of
@@ -312,6 +317,19 @@ def scatter(
     }
 
 
+def in_region(db: Session, player_ids, region: str) -> set[str]:
+    """The players whose club now (an affiliation with no end date) is in this governorate."""
+    ids = list(player_ids)
+    if not ids:
+        return set()
+    return {str(pid) for pid in db.execute(
+        select(PlayerOrganization.player_id)
+        .join(Organization, Organization.id == PlayerOrganization.organization_id)
+        .where(PlayerOrganization.player_id.in_(ids), PlayerOrganization.end_date.is_(None),
+               Organization.region == region)
+    ).scalars()}
+
+
 def leaders(
     db: Session,
     caller: Caller,
@@ -321,6 +339,7 @@ def leaders(
     group: str | None = None,
     age_from: int | None = None,
     age_to: int | None = None,
+    region: str | None = None,
     focus: Player | None = None,
     own_age: bool = True,
     today: date | None = None,
@@ -333,10 +352,14 @@ def leaders(
     who cannot be told apart would be inventing an order.
     """
     today = today or date.today()
+    if region is not None and region not in regions.GOVERNORATES:
+        raise ExploreError(f"No governorate called {region!r}.")
     g = _resolve(
         db, caller, sport=sport, gender=gender, group=group, age_from=age_from,
         age_to=age_to, focus=focus, own_age=own_age, today=today,
     )
+    # Who may be listed: everyone the caller may open, or only those in the governorate asked for.
+    listed = g.shown & in_region(db, g.shown, region) if region else g.shown
 
     boards = []
     for key, label, unit, higher in g.stats:
@@ -365,7 +388,7 @@ def leaders(
                 }
 
             ranked = sorted(
-                (pid for pid in have if pid in g.shown),
+                (pid for pid in have if pid in listed),
                 key=lambda pid, key=key: g.profiles[pid].raw[key],
                 reverse=higher,
             )
@@ -389,6 +412,12 @@ def leaders(
             f" {hidden} of the {len(g.members)} are counted in medians and percentiles but not "
             "listed, because you may not open their records."
         )
+    if region:
+        where = regions.GOVERNORATES[region].name
+        note += (
+            f" Only players at a club in {where} are listed ({len(listed)} of them); each is "
+            "still ranked against the whole group, across every governorate."
+        )
     empty = sum(b["median"] is None for b in boards)
     if empty:
         note += (
@@ -403,6 +432,8 @@ def leaders(
         "total": len(g.members),
         "shown": len(g.shown),
         "population": g.words(len(g.members)),
+        "region": region,
+        "listed": len(listed),
         "focus": g.focus,
         "note": note,
     }

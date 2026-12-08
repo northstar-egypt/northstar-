@@ -14,6 +14,9 @@
  * screen draws what it is sent and repeats the API's note, so it never implies more than is
  * known. Opened from a profile (?focus=<id>), it takes that player's sport, gender and position
  * group and marks them.
+ *
+ * The Leaders list can be narrowed to the clubs of one governorate (?region=EG-AST). Only the
+ * list is narrowed: each percentile is still among the whole group, across every governorate.
  */
 
 import { useEffect, useMemo, useState } from "react";
@@ -21,6 +24,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ScatterPlot } from "@/components/charts";
 import { Card, Field, SectionTitle, Skeleton, Td, Th, inputClass } from "@/components/ui";
+import { GOVERNORATE_PATHS } from "@/components/egypt-map-data";
 import { getLeaders, getScatter } from "@/lib/api";
 import { cx, ordinal } from "@/lib/format";
 import type { Leaders, Scatter, ScatterQuery } from "@/lib/types";
@@ -36,6 +40,9 @@ const GROUP_LABELS: Record<string, string> = {
   forward: "Forwards",
 };
 const LIST_LENGTH = 15;
+const GOVERNORATES = Object.entries(GOVERNORATE_PATHS)
+  .map(([code, g]) => ({ code, name: g.name }))
+  .sort((a, b) => a.name.localeCompare(b.name));
 
 export default function ExplorePage() {
   const params = useSearchParams();
@@ -59,6 +66,7 @@ export default function ExplorePage() {
     params.get("view") === "leaders" ? "leaders" : "plot",
   );
   const [leaders, setLeaders] = useState<Leaders | null>(null);
+  const [region, setRegion] = useState(() => params.get("region") ?? "");
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [showAll, setShowAll] = useState(false);
@@ -97,13 +105,14 @@ export default function ExplorePage() {
       ageTo: data.ageTo ?? undefined,
       focus: data.focus ?? undefined,
       ownAge: false,
+      region: region || undefined,
     })
       .then((l) => alive && setLeaders(l))
       .catch((err) => alive && setError(err.message));
     return () => {
       alive = false;
     };
-  }, [view, data]);
+  }, [view, data, region]);
 
   // Every control sends the filters the API last echoed, plus the one change, so a focus
   // player's sport and group stay put when only a statistic is changed.
@@ -274,7 +283,18 @@ export default function ExplorePage() {
             </select>
           </Field>
           </>
-          ) : null}
+          ) : (
+          <Field label="Clubs in">
+            <select className={inputClass} value={region} onChange={(e) => setRegion(e.target.value)}>
+              <option value="">Every governorate</option>
+              {GOVERNORATES.map((g) => (
+                <option key={g.code} value={g.code}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          )}
         </div>
       </Card>
 
@@ -374,7 +394,9 @@ function LeaderBoards({ leaders }: { leaders: Leaders }) {
     <div className="flex flex-col gap-4">
       <Card>
         <p className="text-sm text-slate-300">
-          {leaders.shown} you may open, of {leaders.population}.
+          {leaders.region
+            ? `${leaders.listed} at clubs in ${GOVERNORATE_PATHS[leaders.region]?.name ?? leaders.region}, ranked among ${leaders.population}.`
+            : `${leaders.shown} you may open, of ${leaders.population}.`}
         </p>
         <p className="mt-1 text-xs text-slate-500">{leaders.note}</p>
       </Card>
@@ -396,7 +418,11 @@ function LeaderBoards({ leaders }: { leaders: Leaders }) {
                     Median {b.median} among {b.comparedWith} players.
                   </p>
                   {b.leaders.length === 0 ? (
-                    <p className="text-sm text-slate-500">None of them are players you may open.</p>
+                    <p className="text-sm text-slate-500">
+                      {leaders.region
+                        ? `None of them is at a club in ${GOVERNORATE_PATHS[leaders.region]?.name ?? leaders.region} and yours to open.`
+                        : "None of them are players you may open."}
+                    </p>
                   ) : (
                     <ol className="flex flex-col gap-1 text-sm">
                       {b.leaders.map((l, i) => (

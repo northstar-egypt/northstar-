@@ -265,6 +265,16 @@ Each of these works from the same accounts:
   bars; every number comes from the database, not the model. Click a question under **Ask
   next** to follow a player from the list into their own answer, and for a professional, the
   scouting report's verdict.
+- **Ask in Arabic, with a governorate** (scout): `عايز ظهير شمال سريع في القاهرة`. The answer
+  comes back in Arabic, right to left, narrowed to clubs in Cairo, and a box under the reading
+  says what was not used: speed is not in the records, and left and right backs are not told
+  apart. **Open in Explore** opens the same list with the governorate set.
+- **The scouting map** (no account): `http://localhost:3000/map`. Every academy as a dot, and
+  what a plan that visits every governorate first costs.
+- **The next pro** (no account): `http://localhost:3000/next-pro`. An academy boy far from
+  Cairo whose game is shaped like a professional's, and how stable that match is.
+- **Age curve** (scout): open a pro player's profile. His age on his position's minutes curve,
+  with how well the curve forecasts next season, in its own words.
 - **Compare** (scout): tick two results in Search, then **Compare 2**.
 - **Home** (federation): what needs a decision today (the integrity queue, the academies to
   call, the national team), who stepped up, then coverage for all 27 governorates, including the
