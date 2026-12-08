@@ -42,6 +42,9 @@ services:
       DATABASE_URL: postgresql+psycopg://northstar:northstar@db:5432/northstar
       CORS_ORIGINS: '["http://localhost:3000"]'
       ENVIRONMENT: development
+      # "Today" is Egypt's today. On UTC, from midnight to 2 a.m. in Cairo the API's date was a
+      # day behind the browser's, and a match tagged today was refused as "in the future".
+      TZ: Africa/Cairo
       # The profile summary's model (app/services/summary.py). Only answers when the stack is
       # started with --profile llm; otherwise the profile says the model is not running.
       OLLAMA_URL: http://ollama:11434
@@ -76,6 +79,7 @@ services:
     container_name: northstar-seed
     environment:
       DATABASE_URL: postgresql+psycopg://northstar:northstar@db:5432/northstar
+      TZ: Africa/Cairo
     depends_on:
       db:
         condition: service_healthy
@@ -87,6 +91,7 @@ services:
     container_name: northstar-web
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000
+      TZ: Africa/Cairo
     ports:
       - "3000:3000"
     volumes:
