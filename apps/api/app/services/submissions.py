@@ -41,7 +41,8 @@ Checks 2 and 3 are `ml/identity/submissions.py`, graded on planted submissions b
    group in the same league season, when at least 20 of them are on record. With fewer, it
    says there is nothing to compare with rather than guessing.
 5. **The submitter**: how many submissions they made in the last 30 days, and how many were
-   rejected. There is no rate limiting (docs/threat-model.md), so this is the only brake.
+   rejected. Submissions are not rate limited (only sign-in is, docs/threat-model.md), so
+   this is the only brake.
 
 What approval does
 ------------------

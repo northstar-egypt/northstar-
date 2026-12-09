@@ -4,9 +4,11 @@ How the pieces fit is described in `app.security` (passwords and tokens) and `ap
 (reading the session and refusing forged requests). This file is the three endpoints.
 
 What each one writes to the audit log:
-  auth.login          a successful sign-in, by that user
-  auth.login_failed   a failed one, with the email that was tried (never the password)
-  auth.logout         a sign-out that carried a valid session
+  auth.login             a successful sign-in, by that user
+  auth.login_failed      a failed one, with the email that was tried (never the password)
+  auth.login_throttled   one refused with 429 because the email is locked (app.rate_limit),
+                         with the email tried; the password is not checked
+  auth.logout            a sign-out that carried a valid session
 """
 
 from __future__ import annotations
@@ -91,17 +93,30 @@ def login(
 
     email = payload.email.strip().lower()
     client_ip = _ip(request)
-    retry_after = login_rate_limiter.check(email, client_ip)
+    user = db.execute(
+        select(User).where(func.lower(User.email) == email)
+    ).scalar_one_or_none()
+
+    # A locked email is refused before the password is looked at, and the refusal is audited,
+    # so attempts made during a lock are still on record (app.rate_limit).
+    retry_after = login_rate_limiter.check(email)
     if retry_after is not None:
+        db.add(
+            AuditLog(
+                actor_user_id=user.id if user is not None else None,
+                action="auth.login_throttled",
+                entity_type="user",
+                entity_id=user.id if user is not None else None,
+                event_metadata={"email": email, "retryAfterSeconds": retry_after},
+                ip_address=client_ip,
+            )
+        )
+        db.commit()
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many failed sign-in attempts. Please wait before trying again.",
             headers={"Retry-After": str(retry_after)},
         )
-
-    user = db.execute(
-        select(User).where(func.lower(User.email) == email)
-    ).scalar_one_or_none()
 
     if user is None:
         spend_equal_time(payload.password)
@@ -110,7 +125,7 @@ def login(
         ok = verify_password(user.password_hash, payload.password) and user.is_active
 
     if not ok:
-        login_rate_limiter.record_failure(email, client_ip)
+        login_rate_limiter.record_failure(email)
         db.add(
             AuditLog(
                 actor_user_id=user.id if user is not None else None,
@@ -190,4 +205,3 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)) 
 def me(caller: Caller = Depends(current_user)) -> SessionUserOut:
     """Who the current session belongs to. 401 when signed out."""
     return session_user(caller)
-

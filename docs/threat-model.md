@@ -39,7 +39,8 @@ not compliance checkboxes.
    records with merge tracking.
 4. **Credential compromise.** Mitigation: argon2id password hashes, short signed sessions in
    an HttpOnly cookie, forgery checks. Designed in full under "Authentication and sessions"
-   below, including the gaps that are still open (rate limiting, early revocation).
+   below, including the gaps that are still open (early revocation, and sign-in limits that
+   live in memory only).
 5. **Malicious uploads.** Bulk import and document uploads. Mitigation: upload validation,
    type and size checks. The bulk player import (`apps/api/app/services/imports.py`, built
    2026-10-22) works this way: the browser reads the CSV and sends its text, so no file is
@@ -84,12 +85,22 @@ Built 2026-09-29. Code: `apps/api/app/security.py` (passwords, tokens), `apps/ap
 | A departed staff member keeps access | The account is re-checked on every request | `test_deactivating_an_account_ends_its_session_at_once` |
 | Oversized password used to make hashing expensive | Passwords over 1024 characters are refused before hashing | `test_an_oversized_password_is_refused_before_hashing` |
 | Sign-ins nobody can account for | Every sign-in, failed sign-in (with the email tried, never the password) and sign-out is in the audit log | `test_sign_ins_are_audited_and_the_password_never_is` |
+| Guessing one account's password | After 5 failed sign-ins for an email within 5 minutes, that email is locked for 60 seconds: every attempt answers 429 with `Retry-After`, the right password included, and is written to the audit log as `auth.login_throttled`. Any email can be locked, known or not, so a lock does not reveal which emails have accounts. Code: `apps/api/app/rate_limit.py` | `test_per_email_lockout_returns_429_with_retry_after`, `test_each_refused_sign_in_is_audited`, `test_lock_expires_after_lock_duration` |
+| One attacker locks every user out | The limit counts per email only. Behind Docker every browser request arrives from the same gateway address, so a per-address limit would lock everyone out at once | `test_failures_from_one_shared_address_lock_nobody_else_out` |
+| A flood of random emails fills the API's memory | At most 10,000 emails are remembered; expired entries are dropped first, then the oldest | `test_random_emails_cannot_grow_memory_without_bound`, `test_emails_are_forgotten_once_their_window_passes` |
 
 ### Known gaps (open, and said out loud)
 
-- **No rate limiting on sign-in.** Password guessing is slowed only by the cost of argon2.
-  Next step: limit failed attempts per email and per address, and lock briefly after
-  repeated failures.
+- **Sign-in limits live in memory.** The failure counts reset when the API restarts and are
+  not shared between worker processes, so with several workers an attacker gets the limit
+  once per worker. One worker is what the Docker setup runs. Next step before running more
+  than one: keep the counts in Postgres or another shared store.
+- **No per-address limit.** Many emails can be tried from one address (password spraying),
+  each up to the per-email limit. Counting by address is only safe once uvicorn sits behind a
+  trusted reverse proxy (`--proxy-headers --forwarded-allow-ips=<proxy>`); until then it
+  belongs at that proxy (`docs/deployment-checklist.md`).
+- **Anyone can lock an email they know** for 60 seconds by failing on purpose. The lock is
+  kept short so this is a nuisance, not a lasting denial of service.
 - **A stolen token cannot be revoked early.** Signing out deletes the cookie, but a copy of
   the token stays valid until it expires (8 hours). Deactivating the account does stop it at
   once. A server-side session table would close this, at the cost of a lookup per request.

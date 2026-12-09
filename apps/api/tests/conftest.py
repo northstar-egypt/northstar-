@@ -405,6 +405,11 @@ def forwards(db, world, only):
     return players
 
 
+def _min_cohort() -> int:
+    from app.services.cohort import MIN_COHORT
+
+    return MIN_COHORT
+
 
 def move_to_region(db, players, region: str):
     """Move players to a new club in `region` (an ISO 3166-2:EG code), ending nothing: their
@@ -429,9 +434,3 @@ def move_to_region(db, players, region: str):
         link.organization_id = club.id
     db.flush()
     return club
-
-
-def _min_cohort() -> int:
-    from app.services.cohort import MIN_COHORT
-
-    return MIN_COHORT
