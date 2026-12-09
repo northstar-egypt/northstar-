@@ -102,6 +102,12 @@ class PersonDetector:
             raw = self.session.run(None, {self.input: batch[k:k + 1]})[0][0]
             boxes, scores = decode(raw)
             keep = scores >= self.threshold
+            # A player cut by a tile's inner edge is whole in the overlapping neighbour tile, so
+            # the cut box is dropped (it would otherwise survive as a second, partial box).
+            margin = 2.0
+            inner = np.array([tx > 0, ty > 0, tx + INPUT < w, ty + INPUT < h])
+            cut = ((boxes[:, 0] <= margin) & inner[0]) | ((boxes[:, 1] <= margin) & inner[1])                 | ((boxes[:, 2] >= INPUT - margin) & inner[2]) | ((boxes[:, 3] >= INPUT - margin) & inner[3])
+            keep &= ~cut
             all_boxes.append(boxes[keep] + np.array([tx + x0, ty + y0, tx + x0, ty + y0]))
             all_scores.append(scores[keep])
         boxes = np.concatenate(all_boxes) if all_boxes else np.zeros((0, 4))
