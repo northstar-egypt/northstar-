@@ -113,11 +113,13 @@ def client(db, monkeypatch):
     # half a second, and only test_forecast.py depends on its contents, which resets it itself.
     # The cohort reference is cached per process and these tests insert new measurements
     # underneath it, so it has to be rebuilt rather than reused from another test.
+    from app.rate_limit import login_rate_limiter
     from app.services import concept_filter, similar
 
     cohort.reset_cache()
     concept_filter.reset_cache()
     similar.reset_cache()
+    login_rate_limiter.reset()
 
     app.dependency_overrides[get_db] = lambda: db
     try:
@@ -127,6 +129,7 @@ def client(db, monkeypatch):
         cohort.reset_cache()
         concept_filter.reset_cache()
         similar.reset_cache()
+        login_rate_limiter.reset()
 
 
 # ---------------------------------------------------------------------------
@@ -406,28 +409,3 @@ def _min_cohort() -> int:
     from app.services.cohort import MIN_COHORT
 
     return MIN_COHORT
-
-
-def move_to_region(db, players, region: str):
-    """Move players to a new club in `region` (an ISO 3166-2:EG code), ending nothing: their
-    current affiliation is pointed at the new club, which is where `explore.in_region` looks."""
-    from sqlalchemy import select
-
-    from app.models.organization import Organization
-    from app.models.player_organization import PlayerOrganization
-
-    club = Organization(
-        id=uuid.uuid4(), name=f"Test Club {region}", type="academy", sport="football", country="EG",
-        region=region,
-    )
-    db.add(club)
-    db.flush()
-    for player in players:
-        link = db.execute(
-            select(PlayerOrganization).where(
-                PlayerOrganization.player_id == player.id, PlayerOrganization.end_date.is_(None)
-            )
-        ).scalars().one()
-        link.organization_id = club.id
-    db.flush()
-    return club
