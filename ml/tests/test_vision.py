@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from ml.vision.detect import nms, tiles
 from ml.vision.tracker import Tracker
@@ -72,7 +73,7 @@ def test_two_teams_is_not_taken_over_by_a_goalkeeper() -> None:
 
 
 def test_shirt_colour_ignores_grass() -> None:
-    import cv2
+    cv2 = pytest.importorskip("cv2")  # optional: ml/vision/requirements.txt, not installed in CI
 
     frame = np.zeros((40, 20, 3), np.uint8)
     frame[:] = (40, 160, 40)  # grass (BGR)
