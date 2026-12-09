@@ -1,0 +1,359 @@
+"""Systematic OWASP API Security Top 10 checks against the FastAPI application.
+
+Covers seven security categories:
+1. IDOR / BOLA (Broken Object Level Authorization)
+2. Response field leakage (Sensitive Data Exposure)
+3. Mass assignment (Broken Object Property Level Authorization)
+4. Post-logout cookie reuse and account deactivation revocation
+5. CSRF / Origin enforcement on cookie-authenticated writes
+6. Oversized, malformed, and formula-injection bulk imports
+7. Verbose error messages (stack trace / SQL / secret non-disclosure)
+
+Evaluated with `pytest -v --basetemp=D:\\pytest-tmp tests/test_owasp_api_security.py` against
+`northstar_test`.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Callable
+from datetime import date, timedelta
+from typing import Any
+
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from app.security import DEMO_PASSWORD, SESSION_COOKIE
+
+TODAY = date.today()
+
+
+# ---------------------------------------------------------------------------
+# 1. IDOR / BOLA
+# ---------------------------------------------------------------------------
+
+
+def test_idor_cross_org_coach_cannot_access_or_mutate_other_org_player(
+    client: TestClient,
+    auth: Callable[[str], dict[str, str]],
+    world: dict[str, Any],
+) -> None:
+    other_player_id = world["players"]["adult_b"].id
+    for endpoint in (
+        f"/players/{other_player_id}/profile",
+        f"/players/{other_player_id}/radar",
+        f"/players/{other_player_id}/age-curve",
+        f"/players/{other_player_id}/events",
+    ):
+        assert client.get(endpoint, headers=auth("coach_a")).status_code == 404
+
+    assert (
+        client.post(
+            f"/players/{other_player_id}/measurements",
+            json={
+                "measuredAt": TODAY.isoformat(),
+                "metrics": [{"metric": "height_cm", "value": 180, "unit": "cm"}],
+            },
+            headers=auth("coach_a"),
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/players/{other_player_id}/consent/withdraw",
+            json={"purposes": ["analytics"]},
+            headers=auth("coach_a"),
+        ).status_code
+        == 404
+    )
+
+
+def test_idor_scout_cannot_probe_unconsented_minor_across_endpoints(
+    client: TestClient,
+    auth: Callable[[str], dict[str, str]],
+    world: dict[str, Any],
+) -> None:
+    minor_id = world["players"]["minor_no_a"].id
+    for endpoint in (
+        f"/players/{minor_id}/profile",
+        f"/players/{minor_id}/summary",
+        f"/players/{minor_id}/radar",
+        f"/players/{minor_id}/age-curve",
+        f"/players/{minor_id}/scouting-report",
+        f"/players/{minor_id}/events",
+    ):
+        assert client.get(endpoint, headers=auth("scout")).status_code == 404
+
+    assert (
+        client.put(
+            f"/shortlist/{minor_id}",
+            json={"note": "Trying to shortlist hidden minor"},
+            headers=auth("scout"),
+        ).status_code
+        == 404
+    )
+
+
+def test_idor_player_cannot_read_other_player_or_other_users_submission(
+    client: TestClient,
+    auth: Callable[[str], dict[str, str]],
+    world: dict[str, Any],
+) -> None:
+    other_id = world["players"]["minor_ok_a"].id
+    assert client.get(f"/players/{other_id}/profile", headers=auth("player_self")).status_code == 404
+
+    created = client.post(
+        "/submissions",
+        json={
+            "fullName": "Invented Diaspora Wing",
+            "dateOfBirth": (TODAY - timedelta(days=int(21 * 365.25))).isoformat(),
+            "sex": "male",
+            "nationality": ["EG", "FR"],
+            "eligibilityBasis": "egyptian_nationality",
+            "position": "RW",
+            "clubName": "FC Invented Lyon",
+            "clubCountry": "FR",
+            "competition": "Invented League",
+            "sourceUrl": "https://example.org/fc-invented-lyon/squad",
+            "note": "",
+            "seasons": [],
+            "consent": {"signed": True},
+        },
+        headers=auth("scout"),
+    )
+    assert created.status_code == 201, created.text
+    sub_id = created.json()["id"]
+    assert client.get(f"/submissions/{sub_id}", headers=auth("player_self")).status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# 2. Response field leakage
+# ---------------------------------------------------------------------------
+
+
+def test_response_field_leakage_auth_and_withheld_search(
+    client: TestClient,
+    auth: Callable[[str], dict[str, str]],
+    world: dict[str, Any],
+) -> None:
+    me_body = client.get("/me", headers=auth("coach_a")).json()
+    assert "password" not in me_body
+    assert "passwordHash" not in me_body
+    assert "password_hash" not in me_body
+
+    search_body = client.post(
+        "/search",
+        json={"query": "", "limit": 50, "offset": 0},
+        headers=auth("scout"),
+    ).json()
+    withheld = [r for r in search_body["results"] if r.get("withheld")]
+    assert withheld, "Expected minor_no_a/minor_no_b to appear as withheld cards"
+    for card in withheld:
+        assert card.get("fullName") in (None, "")
+        assert card.get("knownAs") is None
+        assert card.get("dateOfBirth") is None
+        assert card.get("organizationName") is None
+
+    own_profile = client.get(
+        f"/players/{world['players']['adult_a'].id}/profile",
+        headers=auth("player_self"),
+    ).json()
+    assert own_profile.get("flags") == []
+
+
+# ---------------------------------------------------------------------------
+# 3. Mass assignment
+# ---------------------------------------------------------------------------
+
+
+def test_mass_assignment_cannot_override_server_derived_fields(
+    client: TestClient,
+    auth: Callable[[str], dict[str, str]],
+) -> None:
+    minor_dob = (TODAY - timedelta(days=int(15 * 365.25))).isoformat()
+    created = client.post(
+        "/players",
+        json={
+            "fullName": "Mass Assign Youth",
+            "dateOfBirth": minor_dob,
+            "sex": "male",
+            "nationality": ["EG"],
+            "isEgyptEligible": True,
+            "primarySport": "football",
+            "tier": "youth",
+            "position": "CM",
+            "consent": {"signed": True, "guardianName": "Parent Name"},
+            # Unexpected fields that a client must not be able to force:
+            "isMinor": False,
+            "status": "archived",
+            "role": "admin",
+        },
+        headers=auth("coach_a"),
+    )
+    assert created.status_code == 201, created.text
+    player = created.json()["player"]
+    assert player["isMinor"] is True
+    assert player["status"] == "active"
+
+    sub = client.post(
+        "/submissions",
+        json={
+            "fullName": "Mass Assign Diaspora",
+            "dateOfBirth": (TODAY - timedelta(days=int(22 * 365.25))).isoformat(),
+            "sex": "male",
+            "nationality": ["EG", "IT"],
+            "eligibilityBasis": "egyptian_nationality",
+            "position": "CB",
+            "clubName": "FC Invented Roma",
+            "clubCountry": "IT",
+            "competition": "Invented Serie",
+            "sourceUrl": "https://example.org/fc-invented-roma/squad",
+            "note": "",
+            "seasons": [],
+            "consent": {"signed": True},
+            # Unexpected review fields:
+            "status": "approved",
+            "reviewReason": "Self-approved",
+        },
+        headers=auth("scout"),
+    )
+    assert sub.status_code == 201, sub.text
+    assert sub.json()["status"] == "pending"
+    assert sub.json()["reviewReason"] is None
+
+
+# ---------------------------------------------------------------------------
+# 4. Post-logout cookie reuse & account deactivation
+# ---------------------------------------------------------------------------
+
+
+def test_post_logout_cookie_reuse_and_deactivation_revocation(
+    client: TestClient,
+    db: Session,
+    world: dict[str, Any],
+) -> None:
+    coach = world["users"]["coach_a"]
+    login_res = client.post(
+        "/auth/login",
+        json={"email": coach.email, "password": DEMO_PASSWORD},
+    )
+    assert login_res.status_code == 200, login_res.text
+    stolen_cookie = login_res.cookies.get(SESSION_COOKIE)
+    assert stolen_cookie
+
+    logout_res = client.post("/auth/logout", cookies={SESSION_COOKIE: stolen_cookie})
+    assert logout_res.status_code == 204
+
+    # Documented finding: JWTs are stateless, so a copied cookie remains valid until expiry
+    # unless the user account is deactivated.
+    reused = client.get("/me", cookies={SESSION_COOKIE: stolen_cookie})
+    assert reused.status_code == 200
+
+    # Deactivating the account in DB stops the copied cookie on the very next request.
+    coach.is_active = False
+    db.flush()
+    after_disable = client.get("/me", cookies={SESSION_COOKIE: stolen_cookie})
+    assert after_disable.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# 5. CSRF / Origin check
+# ---------------------------------------------------------------------------
+
+
+def test_csrf_foreign_origin_blocks_cookie_writes_but_allows_safe_reads(
+    client: TestClient,
+    world: dict[str, Any],
+) -> None:
+    scout = world["users"]["scout"]
+    login_res = client.post(
+        "/auth/login",
+        json={"email": scout.email, "password": DEMO_PASSWORD},
+    )
+    assert login_res.status_code == 200
+    cookie = login_res.cookies.get(SESSION_COOKIE)
+    assert cookie
+
+    # Safe GET with foreign Origin is allowed.
+    get_res = client.get(
+        "/me",
+        cookies={SESSION_COOKIE: cookie},
+        headers={"Origin": "https://evil.example"},
+    )
+    assert get_res.status_code == 200
+
+    # State-changing PUT with foreign Origin is refused with 403.
+    put_res = client.put(
+        f"/shortlist/{world['players']['adult_a'].id}",
+        json={"note": "CSRF attempt"},
+        cookies={SESSION_COOKIE: cookie},
+        headers={"Origin": "https://evil.example"},
+    )
+    assert put_res.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# 6. Oversized / malformed / formula-injection bulk imports
+# ---------------------------------------------------------------------------
+
+
+def test_bulk_import_rejects_oversized_and_formula_injection_payloads(
+    client: TestClient,
+    auth: Callable[[str], dict[str, str]],
+) -> None:
+    # Oversized (> 1,000,000 chars)
+    oversized = "full_name,date_of_birth,primary_sport,consent_signed\n" + ("a" * 1_000_050)
+    res_big = client.post(
+        "/players/import",
+        json={"csv": oversized},
+        headers=auth("coach_a"),
+    )
+    assert res_big.status_code == 422
+
+    # Unknown column
+    unknown_col = "full_name,date_of_birth,primary_sport,consent_signed,hacker_col\nAli,2000-01-01,football,true,1\n"
+    res_col = client.post(
+        "/players/import",
+        json={"csv": unknown_col},
+        headers=auth("coach_a"),
+    )
+    assert res_col.status_code == 422
+
+    # Formula injection in player name
+    formula_csv = (
+        "full_name,date_of_birth,primary_sport,consent_signed\n"
+        "=CMD|' /C calc'!A0,2000-01-01,football,true\n"
+    )
+    res_formula = client.post(
+        "/players/import",
+        json={"csv": formula_csv},
+        headers=auth("coach_a"),
+    )
+    assert res_formula.status_code in (200, 422)
+    if res_formula.status_code == 200:
+        body = res_formula.json()
+        assert body["counts"]["rejected"] == 1
+        assert body["counts"]["created"] == 0
+
+
+# ---------------------------------------------------------------------------
+# 7. Verbose error messages
+# ---------------------------------------------------------------------------
+
+
+def test_error_responses_do_not_leak_internal_details(
+    client: TestClient,
+    auth: Callable[[str], dict[str, str]],
+) -> None:
+    responses = [
+        client.post("/auth/login", json={"email": "x@test.invalid", "password": "wrong"}),
+        client.get(f"/players/{uuid.uuid4()}/profile", headers=auth("scout")),
+        client.get("/oversight", headers=auth("scout")),
+        client.get("/players/not-a-uuid/profile", headers=auth("admin")),
+    ]
+    sensitive_markers = ("traceback", "sqlalchemy", "psycopg", "select ", "jwt_secret", "footystats")
+    for res in responses:
+        assert res.status_code in (401, 403, 404, 422)
+        lowered = res.text.lower()
+        for marker in sensitive_markers:
+            assert marker not in lowered, f"Leaked {marker!r} in {res.status_code} response: {res.text}"
