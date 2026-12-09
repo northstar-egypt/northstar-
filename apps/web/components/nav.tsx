@@ -17,6 +17,7 @@ const LINKS: { href: string; label: string }[] = [
   { href: "/compare", label: "Compare" },
   { href: "/explore", label: "Explore" },
   { href: "/gaps", label: "Team gaps" },
+  { href: "/insights", label: "Match insights" },
   { href: "/ask", label: "Ask" },
   { href: "/integrity", label: "Integrity" },
   { href: "/submissions", label: "Players abroad" },

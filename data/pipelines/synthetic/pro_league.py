@@ -38,7 +38,7 @@ import math
 import random
 import uuid
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime, timezone
 
 COMPETITION = "Egyptian Premier League"
 LEAGUE_SIZE = 18
@@ -52,6 +52,7 @@ MORE_CLUBS = ["زد", "مودرن سبورت", "بتروجت", "حرس الحد�
 SOURCE = "api"
 SCHEMA_PLAYER = "football.season_aggregate.v2"
 SCHEMA_TEAM = "football.team_season.v1"
+SCHEMA_MATCH = "football.team_match.v1"
 BREAKOUT_RATE = 0.08
 BREAKOUT_JUMP = 1.1
 
@@ -123,11 +124,24 @@ class TeamSeason:
 
 
 @dataclass
+class SimMatch:
+    competition: str
+    season: Season
+    kickoff: date
+    home: uuid.UUID
+    away: uuid.UUID
+    home_metrics: dict
+    away_metrics: dict
+
+
+@dataclass
 class League:
     clubs: list[Club]
     seasons: list[Season]
     player_seasons: list[PlayerSeason]
     team_seasons: list[TeamSeason]
+    # Every simulated match of `build_league`, each side in `football.team_match.v1`.
+    matches: list[SimMatch] = field(default_factory=list)
     # The answer key: planted breakouts as (player id, season label), and each player's true
     # finishing (1.0 is ordinary) and quality by season.
     breakouts: set[tuple[str, str]] = field(default_factory=set)
@@ -262,7 +276,16 @@ def build_league(seed: int, clubs: list[Club], players: list[Pro], reference: da
             strength[club.id] = club_strength[club.id] + (
                 sum(p.quality for p in played) / max(1, len(played))
             ) * 0.35
-        teams = _simulate(rng, clubs, strength)
+        played_matches: list[dict] = []
+        teams = _simulate(rng, clubs, strength, record=played_matches)
+        rounds = _calendar(clubs)
+        days = max(1, (season.end - season.start).days)
+        for match in played_matches:
+            # Matches are simulated club by club; the calendar spreads them over the season in
+            # rounds where every club plays once, which is what a match date needs.
+            round_index = rounds[(match["home"], match["away"])]
+            kickoff = date.fromordinal(season.start.toordinal() + round_index * days // len(set(rounds.values())))
+            league.matches.append(SimMatch(COMPETITION, season, kickoff, **match))
         for club in clubs:
             league.team_seasons.append(TeamSeason(club.id, COMPETITION, season, teams[club.id]))
             squad = [p for p in home if p.pro.club_id == club.id]
@@ -339,14 +362,35 @@ def _minutes(rng: random.Random, people: dict, season: Season) -> dict[uuid.UUID
     return out
 
 
+def _calendar(clubs: list[Club]) -> dict[tuple[uuid.UUID, uuid.UUID], int]:
+    """(home, away) -> round, a double round robin by the circle method: every club plays once a
+    round, and the second half of the season repeats the first with home and away swapped."""
+    ids = [c.id for c in clubs] + ([None] if len(clubs) % 2 else [])
+    n = len(ids)
+    rounds: dict[tuple, int] = {}
+    for r in range(n - 1):
+        for i in range(n // 2):
+            a, b = ids[i], ids[n - 1 - i]
+            if a is None or b is None:
+                continue
+            home, away = (a, b) if (r + i) % 2 == 0 else (b, a)
+            rounds[(home, away)] = r
+            rounds[(away, home)] = r + n - 1
+        ids = [ids[0], ids[-1], *ids[1:-1]]
+    return rounds
+
+
 def _fixtures(clubs: list[Club]) -> list[tuple[Club, Club]]:
     """A double round robin: every club at home to every other."""
     return [(home, away) for home in clubs for away in clubs if home.id != away.id]
 
 
 def _simulate(rng: random.Random, clubs: list[Club], strength: dict,
-              fixtures: list[tuple[Club, Club]] | None = None) -> dict[uuid.UUID, dict]:
-    """Each team's totals over `fixtures` (by default a double round robin)."""
+              fixtures: list[tuple[Club, Club]] | None = None,
+              record: list[dict] | None = None) -> dict[uuid.UUID, dict]:
+    """Each team's totals over `fixtures` (by default a double round robin). With `record`,
+    each match is also appended to it, both sides in `football.team_match.v1`; recording draws
+    nothing extra, so the totals are the same with or without it."""
     fields = ("matches wins draws losses points goals_for goals_against shots_for shots_against "
               "clean_sheets home_points away_points goals_for_first_half goals_against_first_half "
               "goals_against_last_15 set_piece_goals_for set_piece_goals_against").split()
@@ -360,6 +404,8 @@ def _simulate(rng: random.Random, clubs: list[Club], strength: dict,
             goals = _poisson(rng, xg)
             sides[team] = (round(xg, 2), goals, _poisson(rng, xg / 0.105))
         possession = min(80.0, max(20.0, 50 + 12 * math.tanh(gap) + rng.gauss(0, 4)))
+        side_metrics: dict[uuid.UUID, dict] = {}
+        late_against: dict[uuid.UUID, int] = {}
         for team, other, own_possession, is_home in (
             (home.id, away.id, possession, True), (away.id, home.id, 100 - possession, False),
         ):
@@ -375,9 +421,14 @@ def _simulate(rng: random.Random, clubs: list[Club], strength: dict,
             row["shots_against"] += max(shots_a, conceded)
             row["possession_sum"] += own_possession
             row["clean_sheets"] += conceded == 0
-            row["goals_for_first_half"] += _binomial(rng, goals, 0.45)
+            first_half = _binomial(rng, goals, 0.45)
+            row["goals_for_first_half"] += first_half
             row["goals_against_first_half"] += _binomial(rng, conceded, 0.45)
-            row["goals_against_last_15"] += _binomial(rng, conceded, 0.22)
+            late_against[team] = _binomial(rng, conceded, 0.22)
+            row["goals_against_last_15"] += late_against[team]
+            side_metrics[team] = {"goals": goals, "xg": xg, "shots": max(shots, goals),
+                                  "possession_pct": round(own_possession, 1),
+                                  "goals_first_half": first_half}
             row["set_piece_goals_for"] += _binomial(rng, goals, 0.25)
             row["set_piece_goals_against"] += _binomial(rng, conceded, 0.25)
             points = 3 if goals > conceded else 1 if goals == conceded else 0
@@ -386,6 +437,15 @@ def _simulate(rng: random.Random, clubs: list[Club], strength: dict,
             row["losses"] += points == 0
             row["points"] += points
             row["home_points" if is_home else "away_points"] += points
+        if record is not None:
+            # A side's late goals are the ones its opponent conceded late, so a team's matches
+            # add up to its season's goals_against_last_15. Like the season totals, the
+            # first-half and late splits are drawn apart and can overlap; each stays within
+            # the goals scored.
+            for team, other in ((home.id, away.id), (away.id, home.id)):
+                side_metrics[team]["goals_last_15"] = late_against[other]
+            record.append({"home": home.id, "away": away.id, "home_metrics": side_metrics[home.id],
+                           "away_metrics": side_metrics[away.id]})
     out = {}
     for team, row in totals.items():
         matches = row["matches"] or 1
@@ -541,6 +601,7 @@ def load(database_url: str, seed: int = 20261027, reference: date | None = None)
     from app import sports
     from app.models.consent import Consent
     from app.models.enums import ConsentPurpose
+    from app.models.match import Match
     from app.models.measurement import Measurement
     from app.models.organization import Organization
     from app.models.performance_entry import PerformanceEntry
@@ -646,6 +707,17 @@ def load(database_url: str, seed: int = 20261027, reference: date | None = None)
                                   season=row.season.label, period_start=row.season.start,
                                   period_end=row.season.end, schema_ref=SCHEMA_TEAM, metrics=row.metrics,
                                   source=SOURCE))
+        for match in league.matches:
+            home_score, away_score = match.home_metrics["goals"], match.away_metrics["goals"]
+            for side in (match.home_metrics, match.away_metrics):
+                assert not sports.validate(side, SCHEMA_MATCH, modules), side
+            db.add(Match(sport="football", competition=match.competition, season=match.season.label,
+                         kickoff=datetime(match.kickoff.year, match.kickoff.month, match.kickoff.day, 18,
+                                          tzinfo=timezone.utc),
+                         home_organization_id=match.home, away_organization_id=match.away,
+                         home_score=home_score, away_score=away_score, schema_ref=SCHEMA_MATCH,
+                         home_metrics=match.home_metrics, away_metrics=match.away_metrics,
+                         source=SOURCE, external_id=None))
         for row in league.player_seasons:
             assert not sports.validate(row.metrics, SCHEMA_PLAYER, modules), row.metrics
             db.add(PerformanceEntry(

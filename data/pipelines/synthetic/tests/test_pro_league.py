@@ -108,3 +108,41 @@ def test_finishing_behaves_like_football():
     assert 0.92 <= goals / xg <= 1.08
     assert len(this) > 300
     assert statistics.correlation(this, following) < 0.3
+
+
+def test_matches_add_up_to_the_team_seasons(league):
+    from app import sports
+
+    built, _ = league
+    modules = sports.registry()
+    per_season = defaultdict(int)
+    sums = defaultdict(lambda: defaultdict(float))
+    for m in built.matches:
+        per_season[m.season.label] += 1
+        for side in (m.home_metrics, m.away_metrics):
+            assert not sports.validate(side, pl.SCHEMA_MATCH, modules)
+        for team, mine, theirs in ((m.home, m.home_metrics, m.away_metrics),
+                                   (m.away, m.away_metrics, m.home_metrics)):
+            row = sums[(team, m.season.label)]
+            row["matches"] += 1
+            row["goals_for"] += mine["goals"]
+            row["goals_against"] += theirs["goals"]
+            row["xg_for"] += mine["xg"]
+            row["goals_for_first_half"] += mine["goals_first_half"]
+            row["goals_against_last_15"] += theirs["goals_last_15"]
+    assert set(per_season.values()) == {pl.LEAGUE_SIZE * (pl.LEAGUE_SIZE - 1)}
+    for team in built.team_seasons:
+        row = sums[(team.club_id, team.season.label)]
+        for key in ("matches", "goals_for", "goals_against", "goals_for_first_half", "goals_against_last_15"):
+            assert row[key] == team.metrics[key], key
+        assert row["xg_for"] == pytest.approx(team.metrics["xg_for"], abs=0.05)
+
+
+def test_every_club_plays_once_a_round_inside_the_season(league):
+    built, _ = league
+    by_day = defaultdict(list)
+    for m in built.matches:
+        assert m.season.start <= m.kickoff <= m.season.end
+        by_day[(m.season.label, m.kickoff)] += [m.home, m.away]
+    for clubs in by_day.values():
+        assert len(clubs) == len(set(clubs)) == pl.LEAGUE_SIZE

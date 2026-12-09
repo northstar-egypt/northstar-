@@ -192,3 +192,59 @@ def reconcile(ours: dict, stats: dict) -> list[str]:
 def season_span(matches: list[dict]) -> tuple[date, date] | None:
     days = [d for m in matches if m.get("status") == "complete" for d in [day(m.get("date_unix"))] if d]
     return (min(days), max(days)) if days else None
+
+
+# NorthStar team match metric: FootyStats match field, with {side} as "a" (home) or "b" (away).
+# Optional fields are left out when FootyStats marks them unknown (-1).
+MATCH_OPTIONAL = {
+    "shots_on_target": "team_{side}_shotsOnTarget",
+    "attacks": "team_{side}_attacks",
+    "dangerous_attacks": "team_{side}_dangerous_attacks",
+    "corners": "team_{side}_corners",
+    "fouls": "team_{side}_fouls",
+    "yellow_cards": "team_{side}_yellow_cards",
+    "red_cards": "team_{side}_red_cards",
+}
+
+
+def _side(m: dict, side: str, goals: int, timings) -> dict:
+    """One team's `football.team_match.v1` metrics from a complete FootyStats match row."""
+    metrics = {
+        "goals": goals,
+        "xg": round(float(m[f"team_{side}_xg"]), 2),
+        "shots": int(m[f"team_{side}_shots"]),
+        "possession_pct": float(m[f"team_{side}_possession"]),
+    }
+    for ours, theirs in MATCH_OPTIONAL.items():
+        value = m.get(theirs.format(side=side))
+        if _known(value):
+            metrics[ours] = int(value)
+    # A few rows count more dangerous attacks than attacks; neither number can be trusted then.
+    if metrics.get("dangerous_attacks", 0) > metrics.get("attacks", float("inf")):
+        del metrics["attacks"], metrics["dangerous_attacks"]
+    # Goal minutes only when FootyStats lists one per goal; otherwise the split is unknown.
+    if isinstance(timings, list) and len(timings) == goals:
+        metrics["goals_first_half"] = sum(1 for g in timings if _first_half(g))
+        metrics["goals_last_15"] = sum(1 for g in timings if _minute(g) >= 76)
+    return metrics
+
+
+def team_matches(matches: list[dict]) -> tuple[list[dict], list[str]]:
+    """Each completed match as {id, kickoff_unix, home_id, away_id, home, away}, where home and
+    away are `football.team_match.v1` metrics, and the matches set aside with a reason.
+
+    A match missing xG, shots or possession is set aside (reported), not filled in."""
+    out, problems = [], []
+    for m in matches:
+        if m.get("status") != "complete":
+            continue
+        if not all(_known(m.get(k)) for k in (*MATCH_NUMBERS, "date_unix", "homeGoalCount", "awayGoalCount")):
+            problems.append(f"match {m.get('id')}: xG, shots, possession, date or score missing")
+            continue
+        hg, ag = int(m["homeGoalCount"]), int(m["awayGoalCount"])
+        out.append({
+            "id": m["id"], "kickoff_unix": int(m["date_unix"]), "home_id": m["homeID"], "away_id": m["awayID"],
+            "home": _side(m, "a", hg, m.get("homeGoals_timings")),
+            "away": _side(m, "b", ag, m.get("awayGoals_timings")),
+        })
+    return out, problems
