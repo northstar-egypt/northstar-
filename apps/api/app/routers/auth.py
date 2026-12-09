@@ -191,8 +191,3 @@ def me(caller: Caller = Depends(current_user)) -> SessionUserOut:
     """Who the current session belongs to. 401 when signed out."""
     return session_user(caller)
 
-
-@router.get("/me", response_model=SessionUserOut)
-def me(caller: Caller = Depends(current_user)) -> SessionUserOut:
-    """Who the current session belongs to. 401 when signed out."""
-    return session_user(caller)
