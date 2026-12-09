@@ -122,6 +122,41 @@ where each reply was read against its sheet by hand; the PR that added this repo
 shown summaries were still wrong on a sample the checks were not built from. The screen
 labels the text as generated, and the reply is shown as plain text, never as HTML.
 
+## API access control matrix and OWASP security review
+
+Automated tests in `apps/api/tests/test_route_matrix.py` and `apps/api/tests/test_owasp_api_security.py` verify access rules and selected OWASP API Security Top 10 risks against the FastAPI application.
+
+- **Route access matrix (`apps/api/tests/test_route_matrix.py`)**: Maps all 59 registered `(METHOD, path)` routes across six caller profiles: `signed_out`, `coach_a`, `scout`, `federation`, `player_self`, and `admin`.
+- **Automatic completeness check (`test_route_matrix_covers_every_registered_route`)**: Fails if a route is added or removed without updating `ROUTE_MATRIX`.
+- **Every request is one that works.** Each row uses real ids from the test fixtures and records made for it (a tagged event, an open flag, a real merge, diaspora submissions, a club with a season of team stats, shortlist entries) and a valid body. So `allow` means a `2xx` answer. `not_found` (`404`) is used only where hiding the record is the rule, and `no_club` (`400`, checked by its message) only for `GET /events`, which lists one club's matches and is asked by an account with no club.
+- **What the stricter matrix corrected.** An earlier version counted any answer below `500` other than `401`/`403` as allowed, and used random ids and empty bodies, so most of its `allow` rows were really `404` or `422`. Made strict, fifteen cells turned out to be something else, and the table now says what the API does: a scout, federation staff and an admin listing a match's tags (`GET /events`) are told their account has no club (`400`); deleting or editing another academy's match tag is `404` for a scout, federation staff and a player; a player comparing two players is `404` (they may open only one); another user's diaspora submission is `404` to a coach, a player and an admin; federation staff may read but not edit a scout's submission (`403`). None of these is a hole: each one hides or refuses as the rules in `apps/api/app/services/access.py` say. Resource-specific tests stay in `test_access_control.py` and each feature's tests.
+
+### OWASP API Security Top 10 check outcomes
+
+| Check | Outcome | Notes |
+|---|---|---|
+| **IDOR / BOLA** (cross-organization coach, unconsented minor probes, cross-player and submission reads) | tested, nothing found | Unauthorized object lookups return `404` to avoid disclosing whether a resource exists. |
+| **Response field leakage** (`password_hash`, withheld search cards, hidden flags) | tested, nothing found | Withheld search cards omit `fullName`, `knownAs`, `dateOfBirth`, and `organizationName`; `/me` omits password fields; player self-profiles return empty `flags`. |
+| **Mass assignment** (`isMinor`, `status`, `role`, `reviewReason`) | tested, nothing found | Server-controlled fields ignore client-supplied overrides on `POST /players` and `POST /submissions`. |
+| **CSRF / Origin check** (cookie writes with foreign `Origin`) | tested, nothing found | State-changing requests with a foreign `Origin` are refused with `403`. |
+| **Oversized, malformed, and formula-like bulk imports** | tested, nothing found | The CSVs use the import template's columns, and a control case shows a correct row is read past the header. A file over 1,000,000 characters is refused (`422`, `string_too_long` on `csv`); an unknown column is refused naming only that column; a cell starting like a spreadsheet formula (`=CMD...`) rejects its row with that reason and creates no player (`_looks_like_formula` in `apps/api/app/services/imports.py`). |
+| **Verbose error messages** (`401`, `403`, `404`, `422`) | tested, nothing found | Error responses must not expose stack traces, SQL statements, database details, or secret values. |
+| **Post-logout cookie reuse** (`POST /auth/logout` followed by `GET /me`) | known gap, confirmed | Not a new finding: it is "A stolen token cannot be revoked early" under Known gaps in "Authentication and sessions" above. The test confirms it, and confirms that deactivating the account stops the copied cookie at once. |
+| **Body validation before role check on import routes** | finding (see below) | Invalid JSON or a missing `csv` field on `/players/import` or `/results/import` can return `422` instead of `403` for an unauthorized role. |
+
+### Documented findings
+
+#### Finding 1: Bulk import routes validate request bodies before role authorization
+
+- **Title**: `/players/import` and `/results/import` can return `422` instead of `403` to unauthorized callers who send invalid payloads.
+- **Steps to reproduce**:
+  1. Authenticate as `scout` or `player_self`.
+  2. Send `POST /players/import` or `POST /results/import` with an invalid or missing `csv` field.
+  3. Observe that request-body validation may return `422` before the role authorization check runs.
+- **What an attacker gains**: Minor schema disclosure. FastAPI's `422` validation response can reveal the expected field name, `csv`, to a role that is not authorized to use the endpoint.
+- **Severity**: Low.
+- **Fix or accepted-risk note**: Accepted risk for now because no data or privilege is exposed. A possible fix is to move role checks into a FastAPI `Depends(...)` dependency, following the pattern used by `require_reviewer` in `apps/api/app/routers/integrity.py`, so authorization runs before request-body validation.
+
 ## Opponents and the table tennis rating
 
 A table tennis match row names the other player (`performance_entry.opponent_player_id`), and
@@ -176,47 +211,3 @@ the generator's export and does not know about consent; hiding is a read rule in
 - Audit log integrity guarantees (append-only enforcement).
 - Incident response notes.
 
-## API access control matrix and OWASP security review
-
-Automated tests in `apps/api/tests/test_route_matrix.py` and `apps/api/tests/test_owasp_api_security.py` verify access rules and selected OWASP API Security Top 10 risks against the FastAPI application.
-
-- **Route access matrix (`apps/api/tests/test_route_matrix.py`)**: Maps all 59 registered `(METHOD, path)` routes across six caller profiles: `signed_out`, `coach_a`, `scout`, `federation`, `player_self`, and `admin`.
-- **Automatic completeness check (`test_route_matrix_covers_every_registered_route`)**: Fails if a route is added or removed without updating `ROUTE_MATRIX`.
-- An `allow` expectation means the response is not `401` or `403` and is below `500`. It does not, by itself, prove that every business-level authorization rule is correct. Resource-specific security tests are also required.
-
-### OWASP API Security Top 10 check outcomes
-
-| Check | Outcome | Notes |
-|---|---|---|
-| **IDOR / BOLA** (cross-organization coach, unconsented minor probes, cross-player and submission reads) | tested, nothing found | Unauthorized object lookups return `404` to avoid disclosing whether a resource exists. |
-| **Response field leakage** (`password_hash`, withheld search cards, hidden flags) | tested, nothing found | Withheld search cards omit `fullName`, `knownAs`, `dateOfBirth`, and `organizationName`; `/me` omits password fields; player self-profiles return empty `flags`. |
-| **Mass assignment** (`isMinor`, `status`, `role`, `reviewReason`) | tested, nothing found | Server-controlled fields ignore client-supplied overrides on `POST /players` and `POST /submissions`. |
-| **CSRF / Origin check** (cookie writes with foreign `Origin`) | tested, nothing found | State-changing requests with a foreign `Origin` are refused with `403`. |
-| **Oversized, malformed, and formula-like bulk imports** | tested, nothing found | The tests cover payloads over 1,000,000 characters, unknown columns, and formula-like cell values. Formula-like input is either rejected or must not create a player. |
-| **Verbose error messages** (`401`, `403`, `404`, `422`) | tested, nothing found | Error responses must not expose stack traces, SQL statements, database details, or secret values. |
-| **Post-logout cookie reuse** (`POST /auth/logout` followed by `GET /me`) | finding (see below) | A copied stateless JWT remains valid until its 8-hour expiry unless the account is deactivated. |
-| **Body validation before role check on import routes** | finding (see below) | Invalid JSON or a missing `csv` field on `/players/import` or `/results/import` can return `422` instead of `403` for an unauthorized role. |
-
-### Documented findings
-
-#### Finding 1: Stateless JWT cookie remains valid after sign-out
-
-- **Title**: A copied session cookie stays valid after `POST /auth/logout` until token expiry.
-- **Steps to reproduce**:
-  1. Sign in using `POST /auth/login` and capture the `northstar_session` cookie.
-  2. Call `POST /auth/logout` with that cookie. The response is `204 No Content`.
-  3. Replay the captured `northstar_session` cookie on `GET /me`.
-- **What an attacker gains**: If an attacker copies a user's session cookie before the user signs out, the attacker can continue calling the API as that user until the 8-hour JWT expires, unless an admin deactivates the account.
-- **Severity**: Medium.
-- **Fix or accepted-risk note**: Accepted risk for the current stateless JWT design. The risk is mitigated by `HttpOnly` cookies, an 8-hour expiry, and immediate invalidation when `User.is_active` is set to `false`. A full fix requires a server-side session or token-revocation table checked on each request.
-
-#### Finding 2: Bulk import routes validate request bodies before role authorization
-
-- **Title**: `/players/import` and `/results/import` can return `422` instead of `403` to unauthorized callers who send invalid payloads.
-- **Steps to reproduce**:
-  1. Authenticate as `scout` or `player_self`.
-  2. Send `POST /players/import` or `POST /results/import` with an invalid or missing `csv` field.
-  3. Observe that request-body validation may return `422` before the role authorization check runs.
-- **What an attacker gains**: Minor schema disclosure. FastAPI's `422` validation response can reveal the expected field name, `csv`, to a role that is not authorized to use the endpoint.
-- **Severity**: Low.
-- **Fix or accepted-risk note**: Accepted risk for now because no data or privilege is exposed. A possible fix is to move role checks into a FastAPI `Depends(...)` dependency, following the pattern used by `require_reviewer` in `apps/api/app/routers/integrity.py`, so authorization runs before request-body validation.

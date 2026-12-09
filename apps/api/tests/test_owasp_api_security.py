@@ -9,8 +9,7 @@ Covers seven security categories:
 6. Oversized, malformed, and formula-injection bulk imports
 7. Verbose error messages (stack trace / SQL / secret non-disclosure)
 
-Evaluated with `pytest -v --basetemp=D:\\pytest-tmp tests/test_owasp_api_security.py` against
-`northstar_test`.
+Run from apps/api: `pytest -q tests/test_owasp_api_security.py`.
 """
 
 from __future__ import annotations
@@ -244,8 +243,9 @@ def test_post_logout_cookie_reuse_and_deactivation_revocation(
     logout_res = client.post("/auth/logout", cookies={SESSION_COOKIE: stolen_cookie})
     assert logout_res.status_code == 204
 
-    # Documented finding: JWTs are stateless, so a copied cookie remains valid until expiry
-    # unless the user account is deactivated.
+    # Already a known gap, not a new finding: docs/threat-model.md, "Authentication and
+    # sessions", Known gaps, "A stolen token cannot be revoked early". The token is stateless,
+    # so a copied cookie stays valid until it expires unless the account is deactivated.
     reused = client.get("/me", cookies={SESSION_COOKIE: stolen_cookie})
     assert reused.status_code == 200
 
@@ -297,43 +297,78 @@ def test_csrf_foreign_origin_blocks_cookie_writes_but_allows_safe_reads(
 # ---------------------------------------------------------------------------
 
 
-def test_bulk_import_rejects_oversized_and_formula_injection_payloads(
+# The import template's own columns (apps/api/app/services/imports.py, COLUMNS), so each case
+# below reaches the check it is about instead of stopping at the header.
+_TEMPLATE = "full_name,date_of_birth,sport,gender,position,consent_signed,guardian_name"
+_BOY_BORN = (TODAY - timedelta(days=int(13 * 365.25))).isoformat()
+
+
+def test_bulk_import_control_case_is_read_past_the_header(
     client: TestClient,
     auth: Callable[[str], dict[str, str]],
 ) -> None:
-    # Oversized (> 1,000,000 chars)
-    oversized = "full_name,date_of_birth,primary_sport,consent_signed\n" + ("a" * 1_000_050)
-    res_big = client.post(
-        "/players/import",
-        json={"csv": oversized},
+    # Without this, every case below could be refused at the header for the same wrong reason.
+    ok = client.post(
+        "/players/import/preview",
+        json={"csv": f"{_TEMPLATE}\nMatrix Invented Boy,{_BOY_BORN},football,male,ST,yes,A Guardian\n"},
         headers=auth("coach_a"),
     )
-    assert res_big.status_code == 422
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["fileProblems"] == []
+    assert ok.json()["counts"]["ready"] == 1
 
-    # Unknown column
-    unknown_col = "full_name,date_of_birth,primary_sport,consent_signed,hacker_col\nAli,2000-01-01,football,true,1\n"
-    res_col = client.post(
-        "/players/import",
-        json={"csv": unknown_col},
-        headers=auth("coach_a"),
-    )
-    assert res_col.status_code == 422
 
-    # Formula injection in player name
-    formula_csv = (
-        "full_name,date_of_birth,primary_sport,consent_signed\n"
-        "=CMD|' /C calc'!A0,2000-01-01,football,true\n"
+def test_bulk_import_rejects_an_oversized_file(
+    client: TestClient,
+    auth: Callable[[str], dict[str, str]],
+) -> None:
+    oversized = f"{_TEMPLATE}\n" + ("a" * 1_000_050)
+    res = client.post("/players/import", json={"csv": oversized}, headers=auth("coach_a"))
+    assert res.status_code == 422
+    (error,) = res.json()["detail"]
+    assert error["loc"] == ["body", "csv"]
+    assert error["type"] == "string_too_long"
+
+
+def test_bulk_import_rejects_an_unknown_column(
+    client: TestClient,
+    auth: Callable[[str], dict[str, str]],
+) -> None:
+    unknown_col = (
+        f"{_TEMPLATE},hacker_col\nMatrix Invented Boy,{_BOY_BORN},football,male,ST,yes,A Guardian,1\n"
     )
-    res_formula = client.post(
-        "/players/import",
-        json={"csv": formula_csv},
-        headers=auth("coach_a"),
-    )
-    assert res_formula.status_code in (200, 422)
-    if res_formula.status_code == 200:
-        body = res_formula.json()
-        assert body["counts"]["rejected"] == 1
-        assert body["counts"]["created"] == 0
+    res = client.post("/players/import", json={"csv": unknown_col}, headers=auth("coach_a"))
+    assert res.status_code == 422
+    problems = res.json()["detail"]["problems"]
+    # Only the column added for this test is named: the template's columns are all accepted.
+    assert problems == ["Unknown column(s): hacker_col. Use the template's column names."]
+
+
+def test_bulk_import_refuses_a_formula_cell(
+    client: TestClient,
+    auth: Callable[[str], dict[str, str]],
+    db: Session,
+) -> None:
+    from sqlalchemy import func, select
+
+    from app.models.player import Player
+
+    formula_csv = f"{_TEMPLATE}\n=CMD|' /C calc'!A0,{_BOY_BORN},football,male,ST,yes,A Guardian\n"
+    res = client.post("/players/import", json={"csv": formula_csv}, headers=auth("coach_a"))
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["fileProblems"] == []
+    assert body["counts"] == {"created": 0, "skipped": 0, "rejected": 1}
+    (row,) = body["rows"]
+    assert row["status"] == "rejected"
+    assert row["problems"] == [
+        "full_name starts like a spreadsheet formula (\"=CMD|' /C ca\"). Remove the leading "
+        "character."
+    ]
+    saved = db.execute(
+        select(func.count()).select_from(Player).where(Player.full_name.like("=CMD%"))
+    ).scalar_one()
+    assert saved == 0
 
 
 # ---------------------------------------------------------------------------
