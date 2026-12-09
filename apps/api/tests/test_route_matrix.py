@@ -310,6 +310,23 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "player_self": "forbidden",
         "admin": "forbidden",
     },
+    # Match insights (require_scouting, like the gaps): scouts and federation staff.
+    ("GET", "/insights"): {
+        "signed_out": "unauth",
+        "coach_a": "forbidden",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/insights/club/{club_id}"): {
+        "signed_out": "unauth",
+        "coach_a": "forbidden",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
     ("GET", "/sports"): {
         "signed_out": "unauth",
         "coach_a": "allow",
@@ -530,6 +547,40 @@ def _club_with_a_season(db) -> Any:
     return club
 
 
+def _club_with_matches(db) -> Any:
+    """Four invented clubs that each played the others home and away in one season, so a club's
+    match insights have matches to read. Returns the first club."""
+    from datetime import datetime, timezone
+
+    from app.models.match import Match
+    from app.models.organization import Organization
+
+    clubs = [
+        Organization(
+            id=uuid.uuid4(), name=f"Matrix Invented Insight Club {i}", type="club",
+            sport="football", country="EG",
+        )
+        for i in range(4)
+    ]
+    db.add_all(clubs)
+    db.flush()
+    side = {"goals": 1, "xg": 1.4, "shots": 12, "possession_pct": 50.0, "goals_last_15": 0}
+    kickoff = datetime(2025, 8, 10, 18, tzinfo=timezone.utc)
+    for home in clubs:
+        for away in clubs:
+            if home is away:
+                continue
+            db.add(Match(
+                sport="football", competition="Matrix Invented Insight League", season="2025/26",
+                kickoff=kickoff, home_organization_id=home.id, away_organization_id=away.id,
+                home_score=1, away_score=1, schema_ref="football.team_match.v1",
+                home_metrics=dict(side), away_metrics=dict(side), source="api",
+            ))
+            kickoff += timedelta(days=1)
+    db.flush()
+    return clubs[0]
+
+
 def _records_for(method: str, path: str, client, auth, db, world) -> dict[str, str]:
     """Make the records this route acts on, and return the ids to put in its path.
 
@@ -594,7 +645,9 @@ def _records_for(method: str, path: str, client, auth, db, world) -> dict[str, s
         assert made.status_code == 201, made.text
         assert made.json()["status"] == ("awaiting_consent" if waiting else "pending")
         ids["submission_id"] = made.json()["id"]
-    if "{club_id}" in path:
+    if path == "/insights/club/{club_id}":
+        ids["club_id"] = str(_club_with_matches(db).id)
+    elif "{club_id}" in path:
         ids["club_id"] = str(_club_with_a_season(db).id)
     if (method, path) == ("DELETE", "/shortlist/{player_id}"):
         # On the shortlist of both roles that keep one, so removing it is real work.
