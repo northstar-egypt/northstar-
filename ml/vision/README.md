@@ -57,9 +57,29 @@ test clip's 21 / 1 failure (the red goalkeeper took a group alone), so the team 
 longer an untouched test result there; clip 132877 would be a clean check. Tracking numbers are
 untouched by it.
 
-Caveats:
-- The referee is not labelled, so every referee box counts as false. Next fix: a referee and
-  keeper filter, tracks whose shirt matches neither team.
+### Goalkeepers and officials
+
+`roles()` marks tracks whose shirt matches neither team: at each end the longest one is the
+goalkeeper, the rest (referee, staff by the touchline) are officials and are not counted as
+players. A shirt is odd when it is more than 4 team spreads from both teams' colour, each Lab
+axis scaled by that team's own spread (4 chosen on 118577 from 3, 4, 5, 6, 8, 10).
+
+| clip | recall | precision | ID switches | MOTA | IDF1 |
+| --- | --- | --- | --- | --- | --- |
+| 118577, before | 0.952 | 0.893 | 61 | 0.828 | 0.841 |
+| 118577, with roles | 0.915 | 0.993 | 54 | 0.900 | 0.889 |
+| 118578, before | 0.932 | 0.814 | 97 | 0.705 | 0.804 |
+| **118578, with roles** | **0.884** | **0.990** | **78** | **0.863** | **0.867** |
+
+Both keepers are found on both clips (over 99% of their boxes are labelled players). The cost is
+recall: 19% to 26% of the boxes marked official are real players, mostly far players whose shirt
+reads dark. Honest notes:
+- Two rules were tried first and lost: one fixed colour radius (on 118578 it marked blue players
+  as officials, recall 0.750) and a radius scaled by each team's overall spread (it marked almost
+  nobody, MOTA 0.707). The per-axis rule was designed after looking at 118578's colours, so
+  118578 is no longer an untouched test; clip 132877 is the clean check.
+- Which team a keeper joins (the team standing nearer that goal on average) cannot be graded:
+  the labels carry no teams.
 - Speed: about 6 s per 4K frame on CPU, so 90 minutes at 5 fps is about 45 hours. ONNX Runtime on
   the GPU is the next fix.
 

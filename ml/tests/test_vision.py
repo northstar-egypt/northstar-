@@ -115,3 +115,25 @@ def test_shirt_colour_keeps_the_track_on_the_same_shirt() -> None:
         out = tracker.update(np.array([box(11), box(14)]), np.array([0.9, 0.9]), np.array([white, red]))
         same = {round(float(b[0]) + 5): t for t, b, _ in out}
         assert (same[14] == first) == follows_red
+
+
+def test_roles_find_keepers_and_officials() -> None:
+    from ml.vision.track import roles
+
+    # Lab shirts: red team on the left half, white team on the right half.
+    rng = np.random.default_rng(0)
+    colours, mean_x = {}, {}
+    for t in range(1, 11):
+        colours[t] = np.array([65.0, 160, 138]) + rng.normal(0, 2, 3)
+        mean_x[t] = 0.35 + 0.02 * t
+    for t in range(11, 21):
+        colours[t] = np.array([235.0, 124, 122]) + rng.normal(0, 2, 3)
+        mean_x[t] = 0.45 + 0.02 * t
+    colours[21], mean_x[21] = np.array([140.0, 115, 160]), 0.05  # keeper by the left goal
+    colours[22], mean_x[22] = np.array([150.0, 180, 150]), 0.95  # keeper by the right goal
+    colours[23], mean_x[23] = np.array([40.0, 126, 124]), 0.50  # referee in black, midfield
+    teams = {t: (0 if t <= 10 else 1) for t in range(1, 21)} | {21: 0, 22: 1, 23: 1}
+    out = roles(colours, {t: 300.0 for t in colours}, mean_x, teams)
+    assert out[21] == ("keeper", 0) and out[22] == ("keeper", 1)
+    assert out[23] == ("official", -1)
+    assert all(out[t][0] == "player" for t in range(1, 21))
