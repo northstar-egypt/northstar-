@@ -1,8 +1,10 @@
 # Video spike: match data from one fixed camera
 
 Can NorthStar make its own match data from one phone on a tripod? First step: find and follow
-every player. Optional dependencies: `pip install -r ml/vision/requirements.txt` (OpenCV,
-ONNX Runtime; no PyTorch). The model (YOLOX-s, Apache-2.0) and every clip stay outside the repo:
+every player. Optional dependencies, in their own environment outside the repo (the GPU build of
+ONNX Runtime replaces the plain one that the API uses): `python -m venv ../northstar-vision-venv`,
+then `../northstar-vision-venv/Scripts/pip install -r ml/vision/requirements.txt` (OpenCV, SciPy,
+ONNX Runtime for DirectML; no PyTorch). The detector uses the graphics card when it can. The model (YOLOX-s, Apache-2.0) and every clip stay outside the repo:
 
 ```bash
 curl -L -o D:/northstar-data/vision/models/yolox_s.onnx \
@@ -99,8 +101,6 @@ teams right, the official filter works too (staff by the touchline no longer sit
 that blends blue and white). Clips 118577 and 118578 do not change at all. Clip 132877 is now
 seen; the challenge group (128057, 132831) is the next clean check.
 
-- Speed: about 6 s per 4K frame on CPU, so 90 minutes at 5 fps is about 45 hours. ONNX Runtime on
-  the GPU is the next fix.
 
 ## Smoke test, unlabelled clip
 
@@ -162,3 +162,17 @@ Caveats:
   sprint can be overstated.
 - Team labels for the hand-drawn players come from our own split (the labels carry no teams), and
   the 132877 tracks include the team-split fix from #167.
+
+## Speed
+
+ONNX Runtime with DirectML (Windows, any graphics card, no CUDA install) on a GTX 1650 Ti (4 GB):
+
+| | per 4K frame | one minute of video at 5 fps | a 90-minute match |
+| --- | --- | --- | --- |
+| CPU | about 6 s | about 30 min | about 45 h |
+| **GPU (DirectML)** | **0.32 s** | **131 s** | **about 3.3 h** |
+
+Same boxes on both (20 frames compared: every CPU box found again at IoU 0.9 or more), and the
+same tracking scores on 118578 to the last digit. Of the 131 s, about 95 s is the detector, 11 s
+decoding the video, 1 s shirt colours. The model takes one 640 px tile at a time, so 16 tiles a
+frame is the cost; searching only tiles that touch the pitch outline would be the next saving.

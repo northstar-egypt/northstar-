@@ -197,26 +197,32 @@ def run(video: str, model: str, fps: float, seconds: float | None,
     rows, colours = [], defaultdict(list)
     frame_no, started = 0, time.time()
     while True:
-        ok, frame = cap.read()
-        if not ok or (seconds is not None and frame_no / native > seconds):
+        if seconds is not None and frame_no / native > seconds:
             break
-        if frame_no % step == 0:
-            key = str(frame_no)
-            if cached:
-                boxes, scores = cached[f"b{key}"], cached[f"s{key}"]
-            else:
-                found = detector.detect(frame, region)  # type: ignore[union-attr]
-                boxes, scores = found.boxes, found.scores
-            store[f"b{key}"], store[f"s{key}"] = boxes, scores
-            keep = on_pitch(boxes, pitch)
-            boxes, scores = boxes[keep], scores[keep]
-            looks = np.array([box_colour(frame, b) for b in boxes]).reshape(-1, 3)
-            for track, box, score in tracker.update(boxes, scores, looks):
-                colours[int(track)].append(shirt_colour(frame, box))
-                rows.append({"frame": frame_no, "seconds": round(frame_no / native, 2), "track": int(track),
-                             "x1": round(float(box[0]), 1), "y1": round(float(box[1]), 1),
-                             "x2": round(float(box[2]), 1), "y2": round(float(box[3]), 1),
-                             "score": round(float(score), 3)})
+        if frame_no % step:  # skipped frames are only advanced past, not converted to pixels
+            if not cap.grab():
+                break
+            frame_no += 1
+            continue
+        ok, frame = cap.read()
+        if not ok:
+            break
+        key = str(frame_no)
+        if cached:
+            boxes, scores = cached[f"b{key}"], cached[f"s{key}"]
+        else:
+            found = detector.detect(frame, region)  # type: ignore[union-attr]
+            boxes, scores = found.boxes, found.scores
+        store[f"b{key}"], store[f"s{key}"] = boxes, scores
+        keep = on_pitch(boxes, pitch)
+        boxes, scores = boxes[keep], scores[keep]
+        looks = np.array([box_colour(frame, b) for b in boxes]).reshape(-1, 3)
+        for track, box, score in tracker.update(boxes, scores, looks):
+            colours[int(track)].append(shirt_colour(frame, box))
+            rows.append({"frame": frame_no, "seconds": round(frame_no / native, 2), "track": int(track),
+                         "x1": round(float(box[0]), 1), "y1": round(float(box[1]), 1),
+                         "x2": round(float(box[2]), 1), "y2": round(float(box[3]), 1),
+                         "score": round(float(score), 3)})
         frame_no += 1
     if cache and not cached:
         np.savez_compressed(cache, **store)

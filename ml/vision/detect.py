@@ -83,7 +83,12 @@ class PersonDetector:
     def __init__(self, model_path: str, threshold: float = 0.3) -> None:
         import onnxruntime as ort
 
-        self.session = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
+        # The graphics card when an ONNX Runtime build for it is installed (onnxruntime-directml on
+        # Windows, onnxruntime-gpu with CUDA), otherwise the processor. Same results either way.
+        available = ort.get_available_providers()
+        wanted = [p for p in ("CUDAExecutionProvider", "DmlExecutionProvider") if p in available]
+        self.session = ort.InferenceSession(model_path, providers=[*wanted, "CPUExecutionProvider"])
+        self.device = self.session.get_providers()[0]
         self.input = self.session.get_inputs()[0].name
         self.threshold = threshold
 
