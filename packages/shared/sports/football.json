@@ -506,6 +506,41 @@
       ]
     }
   },
+  "videoPeriods": {
+    "football.video_player.v1": {
+      "periodType": "video_player",
+      "label": "Video, per tracked player",
+      "showOnProfile": false,
+      "schema": {
+        "type": "object",
+        "required": ["minutes", "distance_m", "metres_per_minute", "top_speed_ms", "sprints"],
+        "additionalProperties": false,
+        "properties": {
+          "minutes": { "type": "number", "minimum": 0, "maximum": 130, "title": "Minutes seen", "x-unit": "min" },
+          "distance_m": { "type": "number", "minimum": 0, "maximum": 16000, "title": "Distance", "x-unit": "m" },
+          "metres_per_minute": { "type": "number", "minimum": 0, "maximum": 250, "title": "Metres per minute", "x-unit": "m/min" },
+          "top_speed_ms": { "type": "number", "minimum": 0, "maximum": 12.5, "title": "Top speed", "x-unit": "m/s" },
+          "sprints": { "type": "integer", "minimum": 0, "maximum": 200, "title": "Sprints" }
+        }
+      }
+    },
+    "football.video_team.v1": {
+      "periodType": "video_team",
+      "label": "Video, team shape",
+      "showOnProfile": false,
+      "schema": {
+        "type": "object",
+        "required": ["width", "depth", "compactness", "line_height"],
+        "additionalProperties": false,
+        "properties": {
+          "width": { "type": "number", "minimum": 0, "maximum": 68, "title": "Width", "x-unit": "m" },
+          "depth": { "type": "number", "minimum": 0, "maximum": 105, "title": "Depth", "x-unit": "m" },
+          "compactness": { "type": "number", "minimum": 0, "maximum": 70, "title": "Distance to team centre", "x-unit": "m" },
+          "line_height": { "type": "number", "minimum": 0, "maximum": 105, "title": "Defensive line height", "x-unit": "m" }
+        }
+      }
+    }
+  },
   "events": {
     "matchPeriod": "football.match.v1",
     "types": {

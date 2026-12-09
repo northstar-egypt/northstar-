@@ -22,6 +22,8 @@
  */
 
 import type {
+  VideoDetail,
+  VideoListItem,
   AssistantAnswer,
   TestDefinition,
   EventAnalysis,
@@ -771,4 +773,12 @@ export async function getSubmittedSeasons(playerId: string): Promise<SubmittedSe
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;
   }
+}
+
+export async function getVideos(): Promise<VideoListItem[]> {
+  return request<VideoListItem[]>("/video");
+}
+
+export async function getVideo(id: string): Promise<VideoDetail> {
+  return request<VideoDetail>(`/video/${encodeURIComponent(id)}`);
 }

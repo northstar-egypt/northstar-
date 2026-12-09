@@ -1,0 +1,26 @@
+# Video analysis loader
+
+Loads one report from `ml/vision/stats.py` into the `video_analysis` table, so the match video
+screen (`/video` in the web app) can show it.
+
+```bash
+python -m ml.vision.stats --tracks tracks.csv --pitch-map keypoints.json --out report.json [--truth CLIP.txt]
+python -m data.pipelines.video.load --report report.json --source soccertrack --external-id 118577:0-60 \
+    --title "SoccerTrack 118577, first minute" --database-url postgresql+psycopg://northstar:northstar@localhost:5432/northstar
+```
+
+The report (`video_analysis.report`, JSON):
+
+| key | what |
+| --- | --- |
+| `pitch` | length 105, width 68, heatmap cell 5 (metres) |
+| `step_seconds` | time between analysed frames |
+| `players` | tracks seen at least 30 s: `track`, `team`, `role` (player or keeper), `metrics` (`football.video_player.v1`), `mean_xy`, `heatmap` |
+| `teams` | `team`, `own_goal_x`, `metrics` (`football.video_team.v1`), `timeline` (shape once a second), `heatmap` of its outfield players |
+| `accuracy` | optional: scores against hand-drawn boxes for this clip (`--truth`) |
+
+Every number is checked against the sport module before anything is written. A tracked player is
+a track, not a named person: identity can switch when players cross, so nothing is named.
+
+SoccerTrack reports are real footage (anonymised, CC BY 4.0) and stay on your machine and in
+your local database. Never commit them.

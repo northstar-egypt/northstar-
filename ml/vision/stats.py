@@ -23,7 +23,7 @@ import csv
 import json
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -177,24 +177,83 @@ def shapes_by_frame(tracks: dict[int, Series], smooth_seconds: float = 2.0,
     return out
 
 
+SHAPE_KEYS = ("width", "depth", "compactness", "line_height")
+
+
+def report(tracks: dict[int, Series], step: float, min_seconds: float = 30.0) -> dict:
+    """Everything the match video screen shows, as plain JSON (data/pipelines/video loads it).
+
+    players: tracks seen at least `min_seconds` (shorter ones are fragments of a player whose
+    track broke; they still count in team shape), each with its numbers (the sport module's
+    video_player schema), mean position and heatmap. teams: mean shape (video_team schema), the
+    goal line it defends, shape once a second, and a heatmap of its outfield players.
+    Positions are pitch metres, x 0 to 105 along, y 0 to 68 across.
+    """
+    players = []
+    for track, s in sorted(tracks.items()):
+        if s.team < 0 or len(s.seconds) * step < min_seconds:
+            continue
+        stats = player_stats(track, s, step)
+        players.append({
+            "track": track, "team": s.team, "role": s.role,
+            "metrics": {"minutes": stats.minutes, "distance_m": stats.distance_m,
+                        "metres_per_minute": stats.metres_per_minute,
+                        "top_speed_ms": stats.top_speed_ms, "sprints": stats.sprints},
+            "mean_xy": [round(float(v), 1) for v in s.xy.mean(axis=0)],
+            "heatmap": heatmap(s).astype(int).tolist(),
+        })
+    shapes = shapes_by_frame(tracks, step=step)
+    teams = []
+    for team in sorted(shapes):
+        frames = shapes[team]
+        grid = sum((heatmap(s) for s in tracks.values() if s.team == team and s.role == "player"),
+                   start=np.zeros_like(heatmap(next(iter(tracks.values())))))
+        timeline = [{"t": t, **{k: round(f[k], 1) for k in (*SHAPE_KEYS, "centre_x", "centre_y")}}
+                    for t, f in frames.items() if abs(t - round(t)) < 1e-6]
+        teams.append({
+            "team": team,
+            "own_goal_x": own_goal(tracks, team),
+            "metrics": {k: round(float(np.mean([f[k] for f in frames.values()])), 1) for k in SHAPE_KEYS},
+            "timeline": timeline,
+            "heatmap": grid.astype(int).tolist(),
+        })
+    return {"pitch": {"length": PITCH_LENGTH, "width": PITCH_WIDTH, "cell": CELL},
+            "step_seconds": step, "players": players, "teams": teams}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--tracks", required=True, type=Path)
     parser.add_argument("--pitch-map", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--truth", type=Path, default=None,
+                        help="hand-drawn boxes (MOT) for this clip: adds the measured accuracy")
     args = parser.parse_args(argv)
     with args.tracks.open(encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
     times = sorted({float(r["seconds"]) for r in rows})
     step = float(np.median(np.diff(times))) if len(times) > 1 else 0.2
-    tracks = series_from_rows(rows, PitchMap.from_file(args.pitch_map))
-    players = [asdict(player_stats(t, s, step)) for t, s in sorted(tracks.items())]
-    shapes = shapes_by_frame(tracks, step=step)
-    summary = {team: {k: round(float(np.mean([f[k] for f in frames.values()])), 1)
-                      for k in ("width", "depth", "compactness", "line_height")}
-               for team, frames in shapes.items()}
-    args.out.write_text(json.dumps({"players": players, "team_shape_mean": summary}, indent=1), encoding="utf-8")
-    print(json.dumps(summary))
+    pitch = PitchMap.from_file(args.pitch_map)
+    out = report(series_from_rows(rows, pitch), step)
+    if args.truth:
+        from ml.vision.evaluate import evaluate, read_tracks, read_truth
+        from ml.vision.evaluate_stats import grade
+
+        truth = read_truth(str(args.truth))
+        seen = sorted({int(r["frame"]) for r in rows})
+        gap = min(b - a for a, b in zip(seen, seen[1:]))
+        tracking = evaluate(truth, read_tracks(str(args.tracks)), list(range(seen[0], seen[-1] + 1, gap)))
+        stats = grade(truth, rows, pitch)
+        out["accuracy"] = {
+            "graded_against": "hand-drawn boxes for every player in every frame",
+            "recall": round(tracking["recall"], 3), "precision": round(tracking["precision"], 3),
+            "mota": round(tracking["mota"], 3), "idf1": round(tracking["idf1"], 3),
+            "distance_error_median": round(stats["distance_error_median"], 3),
+            "top_speed_error_median_ms": round(stats["top_speed_error_median_ms"], 2),
+            "line_height_error_median_m": round(stats["line_height_error_median_m"], 2),
+        }
+    args.out.write_text(json.dumps(out), encoding="utf-8")
+    print({t["team"]: t["metrics"] for t in out["teams"]}, len(out["players"]), "players")
     return 0
 
 
