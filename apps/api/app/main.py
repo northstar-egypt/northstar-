@@ -30,6 +30,7 @@ from app.routers import (
     search,
     sports,
     submissions,
+    video,
 )
 from app.services import assistant as assistant_service
 from app.services import forecast, summary
@@ -71,6 +72,7 @@ app.include_router(events.router)
 app.include_router(analysis.router)
 app.include_router(gaps.router)
 app.include_router(insights.router)
+app.include_router(video.router)
 app.include_router(scout.router)
 app.include_router(results.router)
 app.include_router(oversight.router)

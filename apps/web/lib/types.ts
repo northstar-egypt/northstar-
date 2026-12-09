@@ -1304,3 +1304,83 @@ export interface ClubInsights {
   cards: InsightCard[];
   recent: InsightMatch[];
 }
+
+/* ------------------------------------------------------------------ match video (app/routers/video.py) */
+
+/** A number the sport module names (packages/shared/sports, videoPeriods). */
+export interface VideoField {
+  key: string;
+  title: string;
+  unit: string | null;
+}
+
+export interface VideoListItem {
+  id: string;
+  title: string;
+  source: string;
+  startSeconds: number;
+  durationSeconds: number;
+  players: number;
+  /** Whether this clip's numbers were measured against hand-drawn boxes. */
+  graded: boolean;
+  teams: { team: number; metrics: Record<string, number> }[];
+}
+
+/** One track: a player as the camera followed them. Not a named person. */
+export interface VideoPlayer {
+  track: number;
+  team: number;
+  role: "player" | "keeper";
+  metrics: Record<string, number>;
+  /** Pitch metres: x 0 to 105 along, y 0 to 68 across. */
+  meanXy: [number, number];
+  /** Samples per 5 m cell, rows across the pitch, columns along it. */
+  heatmap: number[][];
+}
+
+export interface VideoShapePoint {
+  t: number;
+  width: number;
+  depth: number;
+  compactness: number;
+  lineHeight: number;
+  centreX: number;
+  centreY: number;
+}
+
+export interface VideoTeam {
+  team: number;
+  /** x of the goal line this team defends (0 or 105). */
+  ownGoalX: number;
+  metrics: Record<string, number>;
+  timeline: VideoShapePoint[];
+  heatmap: number[][];
+}
+
+export interface VideoAccuracy {
+  gradedAgainst: string;
+  recall: number;
+  precision: number;
+  mota: number;
+  idf1: number;
+  distanceErrorMedian: number;
+  topSpeedErrorMedianMs: number;
+  lineHeightErrorMedianM: number;
+}
+
+export interface VideoDetail {
+  id: string;
+  title: string;
+  source: string;
+  startSeconds: number;
+  durationSeconds: number;
+  stepSeconds: number;
+  pitchLength: number;
+  pitchWidth: number;
+  cell: number;
+  playerFields: VideoField[];
+  teamFields: VideoField[];
+  players: VideoPlayer[];
+  teams: VideoTeam[];
+  accuracy: VideoAccuracy | null;
+}

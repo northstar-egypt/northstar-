@@ -23,6 +23,7 @@ from app.models.player_submission import PlayerSubmission
 from app.models.shortlist_entry import ShortlistEntry
 from app.models.team_season_stat import TeamSeasonStat
 from app.models.user import User
+from app.models.video_analysis import VideoAnalysis
 
 __all__ = [
     "Base",
@@ -41,4 +42,5 @@ __all__ = [
     "ShortlistEntry",
     "TeamSeasonStat",
     "User",
+    "VideoAnalysis",
 ]

@@ -339,6 +339,9 @@ class SportModule:
     # A team's records, by schema_ref (models/team_season_stat.py): kept apart from `periods`,
     # which are a player's, so nothing that lists a player's records meets a team's.
     team_periods: dict[str, Period] = field(default_factory=dict)
+    # Numbers measured from match video (models/video_analysis.py): one schema per tracked
+    # player and one per team's shape. Apart from both, for the same reason.
+    video_periods: dict[str, Period] = field(default_factory=dict)
     # What a coach can tag from match video (models/match_event.py). Empty for a sport with no
     # event types yet, whose tagging screen says so.
     events: dict[str, EventType] = field(default_factory=dict)
@@ -437,9 +440,13 @@ def load_module(path: Path) -> SportModule:
     try:
         periods = {ref: _period(ref, spec) for ref, spec in raw["periods"].items()}
         team_periods = {ref: _period(ref, spec) for ref, spec in raw.get("teamPeriods", {}).items()}
+        video_periods = {ref: _period(ref, spec) for ref, spec in raw.get("videoPeriods", {}).items()}
         clash = set(periods) & set(team_periods)
         if clash:
             raise ModuleError(f"{path.name}: {sorted(clash)} is both a player and a team period")
+        clash = set(video_periods) & (set(periods) | set(team_periods))
+        if clash:
+            raise ModuleError(f"{path.name}: {sorted(clash)} is both a video period and another period")
         described = {
             stat["key"]
             for period in periods.values()
@@ -465,6 +472,7 @@ def load_module(path: Path) -> SportModule:
             periods=periods,
             events=events,
             team_periods=team_periods,
+            video_periods=video_periods,
             events_period=(raw.get("events") or {}).get("matchPeriod"),
             analyses=_analyses(path.name, (raw.get("events") or {}).get("analyses"), events),
             team_gaps=(gaps := _team_gaps(path.name, raw.get("teamGaps"), periods, team_periods,
@@ -758,6 +766,8 @@ def period_for(schema_ref: str, modules: dict[str, SportModule] | None = None) -
             return module.periods[schema_ref]
         if schema_ref in module.team_periods:
             return module.team_periods[schema_ref]
+        if schema_ref in module.video_periods:
+            return module.video_periods[schema_ref]
     return None
 
 

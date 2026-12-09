@@ -116,9 +116,13 @@ the format of SoccerTrack's `raw/<match>_keypoints.json`, kept outside the repo)
 `stats.py` turns tracks into per-player and per-team numbers; `evaluate_stats.py` grades them:
 
 ```bash
-python -m ml.vision.stats --tracks tracks.csv --pitch-map keypoints.json --out stats.json
+python -m ml.vision.stats --tracks tracks.csv --pitch-map keypoints.json --out report.json [--truth CLIP.txt]
 python -m ml.vision.evaluate_stats --truth CLIP.txt --tracks tracks.csv --pitch-map keypoints.json
 ```
+
+`report.json` is what the match video screen shows (`/video`; load it with
+`data/pipelines/video`). With `--truth` it carries that clip's measured accuracy, which the
+screen shows next to the numbers.
 
 ### Pitch map
 

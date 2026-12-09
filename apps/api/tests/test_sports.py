@@ -506,6 +506,23 @@ def test_a_module_naming_one_period_for_players_and_teams_does_not_load(tmp_path
         sports.load_module(bad)
 
 
+def test_a_video_period_reusing_another_periods_name_does_not_load(tmp_path):
+    import json
+
+    raw = json.loads(sports.default_modules_dir().joinpath("football.json").read_text(encoding="utf-8"))
+    raw["videoPeriods"]["football.team_match.v1"] = raw["videoPeriods"]["football.video_team.v1"]
+    bad = tmp_path / "football.json"
+    bad.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(sports.ModuleError, match="both a video period and another period"):
+        sports.load_module(bad)
+
+
+def test_video_numbers_are_checked_by_the_module():
+    ok = {"minutes": 1.0, "distance_m": 120.0, "metres_per_minute": 120.0, "top_speed_ms": 6.0, "sprints": 0}
+    assert sports.validate(ok, "football.video_player.v1") == []
+    assert sports.validate({**ok, "top_speed_ms": 30.0}, "football.video_player.v1") == ["top_speed_ms is above 12.5"]
+
+
 def test_football_declares_team_gap_analysis_and_table_tennis_does_not():
     registry = sports.registry()
     gaps = registry["football"].team_gaps
