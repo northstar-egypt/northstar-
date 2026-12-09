@@ -93,7 +93,7 @@ class LoginRateLimiter:
         self._email_locked_until.pop(norm_email, None)
 
     def reset(self) -> None:
-       """Clear all tracked failures and locks so each test starts clean."""
+        """Clear all tracked failures and locks so each test starts clean."""
         self._email_failures.clear()
         self._ip_failures.clear()
         self._email_locked_until.clear()
