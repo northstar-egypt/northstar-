@@ -473,6 +473,37 @@
         { "key": "xg_for_per_game", "label": "xG for per game", "numerator": ["xg_for"], "denominator": ["matches"], "format": "number" },
         { "key": "xg_against_per_game", "label": "xG against per game", "numerator": ["xg_against"], "denominator": ["matches"], "format": "number" }
       ]
+    },
+    "football.team_match.v1": {
+      "periodType": "team_match",
+      "label": "Team matches",
+      "showOnProfile": false,
+      "schema": {
+        "type": "object",
+        "required": ["goals", "xg", "shots"],
+        "additionalProperties": false,
+        "properties": {
+          "goals": { "type": "integer", "minimum": 0, "maximum": 30, "title": "Goals" },
+          "xg": { "type": "number", "minimum": 0, "maximum": 15, "title": "xG" },
+          "shots": { "type": "integer", "minimum": 0, "maximum": 80, "title": "Shots" },
+          "shots_on_target": { "type": "integer", "minimum": 0, "maximum": 60, "title": "Shots on target" },
+          "possession_pct": { "type": "number", "minimum": 0, "maximum": 100, "title": "Possession", "x-unit": "%" },
+          "attacks": { "type": "integer", "minimum": 0, "title": "Attacks" },
+          "dangerous_attacks": { "type": "integer", "minimum": 0, "title": "Dangerous attacks" },
+          "corners": { "type": "integer", "minimum": 0, "title": "Corners" },
+          "fouls": { "type": "integer", "minimum": 0, "title": "Fouls" },
+          "yellow_cards": { "type": "integer", "minimum": 0, "title": "Yellow cards" },
+          "red_cards": { "type": "integer", "minimum": 0, "title": "Red cards" },
+          "goals_first_half": { "type": "integer", "minimum": 0, "title": "Scored, 1st half" },
+          "goals_last_15": { "type": "integer", "minimum": 0, "title": "Scored, last 15 min" }
+        }
+      },
+      "invariants": [
+        { "lte": ["shots_on_target", "shots"], "message": "more shots on target than shots" },
+        { "lte": ["dangerous_attacks", "attacks"], "message": "more dangerous attacks than attacks" },
+        { "lte": ["goals_first_half", "goals"], "message": "more first-half goals than goals" },
+        { "lte": ["goals_last_15", "goals"], "message": "more late goals than goals" }
+      ]
     }
   },
   "events": {

@@ -1666,6 +1666,55 @@ shrinking last season towards the position average cuts the error from 0.106 to 
 -0.002). Scaling by the change in club strength did **not** help (0.096; -0.003 to +0.012).
 Null result, and the sample is small: one league gives about 15 movers a season.
 
+## Team rating, match by match, real data (2026-12-09)
+
+`python -m ml.run_team_rating_eval --cache-dir D:/northstar-data/footystats`. `ml/pro/team_rating.py`
+walks through the league in time order and, before every match, predicts it from earlier matches
+only: attack and defence ratings from xG with a half-life of H matches, a pull k towards average
+between seasons. H and k were tuned on 2019/20 to 2022/23 only (H = 10, k = 0); 2023/24 and
+2024/25 (760 matches) were scored once. Match insights use these expectations.
+
+| method (760 matches) | log loss | Brier |
+| --- | --- | --- |
+| class shares | 1.067 | 0.646 |
+| **ratings on xG** | **0.967** | **0.574** |
+| ratings on goals | 0.955 | 0.566 |
+| bookmakers | 0.951 | 0.564 |
+
+The xG ratings clearly beat class shares. They did **not** beat the same model on goals: xG minus
+goals is +0.012 log loss, 95% interval -0.001 to +0.026, so no difference either way, as in the
+half-season test above. The goals model comes close to the bookmakers. Calibration is weakest at
+the top: chances predicted around 50% to 60% happened about 59% to 70% of the time.
+
+## Match insights, real data (2026-12-09)
+
+`python -m ml.run_insights_eval --cache-dir D:/northstar-data/footystats`. `ml/pro/insights.py`
+writes short cards where a team is clearly better or worse than expected: chances allowed and
+created over the last 5 matches against the team rating's expectation, and over the season goals
+against xG (finishing, and goals conceded), points against the points its chances were worth, and
+late goals conceded. A card shows at |z| >= 1 and is "clear" at |z| >= 2, fixed before this
+evaluation. The question: does a card carry on, that is, is the next stretch's gap on the same side?
+
+Premier League 2019/20 to 2024/25 (5-match cards: next 5 matches; season cards: after 19 matches,
+then the rest of the season):
+
+| card | shown: carried on | clear: carried on | cases |
+| --- | --- | --- | --- |
+| defence, last 5 | 56% (139 of 250; 49% to 62%) | **65%** (34 of 52; 52% to 77%) | 720 windows |
+| attack, last 5 | 54% (128 of 236; 48% to 60%) | 59% (22 of 37; 43% to 74%) | 720 windows |
+| finishing | **79%** (44 of 56; 66% to 87%) | 86% (12 of 14) | 120 team seasons |
+| goals conceded against xG | **68%** (30 of 44; 53% to 80%) | 80% (4 of 5) | 120 |
+| points against xG points | **67%** (37 of 55; 54% to 78%) | 73% (8 of 11) | 120 |
+| late goals conceded | 43% (12 of 28; 27% to 61%) | none | 120 |
+
+Half-season cards carry on; a single 5-match card mostly does not, unless it is clear (defence
+only). Late-goal cards did **not** carry on at all. So each card in the app quotes its kind's record
+from this table, and a kind whose 95% interval does not clear one half says it describes the past
+only. The held-out seasons alone (2023/24 and 2024/25) give the same picture with wider intervals
+(the run prints them). Limits: one league; the cut-offs were not tuned, which also means they are
+not optimal; the table's numbers are copied into `TRACK_RECORD` in `ml/pro/insights.py`, so a change
+to the cards means rerunning this and updating both.
+
 ## Team gap analysis
 
 ```bash

@@ -54,7 +54,9 @@ import type {
   ScoutingReport,
   StrongestGroup,
   ClubGaps,
+  ClubInsights,
   GapOptions,
+  InsightOptions,
   NationalGaps,
   Submission,
   SubmissionInput,
@@ -270,6 +272,15 @@ export async function getGapOptions(): Promise<GapOptions> {
 export async function getClubGaps(clubId: string, season?: string | null): Promise<ClubGaps> {
   const query = season ? `?season=${encodeURIComponent(season)}` : "";
   return request<ClubGaps>(`/gaps/club/${encodeURIComponent(clubId)}${query}`);
+}
+
+export async function getInsightOptions(): Promise<InsightOptions> {
+  return request<InsightOptions>("/insights");
+}
+
+export async function getClubInsights(clubId: string, season?: string | null): Promise<ClubInsights> {
+  const query = season ? `?season=${encodeURIComponent(season)}` : "";
+  return request<ClubInsights>(`/insights/club/${encodeURIComponent(clubId)}${query}`);
 }
 
 /** Needs as group:attribute,attribute, e.g. "full_backs:crosses_per_90,tackles_per_90". */

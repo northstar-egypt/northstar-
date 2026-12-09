@@ -103,3 +103,36 @@ def test_small_helpers():
     assert t.country_code("USA") == "US" and t.country_code("Nowhere Land") is None
     assert t.POSITIONS.get("Goalkeeper") == "GK" and t.POSITIONS.get("Defender") is None
     assert t.season_span(MATCHES) == (t.day(1900000001), t.day(1900000003))
+
+
+def _full_match(**over):
+    row = {"id": 9, "status": "complete", "date_unix": 1_700_000_000, "homeID": 1, "awayID": 2,
+           "homeGoalCount": 2, "awayGoalCount": 1, "homeGoals_timings": ["12", "88"],
+           "awayGoals_timings": ["45+1"], "team_a_xg": 1.734, "team_b_xg": 0.9, "team_a_shots": 14,
+           "team_b_shots": 8, "team_a_possession": 55, "team_b_possession": 45,
+           "team_a_shotsOnTarget": 6, "team_b_shotsOnTarget": -1, "team_a_attacks": 100,
+           "team_b_attacks": 80, "team_a_dangerous_attacks": 50, "team_b_dangerous_attacks": 90}
+    row.update(over)
+    return row
+
+
+def test_team_matches_one_row_per_completed_match():
+    rows, problems = t.team_matches([_full_match(), _full_match(id=10, status="incomplete")])
+    assert problems == [] and len(rows) == 1
+    home, away = rows[0]["home"], rows[0]["away"]
+    assert home["goals"] == 2 and home["xg"] == 1.73 and home["shots"] == 14 and home["shots_on_target"] == 6
+    assert home["goals_first_half"] == 1 and home["goals_last_15"] == 1
+    assert away["goals_first_half"] == 1 and away["goals_last_15"] == 0
+
+
+def test_team_matches_leaves_unknowns_out_and_never_fills_them():
+    away = t.team_matches([_full_match()])[0][0]["away"]
+    assert "shots_on_target" not in away  # -1 in the source
+    assert "attacks" not in away and "dangerous_attacks" not in away  # 90 dangerous of 80 attacks
+    home = t.team_matches([_full_match(homeGoals_timings=["12"])])[0][0]["home"]
+    assert "goals_first_half" not in home  # one minute listed for two goals
+
+
+def test_team_matches_sets_aside_a_match_without_xg():
+    rows, problems = t.team_matches([_full_match(team_a_xg=-1)])
+    assert rows == [] and problems == ["match 9: xG, shots, possession, date or score missing"]

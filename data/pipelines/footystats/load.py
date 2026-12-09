@@ -17,7 +17,9 @@ What it writes, all with `source = 'footystats'`:
 - `performance_entry` rows in `football.season_basic.v1`, one per player and season with minutes
   played (transform.py says what is in it, and why there is no xG or passing);
 - `team_season_stat` rows in `football.team_season.v1`, one per team and season, computed from
-  the season's matches and checked against FootyStats' own totals.
+  the season's matches and checked against FootyStats' own totals;
+- `match` rows, one per completed match, each side in `football.team_match.v1` (goals, xG,
+  shots, possession, and what else FootyStats lists for the match). Match insights read them.
 
 Nothing is invented to fill a gap: a row with a missing required field, or a team season whose
 totals disagree with FootyStats', is not written, and the load report says which and why. The
@@ -50,6 +52,7 @@ from sqlalchemy.orm import Session  # noqa: E402
 from app import sports  # noqa: E402
 from app.models.consent import Consent  # noqa: E402
 from app.models.enums import ConsentPurpose, PerformanceSource  # noqa: E402
+from app.models.match import Match  # noqa: E402
 from app.models.organization import Organization  # noqa: E402
 from app.models.performance_entry import PerformanceEntry  # noqa: E402
 from app.models.player import Player  # noqa: E402
@@ -60,6 +63,7 @@ from data.pipelines.footystats import transform  # noqa: E402
 SOURCE = PerformanceSource.FOOTYSTATS.value
 SCHEMA_PLAYER = "football.season_basic.v1"
 SCHEMA_TEAM = "football.team_season.v1"
+SCHEMA_MATCH = "football.team_match.v1"
 GRANTED_BY = "footystats_api_terms"
 EGYPT = "EG"
 
@@ -99,6 +103,7 @@ def load(cache_dir: Path, database_url: str, season_ids: list[int] | None = None
     with Session(engine) as db:
         db.execute(delete(PerformanceEntry).where(PerformanceEntry.source == SOURCE))
         db.execute(delete(TeamSeasonStat).where(TeamSeasonStat.source == SOURCE))
+        db.execute(delete(Match).where(Match.source == SOURCE))
 
         # Clubs.
         existing_orgs = {o.external_ids.get("footystats_team"): o for o in db.execute(
@@ -226,6 +231,25 @@ def load(cache_dir: Path, database_url: str, season_ids: list[int] | None = None
                                       period_start=span[0], period_end=span[1], schema_ref=SCHEMA_TEAM,
                                       metrics=metrics, source=SOURCE))
                 entry["teams_written"] += 1
+            # Matches.
+            rows, problems = transform.team_matches(s["matches"])
+            entry["matches_written"], entry["matches_rejected"] = 0, list(problems)
+            for row in rows:
+                why = [f"{side}: {e}" for side in ("home", "away")
+                       for e in sports.validate(row[side], SCHEMA_MATCH, modules)]
+                if row["home_id"] not in orgs or row["away_id"] not in orgs:
+                    why.append("club not in the season's team list")
+                if why:
+                    entry["matches_rejected"].append(f"match {row['id']}: {'; '.join(why)}")
+                    continue
+                db.add(Match(sport="football", competition=s["league"], season=s["label"],
+                             kickoff=datetime.fromtimestamp(row["kickoff_unix"], tz=timezone.utc),
+                             home_organization_id=orgs[row["home_id"]].id,
+                             away_organization_id=orgs[row["away_id"]].id,
+                             home_score=row["home"]["goals"], away_score=row["away"]["goals"],
+                             schema_ref=SCHEMA_MATCH, home_metrics=row["home"], away_metrics=row["away"],
+                             source=SOURCE, external_id=str(row["id"])))
+                entry["matches_written"] += 1
             report["seasons"].append(entry)
         db.commit()
 
