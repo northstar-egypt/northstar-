@@ -1254,3 +1254,53 @@ export interface SubmittedSeasons {
   }[];
   note: string | null;
 }
+
+/* -------------------------------------------------------------- match insights */
+
+export interface InsightOptions {
+  competitions: { name: string; seasons: string[]; clubs: { id: string; name: string }[] }[];
+}
+
+export interface InsightCard {
+  key: string;
+  verdict: "better" | "worse";
+  sureness: "clear" | "worth watching";
+  z: number;
+  headline: string;
+  body: string;
+  /** Whether cards like it carried on in the evaluation (ml/README.md, "Match insights"). */
+  record: string;
+  pastOnly: boolean;
+  actual: number;
+  expected: number;
+  sample: number;
+  sampleUnit: string;
+  window: string;
+  rank: number | null;
+  of: number | null;
+}
+
+export interface InsightMatch {
+  matchId: string;
+  date: string;
+  opponent: string;
+  atHome: boolean;
+  goalsFor: number;
+  goalsAgainst: number;
+  xgFor: number;
+  xgAgainst: number;
+  /** What the team rating expected before kickoff, from earlier matches only. */
+  expectedFor: number;
+  expectedAgainst: number;
+}
+
+export interface ClubInsights {
+  club: { id: string; name: string };
+  competition: string;
+  season: string;
+  seasons: string[];
+  matchesPlayed: number;
+  window: number;
+  cards: InsightCard[];
+  recent: InsightMatch[];
+}

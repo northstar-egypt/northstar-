@@ -24,6 +24,7 @@ const scout = ROLE_IDENTITY.scout;
 const QUICK = [
   { href: "/search", label: "Search players", hint: "Describe who you are looking for" },
   { href: "/gaps", label: "Team gaps", hint: "Where a club is weak, and who fits" },
+  { href: "/insights", label: "Match insights", hint: "Where a team beats or misses expectations" },
   { href: "/explore/finishing", label: "Finishing", hint: "How shots become goals" },
   { href: "/compare", label: "Compare", hint: "Players side by side" },
 ];

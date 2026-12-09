@@ -55,6 +55,10 @@ What it writes, all with `source = 'footystats'`:
   player in that season (goalkeeper, defender, midfielder, forward), appearances, minutes, goals, assists,
   penalties, cards, clean sheets, goals conceded. Coaches and players with 0 minutes are left
   out;
+- **matches** (table `match`), one per completed match, each side in `football.team_match.v1`:
+  goals, xG, shots, possession, and shots on target, attacks, corners, fouls, cards and when the
+  goals came where FootyStats lists them. A field marked unknown is left out; a match without xG,
+  shots or possession is set aside and reported. Match insights read them;
 - **team seasons** in `football.team_season.v1`, computed from the season's completed matches
   and checked against FootyStats' own totals (matches, wins, draws, losses, goals, clean
   sheets). A team season that disagrees is not written. Set-piece goals are not published by

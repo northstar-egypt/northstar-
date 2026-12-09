@@ -244,6 +244,28 @@ Unique on (organization, competition, season, schema_ref). A player's season in 
 competition is a `PerformanceEntry` with `football.season_aggregate.v2` and `event` set to the
 competition and season.
 
+## Match
+
+One played match between two teams in a competition (decision 0012). Match insights read it
+(`ml/pro/insights.py`). Each side's statistics are a JSON payload validated by the sport module's
+`teamPeriods` (football: `football.team_match.v1`: goals, xG, shots, possession, and what else
+the source lists), so a new match statistic is a config change.
+
+| Field                | Type        | Notes                                                       |
+| -------------------- | ----------- | ----------------------------------------------------------- |
+| id                   | UUID PK     |                                                             |
+| sport                | enum        | Whose module validates the metrics.                         |
+| competition, season  | text        | As for TeamSeasonStat.                                      |
+| kickoff              | timestamptz | UTC.                                                        |
+| home_organization_id, away_organization_id | UUID FK | To Organization. Never the same club.   |
+| home_score, away_score | int       | Not negative.                                               |
+| schema_ref           | text        | The module's team period for both sides.                    |
+| home_metrics, away_metrics | JSONB | Each side's statistics.                                     |
+| source               | enum        | `footystats`, or `api` for the synthetic league.            |
+| external_id          | text, null  | The source's match id, so a reload finds it again.          |
+
+Unique on (source, external_id).
+
 ## User
 
 An account that logs into the platform. Distinct from Player: a player may or may not have a
