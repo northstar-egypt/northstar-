@@ -1679,11 +1679,20 @@ between seasons. H and k were tuned on 2019/20 to 2022/23 only (H = 10, k = 0); 
 | class shares | 1.067 | 0.646 |
 | **ratings on xG** | **0.967** | **0.574** |
 | ratings on goals | 0.955 | 0.566 |
+| **blend, half xG half goals** (added after the first run) | **0.956** | **0.566** |
 | bookmakers | 0.951 | 0.564 |
 
 The xG ratings clearly beat class shares. They did **not** beat the same model on goals: xG minus
-goals is +0.012 log loss, 95% interval -0.001 to +0.026, so no difference either way, as in the
-half-season test above. The goals model comes close to the bookmakers. Calibration is weakest at
+goals is +0.012 log loss, 95% interval -0.001 to +0.026, as in the half-season test above.
+
+The fix: xG measures chances but misses finishing and goalkeeping, which partly persist (finishing
+cards carry on 79% of the time, "Match insights" below). So the rating was rebuilt on a blend of
+xG and goals, the share of xG tuned with H and k on the tuning seasons only (0.5 chosen, H = 15,
+k = 0), then scored once. The blend is clearly better than xG alone (-0.012, 95% interval -0.021
+to -0.003) and level with goals (+0.000, -0.005 to +0.006), 0.004 behind the bookmakers. A
+Dixon-Coles correction for draws was also tried on the tuning seasons and chose no correction, so
+it is not used. What is left is information the bookmakers have and we do not: line-ups, injuries,
+transfers. Match insights keep the pure xG rating, because their cards compare xG with expected xG. Calibration is weakest at
 the top: chances predicted around 50% to 60% happened about 59% to 70% of the time.
 
 ## Match insights, real data (2026-12-09)

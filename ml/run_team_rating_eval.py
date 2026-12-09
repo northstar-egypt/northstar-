@@ -41,6 +41,7 @@ from ml.pro.team_rating import (
     ParseReport,
     Prediction,
     TuningResult,
+    blend,
     bootstrap_mean_difference,
     brier_score,
     calibration_bins,
@@ -67,6 +68,8 @@ REPORT = ("2023/24", "2024/25")
 EXPECTED_REPORT_MATCHES = 760
 HALF_LIFE_GRID = (3.0, 5.0, 8.0, 10.0, 15.0, 20.0, 30.0, 40.0, 60.0)
 PULL_GRID = tuple(round(0.1 * i, 1) for i in range(11))
+# Share of xG in the blended model (the rest is goals), tuned with H and k on the tuning seasons.
+BLEND_GRID = (0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8)
 
 
 # ------------------------------------------------------------------------ reading data
@@ -171,7 +174,18 @@ def evaluate(
         m: walk_forward(matches, tuned[m].half_life, tuned[m].pull, constants[m], m)
         for m in ("xg", "goals")
     }
+    # Added after the first run (the xG model did not beat goals): a blend of the two, tuned
+    # the same way, scored once on the same reported seasons.
+    blend_choice = min(
+        ((w, tune(blend(matches, w), fit_constants(blend(matches, w), TUNING, "xg"), "xg", TUNING,
+                  HALF_LIFE_GRID, PULL_GRID)) for w in BLEND_GRID),
+        key=lambda item: item[1].log_loss,
+    )
+    blended = blend(matches, blend_choice[0])
+    blend_run = walk_forward(blended, blend_choice[1].half_life, blend_choice[1].pull,
+                             fit_constants(blended, TUNING, "xg"), "xg")
     report_set = set(REPORT)
+    blend_preds = [p for p in blend_run[0] if p.match.season in report_set]
     xg_preds: list[Prediction] = [p for p in runs["xg"][0] if p.match.season in report_set]
     goals_preds: list[Prediction] = [p for p in runs["goals"][0] if p.match.season in report_set]
     if any(a.match is not b.match for a, b in zip(xg_preds, goals_preds, strict=True)):
@@ -188,6 +202,12 @@ def evaluate(
     n_odds = int(has_odds.sum())
     p_odds = np.array([row for row in odds_rows if row is not None], dtype=float).reshape(-1, 3)
 
+    p_blend = probability_matrix(blend_preds)
+    ll_blend, br_blend = log_loss(p_blend, y), brier_score(p_blend, y)
+    diff_blend_xg = bootstrap_mean_difference(
+        per_match_log_loss(p_blend, y), per_match_log_loss(p_xg, y), n_boot, seed)
+    diff_blend_goals = bootstrap_mean_difference(
+        per_match_log_loss(p_blend, y), per_match_log_loss(p_goals, y), n_boot, seed)
     ll_xg, br_xg = log_loss(p_xg, y), brier_score(p_xg, y)
     ll_goals, br_goals = log_loss(p_goals, y), brier_score(p_goals, y)
     ll_climate, br_climate = log_loss(p_climate, y), brier_score(p_climate, y)
@@ -223,6 +243,7 @@ def evaluate(
 
     out += ["### Settings chosen on the tuning seasons (2019/20 to 2022/23)", ""]
     out += _tuning_lines("xG model", tuned["xg"]) + _tuning_lines("Goals model", tuned["goals"])
+    out += _tuning_lines(f"Blend ({blend_choice[0]:g} xG, {1 - blend_choice[0]:g} goals)", blend_choice[1])
     for label, metric in (("xG", "xg"), ("goals", "goals")):
         c = constants[metric]
         out.append(
@@ -237,6 +258,8 @@ def evaluate(
     rows = [
         ["xG model (ours)", str(n), _fmt(ll_xg), _fmt(br_xg)],
         ["Goals model (baseline b)", str(n), _fmt(ll_goals), _fmt(br_goals)],
+        [f"Blend, {blend_choice[0]:g} xG (added after the first run)", str(n), _fmt(ll_blend),
+         _fmt(br_blend)],
         ["Class shares (baseline a)", str(n), _fmt(ll_climate), _fmt(br_climate)],
         ["Bookmakers (level to approach, baseline c)", str(n_odds), _fmt(ll_odds), _fmt(br_odds)],
     ]
@@ -259,6 +282,12 @@ def evaluate(
             ["Log loss", f"{diff_ll[0]:+.4f}", f"{diff_ll[1]:+.4f} to {diff_ll[2]:+.4f}"],
             ["Brier", f"{diff_br[0]:+.4f}", f"{diff_br[1]:+.4f} to {diff_br[2]:+.4f}"],
         ],
+    )
+    out += ["", "Blend minus xG model and blend minus goals model, log loss (negative means the blend is better):", ""]
+    out += _table(
+        ["Comparison", "Mean difference", "95% interval"],
+        [[name, f"{d[0]:+.4f}", f"{d[1]:+.4f} to {d[2]:+.4f}"]
+         for name, d in (("Blend minus xG", diff_blend_xg), ("Blend minus goals", diff_blend_goals))],
     )
     out += [""]
 

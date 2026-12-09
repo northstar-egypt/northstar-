@@ -44,7 +44,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any, Literal
 
@@ -171,6 +171,20 @@ def parse_matches(
         )
     report = ParseReport(n_rows, not_complete, malformed, missing_xg, len(matches), without_odds)
     return matches, report
+
+
+def blend(matches: Sequence[Match], xg_weight: float) -> list[Match]:
+    """Matches whose "xG" is xg_weight * xG + (1 - xg_weight) * goals, to rate on with metric "xg".
+
+    xG measures the chances a team makes and allows; goals also carry finishing and goalkeeping,
+    which partly persist. A blend uses both (ml/README.md, "Team rating, match by match")."""
+    if not 0.0 <= xg_weight <= 1.0:
+        raise ValueError("xg_weight must be between 0 and 1")
+    return [
+        replace(m, home_xg=xg_weight * m.home_xg + (1 - xg_weight) * m.home_goals,
+                away_xg=xg_weight * m.away_xg + (1 - xg_weight) * m.away_goals)
+        for m in matches
+    ]
 
 
 def season_label_from_start(first_kickoff_unix: int) -> str:
