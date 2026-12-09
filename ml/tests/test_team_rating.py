@@ -408,3 +408,15 @@ def test_outcome_array_matches_results() -> None:
     constants = league_constants(matches)
     predictions, _ = walk_forward(matches, 10, 0.3, constants, "xg")
     assert outcome_array(predictions).tolist() == [p.match.result for p in predictions]
+
+
+def test_blend_mixes_xg_and_goals() -> None:
+    from ml.pro.team_rating import blend
+
+    m = Match("S1", 1, 1, 2, 3, 0, 1.0, 0.5)
+    (half,) = blend([m], 0.5)
+    assert (half.home_xg, half.away_xg) == pytest.approx((2.0, 0.25))
+    assert blend([m], 1.0)[0] == m
+    assert (blend([m], 0.0)[0].home_xg, blend([m], 0.0)[0].away_xg) == (3, 0)
+    with pytest.raises(ValueError):
+        blend([m], 1.5)
