@@ -108,3 +108,57 @@ Clip: "Amateurfussball Torschuss von oben" (Wikimedia Commons, CC BY-SA 4.0, Max
 Schoenherr), 4K drone straight above, players about 30 px tall, 10 seconds at 5 fps: 9 to 13
 boxes a frame for about 11 people, 11 steady tracks, 14 short fragments in a goalmouth crowd,
 no boxes on goals or bikes. No answer key, so not graded.
+
+## Pitch metres and match stats
+
+`pitch.py` maps pixels to metres from points marked once per camera (JSON `"(x,y)": [u, v]`,
+the format of SoccerTrack's `raw/<match>_keypoints.json`, kept outside the repo).
+`stats.py` turns tracks into per-player and per-team numbers; `evaluate_stats.py` grades them:
+
+```bash
+python -m ml.vision.stats --tracks tracks.csv --pitch-map keypoints.json --out stats.json
+python -m ml.vision.evaluate_stats --truth CLIP.txt --tracks tracks.csv --pitch-map keypoints.json
+```
+
+### Pitch map
+
+A homography plus a thin-plate spline on what it leaves over, because the stitched panorama
+bends straight lines. Error in metres at marked points left out of the fit (clip 118577, 65 points):
+
+| fit | median | 90th pct | worst |
+| --- | --- | --- | --- |
+| homography alone, each point left out | 6.5 | 10.2 | 14.3 |
+| **homography + spline, each point left out** | **1.1** | **3.6** | **7.3** |
+| homography + spline, fitted on 14 corner and box points only | 5.2 | 7.5 | 9.6 |
+| fitted on 118577, used on 118578 (same camera, another match) | 0.3 | 1.0 | 2.7 |
+| fitted on 118577, used on 132877 | 1.1 | 2.2 | 2.8 |
+
+So a fixed camera needs one careful setup (points along every line), then holds across matches.
+A quick four-corner setup is not enough for speeds or shape.
+
+### Stats against the hand-drawn boxes
+
+Per player: distance, metres per minute, top speed, sprints (at least 1 s above 7 m/s), heatmap.
+Per team and frame: width, depth, compactness, defensive-line height (deepest outfield player to
+own goal line). Both sides use the same pitch map, smoothing and 5 frames a second, so this
+measures what detection and tracking cost. First minute of each clip, tracks from `track.py`:
+
+| | 118577 | 118578 | 132877 |
+| --- | --- | --- | --- |
+| distance per labelled player, median error | 1.6% | 1.9% | 2.5% |
+| distance, 90th percentile error | 9.5% | 10.8% | 10.6% |
+| top speed, median error | 0.14 m/s | 0.09 m/s | 0.07 m/s |
+| distance per our track (identity mistakes included), median error | 1.5% | 2.5% | 2.2% |
+| team width / depth, median error | 0.20 / 0.07 m | 0.86 / 0.28 m | 0.31 / 0.17 m |
+| defensive-line height, median error | 0.02 m | 0.12 m | 0.05 m |
+
+Caveats:
+- **Smoothing sets the level, and nothing here measures it independently.** Even the hand-drawn
+  boxes jitter: unsmoothed at 25 frames a second they give top speeds of 26 to 47 m/s. With 1 s
+  smoothing the labelled players run 129 to 140 m a minute with a median top speed of 6 to 8 m/s;
+  with 2 s, 118 to 129 m and 5 to 6 m/s, in line with published match data. 2 s is the default,
+  chosen on that physical ground, not on a measurement. GPS or provider tracking would settle it.
+- The far corner is the weak spot: a few pixels there are metres, so paths zig-zag and a far
+  sprint can be overstated.
+- Team labels for the hand-drawn players come from our own split (the labels carry no teams), and
+  the 132877 tracks include the team-split fix from #167.
