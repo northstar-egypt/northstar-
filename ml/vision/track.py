@@ -62,16 +62,33 @@ def two_teams(colours: dict[int, np.ndarray], weights: dict[int, float] | None =
     brightness follows sun and shade across the pitch more than it follows the shirt.
 
     Every pair of tracks is tried as the two starting centres and the split with the smallest
-    within-group spread wins, each track weighted by its length (`weights`, default 1). Seeding
-    from the two most extreme colours let one odd shirt, a goalkeeper, take a group alone."""
+    within-group spread wins, each track weighted by its length (`weights`, default 1). If one
+    group holds under 20% of the weight it is an odd shirt (a goalkeeper in yellow), not a team:
+    it is set aside and the split is fitted again on the rest, at most twice. Every track is
+    then given the nearer of the two centres."""
     ids = [t for t, c in colours.items() if np.isfinite(c).all()]
     if len(ids) < 2:
         return {t: 0 for t in ids}
     x = np.array([colours[t][1:] for t in ids], dtype=float)
     w = np.array([(weights or {}).get(t, 1.0) for t in ids], dtype=float)
+    keep = np.ones(len(ids), dtype=bool)
+    for _ in range(3):
+        centres = _two_means(x[keep], w[keep])
+        label = np.argmin(((x[:, None, :] - centres[None]) ** 2).sum(-1), axis=1)
+        share = [w[keep][label[keep] == k].sum() / w[keep].sum() for k in (0, 1)]
+        if min(share) >= 0.2 or keep.sum() - (label[keep] == int(np.argmin(share))).sum() < 2:
+            break
+        keep &= label != int(np.argmin(share))
+    if label[0] != 0:  # stable naming: the first track's group is team 0
+        label = 1 - label
+    return dict(zip(ids, label.tolist()))
+
+
+def _two_means(x: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """Weighted k-means (k = 2), every pair of points tried as seeds; the tightest split's centres."""
     best: tuple[float, np.ndarray] | None = None
-    for i in range(len(ids)):
-        for j in range(i + 1, len(ids)):
+    for i in range(len(x)):
+        for j in range(i + 1, len(x)):
             if np.allclose(x[i], x[j]):
                 continue
             centres = x[[i, j]]
@@ -84,11 +101,8 @@ def two_teams(colours: dict[int, np.ndarray], weights: dict[int, float] | None =
                 centres = new
             spread = float((w * ((x - centres[label]) ** 2).sum(-1)).sum())
             if best is None or spread < best[0] - 1e-9:
-                best = (spread, label.copy())
-    label = best[1] if best is not None else np.zeros(len(ids), dtype=int)
-    if label[0] != 0:  # stable naming: the first track's group is team 0
-        label = 1 - label
-    return dict(zip(ids, label.tolist()))
+                best = (spread, centres)
+    return best[1] if best is not None else np.array([x[0], x[0]])
 
 
 def roles(colours: dict[int, np.ndarray], lengths: dict[int, float], mean_x: dict[int, float],

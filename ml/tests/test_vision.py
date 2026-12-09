@@ -72,6 +72,16 @@ def test_two_teams_is_not_taken_over_by_a_goalkeeper() -> None:
     assert teams[1] != teams[11]
 
 
+def test_two_teams_sets_aside_a_keeper_whose_shirt_is_far_from_both() -> None:
+    # Lab, from SoccerTrack clip 132877: blue and white differ mostly in brightness, only a
+    # little in hue, so a yellow goalkeeper is the most different shirt by hue.
+    blue = {i: np.array([90.0, 135 + i % 3, 95 + i % 4]) for i in range(1, 11)}
+    white = {i: np.array([180.0, 133 + i % 2, 109 + i % 2]) for i in range(11, 21)}
+    teams = two_teams({**blue, **white, 21: np.array([149.0, 122, 174])})
+    assert len({teams[i] for i in blue}) == 1 and len({teams[i] for i in white}) == 1
+    assert teams[1] != teams[11]
+
+
 def test_shirt_colour_ignores_grass() -> None:
     cv2 = pytest.importorskip("cv2")  # optional: ml/vision/requirements.txt, not installed in CI
 
