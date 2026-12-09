@@ -405,6 +405,32 @@ def forwards(db, world, only):
     return players
 
 
+
+def move_to_region(db, players, region: str):
+    """Move players to a new club in `region` (an ISO 3166-2:EG code), ending nothing: their
+    current affiliation is pointed at the new club, which is where `explore.in_region` looks."""
+    from sqlalchemy import select
+
+    from app.models.organization import Organization
+    from app.models.player_organization import PlayerOrganization
+
+    club = Organization(
+        id=uuid.uuid4(), name=f"Test Club {region}", type="academy", sport="football", country="EG",
+        region=region,
+    )
+    db.add(club)
+    db.flush()
+    for player in players:
+        link = db.execute(
+            select(PlayerOrganization).where(
+                PlayerOrganization.player_id == player.id, PlayerOrganization.end_date.is_(None)
+            )
+        ).scalars().one()
+        link.organization_id = club.id
+    db.flush()
+    return club
+
+
 def _min_cohort() -> int:
     from app.services.cohort import MIN_COHORT
 
