@@ -61,6 +61,16 @@ def test_two_teams_by_hue_not_brightness() -> None:
     assert teams[1] == teams[2] != teams[3]
 
 
+def test_two_teams_is_not_taken_over_by_a_goalkeeper() -> None:
+    # Lab, from SoccerTrack clip 118578: white shirts, blue shirts and one red goalkeeper.
+    white = {i: np.array([240.0, 123 + i % 3, 122 + i % 2]) for i in range(1, 11)}
+    blue = {i: np.array([110.0, 135 + i % 4, 80 + 3 * (i % 5)]) for i in range(11, 21)}
+    keeper = {21: np.array([134.0, 181, 138])}
+    teams = two_teams({**white, **blue, **keeper})
+    assert len({teams[i] for i in white}) == 1 and len({teams[i] for i in blue}) == 1
+    assert teams[1] != teams[11]
+
+
 def test_shirt_colour_ignores_grass() -> None:
     import cv2
 

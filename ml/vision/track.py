@@ -57,20 +57,37 @@ def shirt_colour(frame: np.ndarray, box: np.ndarray) -> np.ndarray:
     return np.median(lab[keep], axis=0) if keep.sum() >= 3 else np.full(3, np.nan)
 
 
-def two_teams(colours: dict[int, np.ndarray]) -> dict[int, int]:
+def two_teams(colours: dict[int, np.ndarray], weights: dict[int, float] | None = None) -> dict[int, int]:
     """Track -> 0 or 1 by k-means (k = 2) on the tracks' shirt colour, hue only (Lab a and b):
-    brightness follows sun and shade across the pitch more than it follows the shirt."""
+    brightness follows sun and shade across the pitch more than it follows the shirt.
+
+    Every pair of tracks is tried as the two starting centres and the split with the smallest
+    within-group spread wins, each track weighted by its length (`weights`, default 1). Seeding
+    from the two most extreme colours let one odd shirt, a goalkeeper, take a group alone."""
     ids = [t for t, c in colours.items() if np.isfinite(c).all()]
     if len(ids) < 2:
         return {t: 0 for t in ids}
     x = np.array([colours[t][1:] for t in ids], dtype=float)
-    centres = x[[int(np.argmin(x[:, 0])), int(np.argmax(x[:, 0]))]]
-    for _ in range(50):
-        label = np.argmin(((x[:, None, :] - centres[None]) ** 2).sum(-1), axis=1)
-        new = np.array([x[label == k].mean(0) if (label == k).any() else centres[k] for k in (0, 1)])
-        if np.allclose(new, centres):
-            break
-        centres = new
+    w = np.array([(weights or {}).get(t, 1.0) for t in ids], dtype=float)
+    best: tuple[float, np.ndarray] | None = None
+    for i in range(len(ids)):
+        for j in range(i + 1, len(ids)):
+            if np.allclose(x[i], x[j]):
+                continue
+            centres = x[[i, j]]
+            for _ in range(50):
+                label = np.argmin(((x[:, None, :] - centres[None]) ** 2).sum(-1), axis=1)
+                new = np.array([np.average(x[label == k], axis=0, weights=w[label == k])
+                                if (label == k).any() else centres[k] for k in (0, 1)])
+                if np.allclose(new, centres):
+                    break
+                centres = new
+            spread = float((w * ((x - centres[label]) ** 2).sum(-1)).sum())
+            if best is None or spread < best[0] - 1e-9:
+                best = (spread, label.copy())
+    label = best[1] if best is not None else np.zeros(len(ids), dtype=int)
+    if label[0] != 0:  # stable naming: the first track's group is team 0
+        label = 1 - label
     return dict(zip(ids, label.tolist()))
 
 
@@ -126,7 +143,8 @@ def run(video: str, model: str, fps: float, seconds: float | None,
         frame_no += 1
     if cache and not cached:
         np.savez_compressed(cache, **store)
-    teams = two_teams({t: np.nanmedian(c, axis=0) for t, c in colours.items()})
+    teams = two_teams({t: np.nanmedian(c, axis=0) for t, c in colours.items()},
+                      {t: float(len(c)) for t, c in colours.items()})
     for r in rows:
         r["team"] = teams.get(r["track"], -1)
     stats = {"frames_read": frame_no, "frames_searched": len({r["frame"] for r in rows}),
