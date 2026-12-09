@@ -1,3 +1,9 @@
 # Optional: only for the video spike (ml/vision). Not needed by the app or CI.
+# Keep it in its own environment (outside the repo): the GPU build of ONNX Runtime replaces the
+# plain one, which the API's embedding model also uses.
 opencv-python-headless>=4.10
-onnxruntime>=1.18
+scipy>=1.11
+numpy>=1.26
+# Pick one: plain CPU, or the graphics card through DirectX on Windows (any GPU, no CUDA install).
+# onnxruntime>=1.18
+onnxruntime-directml>=1.18
