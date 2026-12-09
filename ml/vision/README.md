@@ -29,16 +29,37 @@ players (no referees). Clip 118577 (training group), first minute, searched at 5
 | + drop boxes cut by a tile edge, + pitch outline | 0.952 | 0.863 | 87 | 0.788 | 0.747 |
 | + shirt colour in the tracker, tuned gate and thresholds | 0.952 | 0.893 | 61 | 0.828 | 0.841 |
 
-Team split: the 22 labelled players come out 11 and 11, and 99.2% of each player's boxes carry
-their usual team. The first version split them 19 and 3: it read the middle of the box, mostly
-grass on thin far players, and split on brightness, which follows sun and shade. It now reads
-the upper body without green pixels and splits on hue only. The tracker keeps the plain
-box-middle colour, which tracked better (IDF1 0.841 against 0.783 with the shirt reading).
+### Test clip, nothing tuned on it
+
+Clip 118578 (test group): same ground and camera, but a night match under floodlights, blue
+against white. Same settings and the same pitch outline, first minute, 6,622 player boxes.
+
+| clip | recall | precision | ID switches | MOTA | IDF1 |
+| --- | --- | --- | --- | --- | --- |
+| 118577, tuned on it | 0.952 | 0.893 | 61 | 0.828 | 0.841 |
+| **118578, test** | **0.932** | **0.814** | **97** | **0.705** | **0.804** |
+
+The test clip is the number to quote. It drops most in precision (night, a referee in black).
+
+### Team split
+
+| version | 118577 | 118578 |
+| --- | --- | --- |
+| middle of the box, all of Lab, seeded at extremes | 19 / 3 | not run |
+| upper body without grass, hue only, seeded at extremes | 11 / 11 | 21 / 1 (failed) |
+| + every pair tried as seeds, smallest spread wins | 10 / 12 | 10 / 12 |
+
+In the last row all 20 outfield players are on the right team in both clips (checked by shirt
+colour per labelled player), and each player keeps one team in over 99% of boxes. The two
+goalkeepers wear neither team's colour and both land in one group; giving each keeper to the
+team whose goal they stand in is the next step. Honest note: the seeding fix was made after the
+test clip's 21 / 1 failure (the red goalkeeper took a group alone), so the team split is no
+longer an untouched test result there; clip 132877 would be a clean check. Tracking numbers are
+untouched by it.
 
 Caveats:
-- Every setting was tuned on this one minute. The number to quote comes from a clip in the
-  test group (118578 or 132877), not yet run.
-- The referee is not labelled, so every referee box counts as false (most of the precision left).
+- The referee is not labelled, so every referee box counts as false. Next fix: a referee and
+  keeper filter, tracks whose shirt matches neither team.
 - Speed: about 6 s per 4K frame on CPU, so 90 minutes at 5 fps is about 45 hours. ONNX Runtime on
   the GPU is the next fix.
 
