@@ -80,6 +80,25 @@ reads dark. Honest notes:
   118578 is no longer an untouched test; clip 132877 is the clean check.
 - Which team a keeper joins (the team standing nearer that goal on average) cannot be graded:
   the labels carry no teams.
+### Clean check on clip 132877
+
+Clip 132877 (test group, never looked at before this run): daytime, blue against white, same
+camera and outline. Settings frozen as in #166.
+
+| clip 132877 | recall | precision | ID switches | MOTA | IDF1 | team split (22 players) |
+| --- | --- | --- | --- | --- | --- | --- |
+| without roles | 0.947 | 0.843 | 111 | 0.753 | 0.760 | 21 / 1 (failed) |
+| **with roles, as frozen: the clean number** | **0.947** | **0.870** | **106** | **0.789** | **0.773** | 21 / 1 (failed) |
+| + odd-shirt group set aside, then refit (made after seeing this clip) | 0.946 | 0.994 | 100 | 0.925 | 0.827 | 10 / 10 + one keeper each |
+
+The team split failed: here blue and white differ mostly in brightness, which the split leaves
+out, and only a little in hue, so the yellow goalkeeper was the most different shirt and took a
+group alone (the every-pair seeding from 118578 did not prevent it). Fix: a group holding under
+20% of the players is an odd shirt, not a team; it is set aside and the split refitted. With the
+teams right, the official filter works too (staff by the touchline no longer sit inside a team
+that blends blue and white). Clips 118577 and 118578 do not change at all. Clip 132877 is now
+seen; the challenge group (128057, 132831) is the next clean check.
+
 - Speed: about 6 s per 4K frame on CPU, so 90 minutes at 5 fps is about 45 hours. ONNX Runtime on
   the GPU is the next fix.
 
