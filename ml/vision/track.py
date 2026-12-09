@@ -5,8 +5,8 @@
 
 Linking uses ml/vision/tracker.py. Each track gets a team by shirt colour: the upper body of
 each box, without grass, is taken over the track and the tracks are split into two groups by
-k-means on hue (a third, small group, such as referees, is a later step). Writes one row per track
-and frame: frame, seconds, track, team, x1, y1, x2, y2, score. Clips and outputs stay outside
+k-means on hue; then roles() marks goalkeepers and officials by an odd shirt and where they stand. Writes one row per track
+and frame: frame, seconds, track, role (player, keeper or official), team, x1, y1, x2, y2, score. Clips and outputs stay outside
 the repository.
 """
 
@@ -91,6 +91,69 @@ def two_teams(colours: dict[int, np.ndarray], weights: dict[int, float] | None =
     return dict(zip(ids, label.tolist()))
 
 
+def roles(colours: dict[int, np.ndarray], lengths: dict[int, float], mean_x: dict[int, float],
+          teams: dict[int, int], odd: float = 4.0, floor: float = 3.0) -> dict[int, tuple[str, int]]:
+    """Track -> (role, team): ("player", 0 or 1), ("keeper", 0 or 1) or ("official", -1).
+
+    - Odd shirt: more than `odd` team spreads from both teams' shirt colour (weighted median of
+      the team's tracks), each Lab axis scaled by that team's own spread on it (at least `floor`).
+      Hue alone cannot tell a referee in black from a team in grey, and one fixed radius either
+      cuts blue shirts that vary in hue at night or keeps dark staff by the touchline.
+    - Keeper: at each end (mean_x, 0 to 1 along the pitch, outside the middle third) the
+      longest odd track, plus odd tracks there with nearly the same colour (a keeper's track
+      broken in two). The keeper joins the team whose players stand nearer that end on average:
+      a guess, since the labels we grade on carry no teams.
+    - Every other odd track (referee, someone on the touchline) is an official, not a player.
+    """
+    ids = [t for t in teams if t in colours and np.isfinite(colours[t]).all()]
+    out = {t: ("player", teams[t]) for t in teams}
+    if not ids:
+        return out
+
+    def centre(group: list[int]) -> np.ndarray:
+        x = np.array([colours[t] for t in group])
+        w = np.array([lengths.get(t, 1.0) for t in group])
+        order = np.argsort(x, axis=0)
+        cum = np.cumsum(w[order], axis=0)
+        half = np.argmax(cum >= w.sum() / 2, axis=0)
+        return np.array([x[order[half[d], d], d] for d in range(3)])
+
+    centres = {k: centre([t for t in ids if teams[t] == k]) for k in (0, 1) if any(teams[t] == k for t in ids)}
+    # Each team's spread per colour axis (weighted median absolute deviation, at least `floor`):
+    # under floodlights one kit varies in hue, another in brightness, so one radius fits neither.
+    spread = {}
+    for k, c in centres.items():
+        group = [t for t in ids if teams[t] == k]
+        dev = np.abs(np.array([colours[t] for t in group]) - c)
+        w = np.array([lengths.get(t, 1.0) for t in group])
+        order = np.argsort(dev, axis=0)
+        half = np.argmax(np.cumsum(w[order], axis=0) >= w.sum() / 2, axis=0)
+        spread[k] = np.maximum([dev[order[half[d], d], d] for d in range(3)], floor)
+    gap = {(t, k): float(np.linalg.norm((colours[t] - c) / spread[k])) for t in ids for k, c in centres.items()}
+    odd_ids = [t for t in ids if all(gap[(t, k)] > odd for k in centres)]
+    side = {k: np.average([mean_x[t] for t in ids if teams[t] == k and t not in odd_ids],
+                          weights=[lengths.get(t, 1.0) for t in ids if teams[t] == k and t not in odd_ids])
+            for k in centres if any(teams[t] == k and t not in odd_ids for t in ids)}
+    for end, outer in ((0.0, lambda x: x < 1 / 3), (1.0, lambda x: x > 2 / 3)):
+        here = [t for t in odd_ids if outer(mean_x.get(t, 0.5))]
+        if not here:
+            continue
+        keeper = max(here, key=lambda t: lengths.get(t, 0.0))
+        team = min(side, key=lambda k: abs(side[k] - end)) if side else -1
+        for t in here:
+            if t == keeper or np.linalg.norm(colours[t] - colours[keeper]) <= 10.0:
+                out[t] = ("keeper", team)
+    for t in odd_ids:
+        if out[t][0] != "keeper":
+            out[t] = ("official", -1)
+    if len(side) == 2:  # two keepers on one team means the side guess failed: say nothing
+        kept = {t: r for t, r in out.items() if r[0] == "keeper"}
+        if len({r[1] for r in kept.values()}) == 1 and len({round(mean_x[t]) for t in kept}) == 2:
+            for t in kept:
+                out[t] = ("keeper", -1)
+    return out
+
+
 def on_pitch(boxes: np.ndarray, pitch: np.ndarray | None, margin: float = 10.0) -> np.ndarray:
     """True for boxes whose feet (bottom centre) are inside the pitch outline, or within
     `margin` pixels of it, so a player on the line counts. No outline: every box counts."""
@@ -143,10 +206,19 @@ def run(video: str, model: str, fps: float, seconds: float | None,
         frame_no += 1
     if cache and not cached:
         np.savez_compressed(cache, **store)
-    teams = two_teams({t: np.nanmedian(c, axis=0) for t, c in colours.items()},
-                      {t: float(len(c)) for t, c in colours.items()})
+    shirts = {t: np.nanmedian(c, axis=0) for t, c in colours.items()}
+    lengths = {t: float(len(c)) for t, c in colours.items()}
+    teams = two_teams(shirts, lengths)
+    if pitch is not None:
+        left, right = float(pitch[:, 0].min()), float(pitch[:, 0].max())
+    else:
+        left, right = 0.0, float(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 1.0)
+    feet: dict[int, list[float]] = defaultdict(list)
     for r in rows:
-        r["team"] = teams.get(r["track"], -1)
+        feet[r["track"]].append(((r["x1"] + r["x2"]) / 2 - left) / max(right - left, 1.0))
+    role = roles(shirts, lengths, {t: float(np.mean(v)) for t, v in feet.items()}, teams)
+    for r in rows:
+        r["role"], r["team"] = role.get(r["track"], ("player", -1))
     stats = {"frames_read": frame_no, "frames_searched": len({r["frame"] for r in rows}),
              "tracks": len(colours), "seconds_taken": round(time.time() - started, 1)}
     return rows, stats
@@ -169,7 +241,7 @@ def main(argv: list[str] | None = None) -> int:
     pitch = np.array(json.loads(args.pitch.read_text()), dtype=float) if args.pitch else None
     rows, stats = run(args.video, args.model, args.fps, args.seconds, region,  # type: ignore[arg-type]
                       pitch, args.cache)
-    fields = ["frame", "seconds", "track", "team", "x1", "y1", "x2", "y2", "score"]
+    fields = ["frame", "seconds", "track", "role", "team", "x1", "y1", "x2", "y2", "score"]
     with args.out.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields)
         writer.writeheader()

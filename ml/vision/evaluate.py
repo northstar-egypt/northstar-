@@ -51,6 +51,8 @@ def read_tracks(path: str) -> dict[int, list[tuple[int, np.ndarray]]]:
     out: dict[int, list] = defaultdict(list)
     with open(path, encoding="utf-8") as handle:
         for r in csv.DictReader(handle):
+            if r.get("role") == "official":  # we say it is not a player, so it is not claimed as one
+                continue
             box = np.array([float(r[k]) for k in ("x1", "y1", "x2", "y2")])
             out[int(r["frame"])].append((int(r["track"]), box))
     return out
