@@ -933,7 +933,8 @@ learner is kept, tested and runnable, and is not wired into `write_flags.py`.
 > their thresholds chosen again, with the same protocol and no setting changed. "What the new
 > generator changed", near the end of this section, has the numbers before and after. The one
 > that changes a conclusion: for age misrepresentation, boosting without stated age used to make
-> more false accusations than the rule, and now makes fewer.
+> more false accusations than the rule, and now makes fewer. Named as a candidate and run once on
+> seeds never used, though, it met neither of its criteria ("The named candidate", below).
 
 ```bash
 python -m ml.challengers.learned calibrate    # fit on seeds 2000 to 2049, thresholds on 101, 202, 303
@@ -941,6 +942,8 @@ python -m ml.challengers.learned calibrate --drop stated_age   # the same models
 python -m ml.challengers.learned report       # the 20 reported seeds, both thresholds files
 python -m ml.challengers.learned report --performance-follows-maturity
 python -m ml.challengers.learned explain      # what drives each model, on the calibration seeds
+python -m ml.challengers.learned confirm      # the named candidate, once, on seeds 4001 to 4020
+python -m ml.challengers.learned confirm --performance-follows-maturity
 ```
 
 **Question.** Does a model trained on the rules' own features, with the generator's answer key
@@ -1211,11 +1214,66 @@ only the data is new. Boosting at its "no more flags" threshold:
 - **It still does not go into the app.** The condition set on 2026-11-22 was that it must not
   falsely accuse more 13 to 15 year olds of lying about their age than the rule does. The full
   model still does (10 against 7). **The model without stated age now meets that condition (6
-  against 7), and this section does not propose it.** It was built to explain the full model,
-  not as a candidate, and choosing it because of the table above would be choosing on the
-  reported seeds. Proposing it needs three things first: naming it as the candidate in advance,
-  a run on seeds that have never been reported, and the lead's decision. Until then the rules
-  stay, and this section is the measured alternative.
+  against 7) on the reported seeds, but it was built to explain the full model, not as a
+  candidate.** So it was named as one in advance and run once on seeds never used, and there it
+  did not meet the condition (7 against 5) or beat the rule (below). The rules stay, and this
+  section is the measured alternative.
+
+**The named candidate, on seeds never used** (asked for in review of #135, 2026-12-05). On the
+reported seeds the model without stated age met the condition for revisiting a model, but it was
+the ablation, and choosing it from that table would have been choosing on the reported seeds. So
+it was named first, in `ml/challengers/learned_candidate.json`: age misrepresentation, boosting
+without stated age, "no more flags" at its frozen 0.90; the seeds it is judged on, 4001 to 4020,
+which nothing else uses; and two criteria, judged by `verdict` in `ml/challengers/learned.py`.
+All of it was committed and pushed before any of those seeds was generated. Before naming it,
+`calibrate` on that day's main reproduced both thresholds files exactly. Then `confirm` ran once
+in each world, 180 planted cheats each:
+
+| | caught | false accusations | F1 | datasets won / lost / tied | F1 gain | false accusations gained | false accusations at 13 to 15 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| v2 rule | 102 | 31 | 0.652 | | | | 5 |
+| **candidate** (boosting without stated age, 0.90) | 95 | 21 | 0.642 | 6 / 11 / 3 | -0.053 to +0.035 | -18 to -2 | 7 |
+| *what-if:* v2 rule | 96 | 64 | 0.565 | | | | 23 |
+| *what-if:* candidate | 84 | 44 | 0.545 | 9 / 8 / 3 | -0.068 to +0.024 | -35 to -6 | 24 |
+
+| criterion, as named | ordinary world | what-if |
+| --- | --- | --- |
+| no more false accusations at 13 to 15 than the rule | **not met** (7 against the rule's 5) | **not met** (24 against the rule's 23) |
+| a higher F1 than the rule and no more false accusations | **not met** (F1 0.642 against 0.652; 21 false accusations against 31) | **not met** (F1 0.545 against 0.565; 44 false accusations against 64) |
+
+By stated age and gender, caught of planted, then false accusations:
+
+| | 11 to 13 | 13 to 15 | 15 to 17 | 17+ | female | male |
+| --- | --- | --- | --- | --- | --- | --- |
+| v2 rule | 36/62, 4 | 42/68, 5 | 19/25, 19 | 5/25, 3 | 0/9, 2 | 102/171, 29 |
+| candidate | 37/62, 2 | 40/68, 7 | 12/25, 11 | 6/25, 1 | 1/9, 2 | 94/171, 19 |
+| *what-if:* v2 rule | 36/62, 8 | 41/68, 23 | 17/25, 32 | 2/25, 1 | 1/9, 1 | 95/171, 63 |
+| *what-if:* candidate | 39/62, 8 | 33/68, 24 | 9/25, 11 | 3/25, 1 | 1/9, 1 | 83/171, 43 |
+
+Relative age (`ml/evaluation/fairness.py`, pooled), the share of honest children falsely accused
+in each birth quarter:
+
+| false accusation rate by birth quarter | Jan to Mar (oldest) | Apr to Jun | Jul to Sep | Oct to Dec (youngest) | difference by quarter |
+| --- | --- | --- | --- | --- | --- |
+| v2 rule | 0.4% | 0.4% | 1.2% | 1.2% | p = 0.067 |
+| candidate | 0.3% | 0.3% | 1.0% | 0.6% | p = 0.174 |
+| *what-if:* v2 rule | 1.7% | 1.5% | 1.4% | 2.0% | p = 0.749 |
+| *what-if:* candidate | 1.1% | 0.7% | 1.4% | 1.3% | p = 0.534 |
+
+Neither the rule nor the candidate differs detectably by birth quarter, in either world.
+
+What it says:
+
+- **The result on the reported seeds did not hold up.** There, this model met the condition (6
+  false accusations at 13 to 15 against 7) with a higher F1 than the rule (0.706 against 0.650).
+  On new seeds it meets neither criterion, in either world. Naming it first is what shows this.
+- What did hold is fewer false accusations in total: 21 against 31 (interval -18 to -2), and 44
+  against 64 in the what-if world (-35 to -6); 8 of the 10 fewer are at 15 to 17 (11 against
+  19). It pays in cheats caught (95 against 102; 12 of 25 at 15 to 17 against 19), so its F1 is
+  no better (gain -0.053 to +0.035) and it lost 11 of the 20 datasets to the rule.
+- At 13 to 15 the two differ by one or two accusations either way (7 against 5 here, 6 against
+  7 on the reported seeds), over 20 datasets: counts this small do not tell the two apart.
+- So it is not proposed, and the rules stay. The candidate file is kept as it was committed.
 
 **Limits.**
 
@@ -1270,7 +1328,8 @@ design, not model complexity, is the constraint. Given labels, supervised boosti
 detector rules overall, and the same evaluation design shows how much of that is the generator:
 without stated age it keeps 61% of the late-bloomer F1 gain and 48% of the age-fraud one
 (refitted 2026-11-29; on the generator before football skills, 55% and 69%, and there the
-age-fraud model without stated age made more false accusations than the rule).
+age-fraud model without stated age made more false accusations than the rule). Named as a
+candidate and run once on seeds never used, that model met neither of its criteria.
 
 ## Table tennis rating
 

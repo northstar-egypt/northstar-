@@ -414,6 +414,22 @@ def test_the_commands_run_end_to_end_on_generated_datasets(tmp_path):
     with pytest.raises(ValueError, match="two roles"):
         learned.main(["report", "--thresholds", str(frozen_path), "--seeds", "101"])
 
+    ablated = json.loads(ablation_path.read_text(encoding="utf-8"))
+    point = next(p for p in learned.OPERATING_POINTS
+                 if ablated["models"]["age_fraud"]["boosting"]["thresholds"][p] is not None)
+    candidate_path, confirm_path = tmp_path / "candidate.json", tmp_path / "confirm.json"
+    candidate_path.write_text(json.dumps({
+        "detector": "age_fraud", "model": "boosting", "dropped": ["stated_age"], "operating_point": point,
+        "threshold": ablated["models"]["age_fraud"]["boosting"]["thresholds"][point],
+        "thresholds_file": ablation_path.name, "seeds": [9],
+    }), encoding="utf-8")
+    assert learned.main(["confirm", "--candidate", str(candidate_path), "--performance-follows-maturity",
+                         "--json", str(confirm_path)]) == 0
+    assert players.PERFORMANCE_FOLLOWS_MATURITY is False
+    confirmed = json.loads(confirm_path.read_text(encoding="utf-8"))
+    assert [v["criterion"].split(":")[0] for v in confirmed["verdict"]] == ["condition", "replacement"]
+    assert list(confirmed["rows"])[0] == "rule" and len(confirmed["rows"]) == 2
+
 
 # ---------------------------------------------------------------------------
 # The stated-age ablation
@@ -482,6 +498,81 @@ def test_the_ablation_has_its_own_thresholds_and_its_own_rows(frozen):
     other = dict(ablated, train_seeds=[9])
     with pytest.raises(ValueError, match="different seeds"):
         learned.score_reported([frozen, other], TRAIN, CALIBRATION, [UNSEEN])
+
+
+# ---------------------------------------------------------------------------
+# The named candidate (#135): frozen, on seeds never used, judged by criteria named in advance
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def ablated() -> dict:
+    return learned.calibrate(TRAIN, CALIBRATION, drop=("stated_age",))
+
+
+def _candidate(ablated: dict, **changes) -> dict:
+    point = next(p for p in learned.OPERATING_POINTS
+                 if ablated["models"]["age_fraud"]["boosting"]["thresholds"][p] is not None)
+    base = {"detector": "age_fraud", "model": "boosting", "dropped": ["stated_age"], "operating_point": point,
+            "threshold": ablated["models"]["age_fraud"]["boosting"]["thresholds"][point], "seeds": [97, 98]}
+    return base | changes
+
+
+def test_the_named_candidate_is_the_frozen_model_on_seeds_never_used():
+    import json
+
+    candidate = json.loads(learned.CANDIDATE_FILE.read_text(encoding="utf-8"))
+    path = learned.CANDIDATE_FILE.parent / candidate["thresholds_file"]
+    learned.check_candidate(candidate, json.loads(path.read_text(encoding="utf-8")))
+    assert (candidate["detector"], candidate["model"], candidate["dropped"]) == ("age_fraud", "boosting", ["stated_age"])
+    assert candidate["seeds"] == list(range(4001, 4021))
+    used = set(learned.TRAIN_SEEDS) | set(learned.CALIBRATION_SEEDS) | set(learned.REPORTED_SEEDS)
+    assert not set(candidate["seeds"]) & used
+
+
+@pytest.mark.parametrize(("changes", "match"), [
+    ({"threshold": 0.123}, "threshold"),
+    ({"dropped": []}, "leaves out"),
+    ({"seeds": [50]}, "two roles"),
+    ({"seeds": [7]}, "already been reported"),
+    ({"seeds": [97, 97]}, "distinct"),
+    ({"model": "forest"}, "unknown candidate"),
+])
+def test_a_candidate_that_is_not_its_frozen_model_on_new_seeds_is_refused(ablated, changes, match):
+    with pytest.raises(ValueError, match=match):
+        learned.check_candidate(_candidate(ablated, **changes), ablated)
+
+
+def test_confirm_scores_only_the_rule_and_the_candidate(ablated):
+    rows = learned.score_candidate(_candidate(ablated), ablated, TRAIN, CALIBRATION, [UNSEEN])
+    assert [row.name for row in rows][0] == "rule"
+    assert len(rows) == 2 and rows[1].name.startswith("candidate: gradient boosting without stated age")
+    judged = learned.verdict(rows)
+    assert [name.split(":")[0] for name, _, _ in judged] == ["condition", "replacement"]
+
+    edited = copy.deepcopy(ablated)
+    grid = edited["models"]["age_fraud"]["boosting"]["grid"]
+    first = next(iter(grid))
+    grid[first] = [grid[first][0] + 1, grid[first][1], grid[first][2]]
+    with pytest.raises(RuntimeError, match="Something changed"):
+        learned.score_candidate(_candidate(edited), edited, TRAIN, CALIBRATION, [UNSEEN])
+
+
+def test_the_verdict_reads_the_13_to_15_band_and_the_pooled_counts():
+    from ml.evaluation.metrics import Score
+
+    def row(name, pooled, band):
+        return learned.Row(name, per_seed=[Score(name, *pooled)], by_age=[{"13 to 15": Score(name, *band)}])
+
+    rule_row = row("rule", (6, 4, 4, 86), (3, 2, 1, 50))
+    met = learned.verdict([rule_row, row("m", (7, 3, 3, 87), (3, 2, 1, 50))])
+    assert [m for _, m, _ in met] == [True, True]  # as many at 13 to 15 is enough
+    worse = learned.verdict([rule_row, row("m", (7, 5, 3, 85), (3, 3, 1, 49))])
+    assert [m for _, m, _ in worse] == [False, False]  # one more at 13 to 15; more in total
+    assert "3 against the rule's 2" in worse[0][2]
+    # An F1 equal to the rule's (exactly 2/3 both) is not higher, however the floats round.
+    tied = learned.verdict([row("rule", (6, 3, 3, 88), (3, 2, 1, 50)), row("m", (5, 1, 4, 90), (3, 1, 1, 51))])
+    assert [m for _, m, _ in tied] == [True, False]
 
 
 @pytest.mark.parametrize(
