@@ -143,6 +143,44 @@ national scale that is unlikely, but it has not been measured. Two players who b
 self-submit the same invented match confirm each other; the planned mirrored-row fraud check
 (decision 0004, open decision 3) is what would catch that.
 
+## Hardening request input
+
+Two findings from the security testing of the API (team plan, task 6.6), on a local copy loaded
+with the synthetic dataset. They continue the numbering of the findings in "API access control
+matrix and OWASP security review". Both are fixed, and each fix has tests that fail without it
+(`apps/api/tests/test_request_guards.py`).
+
+#### Finding 2: A NUL character in text answered 500 Internal Server Error
+
+- **Steps to reproduce**: send a NUL character (`\u0000` in JSON, `%00` in a query string) in any
+  text the API stores or filters on. For example, without signing in,
+  `POST /auth/login` with the email `a\u0000b@x`.
+- **What happened**: PostgreSQL text cannot hold a NUL, so the database refused the statement and
+  the API answered 500. Twelve routes did this: sign-in, adding a player, both imports, a consent
+  withdrawal, tagging an event, the shortlist note, a diaspora submission, and the filters of
+  `GET /events`, `GET /submissions` and `GET /players/{id}/events`.
+- **What an attacker gains**: no data, since each failed request saved nothing and the answer
+  carried no detail. But anyone, signed in or not, could produce server errors at will and bury
+  real errors in the log, and a failed sign-in sent this way left no audit record, because the
+  audit row was what failed.
+- **Severity**: low.
+- **Fix**: `apps/api/app/request_guards.py` refuses a NUL anywhere in the path, query string or
+  body with 422 and a plain message, before any route runs, so routes added later are covered
+  too. A text that only mentions the six characters `\u0000` is not refused.
+
+#### Finding 3: One search request could keep the API busy for 15 seconds
+
+- **Steps to reproduce**: signed in as any role, `POST /search` with a 20 MB `query`.
+- **What happened**: the query had no length limit, and this request took 15.2 seconds to answer,
+  all of it the server working.
+- **What an attacker gains**: a few accounts sending these in parallel slow or stop the API for
+  everyone.
+- **Severity**: medium.
+- **Fix**: `query` is limited to 300 characters, like the assistant's question
+  (`apps/api/app/schemas/views.py`); the same request is now refused in under a second.
+- **Still open, for deployment**: the API has no overall limit on the size of a request body.
+  That belongs at the reverse proxy in front of it (`docs/deployment-checklist.md`).
+
 ## Withdrawn analytics consent
 
 A guardian signs one form at sign-up and can withdraw any part of it later. Analytics consent
