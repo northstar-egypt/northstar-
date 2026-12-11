@@ -266,6 +266,29 @@ the source lists), so a new match statistic is a config change.
 
 Unique on (source, external_id).
 
+## VideoAnalysis
+
+One analysed stretch of match video from a fixed camera (decision 0013, `ml/vision`). The
+numbers are JSON in `report`, each block validated by the sport module's `videoPeriods`
+(football: `football.video_player.v1` per tracked player: minutes, distance, metres per minute,
+top speed, sprints; `football.video_team.v1` per team: width, depth, compactness, line height).
+A tracked player is a track, not a named person. The report layout is in
+`data/pipelines/video/README.md`.
+
+| Field                | Type        | Notes                                                       |
+| -------------------- | ----------- | ----------------------------------------------------------- |
+| id                   | UUID PK     |                                                             |
+| sport                | text        | Whose module validates the report.                          |
+| title                | text        | What the screen calls the clip.                             |
+| match_id             | UUID FK, null | To Match, when the clip is of a match on record.          |
+| start_seconds, duration_seconds | float | Which stretch of the video. Duration above 0.        |
+| player_schema_ref, team_schema_ref | text | The module's video periods.                      |
+| report               | JSONB       | Players, teams, pitch size, and the measured accuracy if graded. |
+| source               | text        | `soccertrack` for the public test footage (local only).     |
+| external_id          | text, null  | Clip id and stretch, so a reload replaces the row.          |
+
+Unique on (source, external_id).
+
 ## User
 
 An account that logs into the platform. Distinct from Player: a player may or may not have a
@@ -470,6 +493,7 @@ Player --< Flag --< FlagEvent
 Flag ----- Player            (related_player_id, the other half of a duplicate pair)
 FlagEvent >---- User         (who decided, null for system)
 Player --- Player            (merged_into self-reference for dedup)
+Match --< VideoAnalysis      (optional: a clip need not be of a match on record)
 ```
 
 `--<` means one-to-many, `>--` the many side, `---` a link.

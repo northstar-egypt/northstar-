@@ -1,8 +1,10 @@
 # Video spike: match data from one fixed camera
 
 Can NorthStar make its own match data from one phone on a tripod? First step: find and follow
-every player. Optional dependencies: `pip install -r ml/vision/requirements.txt` (OpenCV,
-ONNX Runtime; no PyTorch). The model (YOLOX-s, Apache-2.0) and every clip stay outside the repo:
+every player. Optional dependencies, in their own environment outside the repo (the GPU build of
+ONNX Runtime replaces the plain one that the API uses): `python -m venv ../northstar-vision-venv`,
+then `../northstar-vision-venv/Scripts/pip install -r ml/vision/requirements.txt` (OpenCV, SciPy,
+ONNX Runtime for DirectML; no PyTorch). The detector uses the graphics card when it can. The model (YOLOX-s, Apache-2.0) and every clip stay outside the repo:
 
 ```bash
 curl -L -o D:/northstar-data/vision/models/yolox_s.onnx \
@@ -29,18 +31,76 @@ players (no referees). Clip 118577 (training group), first minute, searched at 5
 | + drop boxes cut by a tile edge, + pitch outline | 0.952 | 0.863 | 87 | 0.788 | 0.747 |
 | + shirt colour in the tracker, tuned gate and thresholds | 0.952 | 0.893 | 61 | 0.828 | 0.841 |
 
-Team split: the 22 labelled players come out 11 and 11, and 99.2% of each player's boxes carry
-their usual team. The first version split them 19 and 3: it read the middle of the box, mostly
-grass on thin far players, and split on brightness, which follows sun and shade. It now reads
-the upper body without green pixels and splits on hue only. The tracker keeps the plain
-box-middle colour, which tracked better (IDF1 0.841 against 0.783 with the shirt reading).
+### Test clip, nothing tuned on it
 
-Caveats:
-- Every setting was tuned on this one minute. The number to quote comes from a clip in the
-  test group (118578 or 132877), not yet run.
-- The referee is not labelled, so every referee box counts as false (most of the precision left).
-- Speed: about 6 s per 4K frame on CPU, so 90 minutes at 5 fps is about 45 hours. ONNX Runtime on
-  the GPU is the next fix.
+Clip 118578 (test group): same ground and camera, but a night match under floodlights, blue
+against white. Same settings and the same pitch outline, first minute, 6,622 player boxes.
+
+| clip | recall | precision | ID switches | MOTA | IDF1 |
+| --- | --- | --- | --- | --- | --- |
+| 118577, tuned on it | 0.952 | 0.893 | 61 | 0.828 | 0.841 |
+| **118578, test** | **0.932** | **0.814** | **97** | **0.705** | **0.804** |
+
+The test clip is the number to quote. It drops most in precision (night, a referee in black).
+
+### Team split
+
+| version | 118577 | 118578 |
+| --- | --- | --- |
+| middle of the box, all of Lab, seeded at extremes | 19 / 3 | not run |
+| upper body without grass, hue only, seeded at extremes | 11 / 11 | 21 / 1 (failed) |
+| + every pair tried as seeds, smallest spread wins | 10 / 12 | 10 / 12 |
+
+In the last row all 20 outfield players are on the right team in both clips (checked by shirt
+colour per labelled player), and each player keeps one team in over 99% of boxes. The two
+goalkeepers wear neither team's colour and both land in one group; giving each keeper to the
+team whose goal they stand in is the next step. Honest note: the seeding fix was made after the
+test clip's 21 / 1 failure (the red goalkeeper took a group alone), so the team split is no
+longer an untouched test result there; clip 132877 would be a clean check. Tracking numbers are
+untouched by it.
+
+### Goalkeepers and officials
+
+`roles()` marks tracks whose shirt matches neither team: at each end the longest one is the
+goalkeeper, the rest (referee, staff by the touchline) are officials and are not counted as
+players. A shirt is odd when it is more than 4 team spreads from both teams' colour, each Lab
+axis scaled by that team's own spread (4 chosen on 118577 from 3, 4, 5, 6, 8, 10).
+
+| clip | recall | precision | ID switches | MOTA | IDF1 |
+| --- | --- | --- | --- | --- | --- |
+| 118577, before | 0.952 | 0.893 | 61 | 0.828 | 0.841 |
+| 118577, with roles | 0.915 | 0.993 | 54 | 0.900 | 0.889 |
+| 118578, before | 0.932 | 0.814 | 97 | 0.705 | 0.804 |
+| **118578, with roles** | **0.884** | **0.990** | **78** | **0.863** | **0.867** |
+
+Both keepers are found on both clips (over 99% of their boxes are labelled players). The cost is
+recall: 19% to 26% of the boxes marked official are real players, mostly far players whose shirt
+reads dark. Honest notes:
+- Two rules were tried first and lost: one fixed colour radius (on 118578 it marked blue players
+  as officials, recall 0.750) and a radius scaled by each team's overall spread (it marked almost
+  nobody, MOTA 0.707). The per-axis rule was designed after looking at 118578's colours, so
+  118578 is no longer an untouched test; clip 132877 is the clean check.
+- Which team a keeper joins (the team standing nearer that goal on average) cannot be graded:
+  the labels carry no teams.
+### Clean check on clip 132877
+
+Clip 132877 (test group, never looked at before this run): daytime, blue against white, same
+camera and outline. Settings frozen as in #166.
+
+| clip 132877 | recall | precision | ID switches | MOTA | IDF1 | team split (22 players) |
+| --- | --- | --- | --- | --- | --- | --- |
+| without roles | 0.947 | 0.843 | 111 | 0.753 | 0.760 | 21 / 1 (failed) |
+| **with roles, as frozen: the clean number** | **0.947** | **0.870** | **106** | **0.789** | **0.773** | 21 / 1 (failed) |
+| + odd-shirt group set aside, then refit (made after seeing this clip) | 0.946 | 0.994 | 100 | 0.925 | 0.827 | 10 / 10 + one keeper each |
+
+The team split failed: here blue and white differ mostly in brightness, which the split leaves
+out, and only a little in hue, so the yellow goalkeeper was the most different shirt and took a
+group alone (the every-pair seeding from 118578 did not prevent it). Fix: a group holding under
+20% of the players is an odd shirt, not a team; it is set aside and the split refitted. With the
+teams right, the official filter works too (staff by the touchline no longer sit inside a team
+that blends blue and white). Clips 118577 and 118578 do not change at all. Clip 132877 is now
+seen; the challenge group (128057, 132831) is the next clean check.
+
 
 ## Smoke test, unlabelled clip
 
@@ -48,3 +108,75 @@ Clip: "Amateurfussball Torschuss von oben" (Wikimedia Commons, CC BY-SA 4.0, Max
 Schoenherr), 4K drone straight above, players about 30 px tall, 10 seconds at 5 fps: 9 to 13
 boxes a frame for about 11 people, 11 steady tracks, 14 short fragments in a goalmouth crowd,
 no boxes on goals or bikes. No answer key, so not graded.
+
+## Pitch metres and match stats
+
+`pitch.py` maps pixels to metres from points marked once per camera (JSON `"(x,y)": [u, v]`,
+the format of SoccerTrack's `raw/<match>_keypoints.json`, kept outside the repo).
+`stats.py` turns tracks into per-player and per-team numbers; `evaluate_stats.py` grades them:
+
+```bash
+python -m ml.vision.stats --tracks tracks.csv --pitch-map keypoints.json --out report.json [--truth CLIP.txt]
+python -m ml.vision.evaluate_stats --truth CLIP.txt --tracks tracks.csv --pitch-map keypoints.json
+```
+
+`report.json` is what the match video screen shows (`/video`; load it with
+`data/pipelines/video`). With `--truth` it carries that clip's measured accuracy, which the
+screen shows next to the numbers.
+
+### Pitch map
+
+A homography plus a thin-plate spline on what it leaves over, because the stitched panorama
+bends straight lines. Error in metres at marked points left out of the fit (clip 118577, 65 points):
+
+| fit | median | 90th pct | worst |
+| --- | --- | --- | --- |
+| homography alone, each point left out | 6.5 | 10.2 | 14.3 |
+| **homography + spline, each point left out** | **1.1** | **3.6** | **7.3** |
+| homography + spline, fitted on 14 corner and box points only | 5.2 | 7.5 | 9.6 |
+| fitted on 118577, used on 118578 (same camera, another match) | 0.3 | 1.0 | 2.7 |
+| fitted on 118577, used on 132877 | 1.1 | 2.2 | 2.8 |
+
+So a fixed camera needs one careful setup (points along every line), then holds across matches.
+A quick four-corner setup is not enough for speeds or shape.
+
+### Stats against the hand-drawn boxes
+
+Per player: distance, metres per minute, top speed, sprints (at least 1 s above 7 m/s), heatmap.
+Per team and frame: width, depth, compactness, defensive-line height (deepest outfield player to
+own goal line). Both sides use the same pitch map, smoothing and 5 frames a second, so this
+measures what detection and tracking cost. First minute of each clip, tracks from `track.py`:
+
+| | 118577 | 118578 | 132877 |
+| --- | --- | --- | --- |
+| distance per labelled player, median error | 1.6% | 1.9% | 2.5% |
+| distance, 90th percentile error | 9.5% | 10.8% | 10.6% |
+| top speed, median error | 0.14 m/s | 0.09 m/s | 0.07 m/s |
+| distance per our track (identity mistakes included), median error | 1.5% | 2.5% | 2.2% |
+| team width / depth, median error | 0.20 / 0.07 m | 0.86 / 0.28 m | 0.31 / 0.17 m |
+| defensive-line height, median error | 0.02 m | 0.12 m | 0.05 m |
+
+Caveats:
+- **Smoothing sets the level, and nothing here measures it independently.** Even the hand-drawn
+  boxes jitter: unsmoothed at 25 frames a second they give top speeds of 26 to 47 m/s. With 1 s
+  smoothing the labelled players run 129 to 140 m a minute with a median top speed of 6 to 8 m/s;
+  with 2 s, 118 to 129 m and 5 to 6 m/s, in line with published match data. 2 s is the default,
+  chosen on that physical ground, not on a measurement. GPS or provider tracking would settle it.
+- The far corner is the weak spot: a few pixels there are metres, so paths zig-zag and a far
+  sprint can be overstated.
+- Team labels for the hand-drawn players come from our own split (the labels carry no teams), and
+  the 132877 tracks include the team-split fix from #167.
+
+## Speed
+
+ONNX Runtime with DirectML (Windows, any graphics card, no CUDA install) on a GTX 1650 Ti (4 GB):
+
+| | per 4K frame | one minute of video at 5 fps | a 90-minute match |
+| --- | --- | --- | --- |
+| CPU | about 6 s | about 30 min | about 45 h |
+| **GPU (DirectML)** | **0.32 s** | **131 s** | **about 3.3 h** |
+
+Same boxes on both (20 frames compared: every CPU box found again at IoU 0.9 or more), and the
+same tracking scores on 118578 to the last digit. Of the 131 s, about 95 s is the detector, 11 s
+decoding the video, 1 s shirt colours. The model takes one 640 px tile at a time, so 16 tiles a
+frame is the cost; searching only tiles that touch the pitch outline would be the next saving.

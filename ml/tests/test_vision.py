@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from ml.vision.detect import nms, tiles
 from ml.vision.tracker import Tracker
@@ -61,8 +62,28 @@ def test_two_teams_by_hue_not_brightness() -> None:
     assert teams[1] == teams[2] != teams[3]
 
 
+def test_two_teams_is_not_taken_over_by_a_goalkeeper() -> None:
+    # Lab, from SoccerTrack clip 118578: white shirts, blue shirts and one red goalkeeper.
+    white = {i: np.array([240.0, 123 + i % 3, 122 + i % 2]) for i in range(1, 11)}
+    blue = {i: np.array([110.0, 135 + i % 4, 80 + 3 * (i % 5)]) for i in range(11, 21)}
+    keeper = {21: np.array([134.0, 181, 138])}
+    teams = two_teams({**white, **blue, **keeper})
+    assert len({teams[i] for i in white}) == 1 and len({teams[i] for i in blue}) == 1
+    assert teams[1] != teams[11]
+
+
+def test_two_teams_sets_aside_a_keeper_whose_shirt_is_far_from_both() -> None:
+    # Lab, from SoccerTrack clip 132877: blue and white differ mostly in brightness, only a
+    # little in hue, so a yellow goalkeeper is the most different shirt by hue.
+    blue = {i: np.array([90.0, 135 + i % 3, 95 + i % 4]) for i in range(1, 11)}
+    white = {i: np.array([180.0, 133 + i % 2, 109 + i % 2]) for i in range(11, 21)}
+    teams = two_teams({**blue, **white, 21: np.array([149.0, 122, 174])})
+    assert len({teams[i] for i in blue}) == 1 and len({teams[i] for i in white}) == 1
+    assert teams[1] != teams[11]
+
+
 def test_shirt_colour_ignores_grass() -> None:
-    import cv2
+    cv2 = pytest.importorskip("cv2")  # optional: ml/vision/requirements.txt, not installed in CI
 
     frame = np.zeros((40, 20, 3), np.uint8)
     frame[:] = (40, 160, 40)  # grass (BGR)
@@ -104,3 +125,25 @@ def test_shirt_colour_keeps_the_track_on_the_same_shirt() -> None:
         out = tracker.update(np.array([box(11), box(14)]), np.array([0.9, 0.9]), np.array([white, red]))
         same = {round(float(b[0]) + 5): t for t, b, _ in out}
         assert (same[14] == first) == follows_red
+
+
+def test_roles_find_keepers_and_officials() -> None:
+    from ml.vision.track import roles
+
+    # Lab shirts: red team on the left half, white team on the right half.
+    rng = np.random.default_rng(0)
+    colours, mean_x = {}, {}
+    for t in range(1, 11):
+        colours[t] = np.array([65.0, 160, 138]) + rng.normal(0, 2, 3)
+        mean_x[t] = 0.35 + 0.02 * t
+    for t in range(11, 21):
+        colours[t] = np.array([235.0, 124, 122]) + rng.normal(0, 2, 3)
+        mean_x[t] = 0.45 + 0.02 * t
+    colours[21], mean_x[21] = np.array([140.0, 115, 160]), 0.05  # keeper by the left goal
+    colours[22], mean_x[22] = np.array([150.0, 180, 150]), 0.95  # keeper by the right goal
+    colours[23], mean_x[23] = np.array([40.0, 126, 124]), 0.50  # referee in black, midfield
+    teams = {t: (0 if t <= 10 else 1) for t in range(1, 21)} | {21: 0, 22: 1, 23: 1}
+    out = roles(colours, {t: 300.0 for t in colours}, mean_x, teams)
+    assert out[21] == ("keeper", 0) and out[22] == ("keeper", 1)
+    assert out[23] == ("official", -1)
+    assert all(out[t][0] == "player" for t in range(1, 21))

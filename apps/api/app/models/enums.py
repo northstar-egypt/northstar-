@@ -80,6 +80,8 @@ class PerformanceSource(StrEnum):
     STATSBOMB = "statsbomb"
     # FootyStats, loaded by data/pipelines/footystats (the professional tier's real source).
     FOOTYSTATS = "footystats"
+    # SoccerTrack v2 (CC BY 4.0) fixed-camera footage, analysed by ml/vision; local only.
+    SOCCERTRACK = "soccertrack"
 
 
 class UserRole(StrEnum):
