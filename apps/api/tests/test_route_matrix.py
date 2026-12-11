@@ -327,6 +327,23 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "player_self": "forbidden",
         "admin": "forbidden",
     },
+    # Match video analysis (require_video): coaches, scouts and federation staff.
+    ("GET", "/video"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/video/{video_id}"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
     ("GET", "/sports"): {
         "signed_out": "unauth",
         "coach_a": "allow",
@@ -645,6 +662,20 @@ def _records_for(method: str, path: str, client, auth, db, world) -> dict[str, s
         assert made.status_code == 201, made.text
         assert made.json()["status"] == ("awaiting_consent" if waiting else "pending")
         ids["submission_id"] = made.json()["id"]
+    if "{video_id}" in path:
+        # One analysed clip, its report built the way the video tests build it.
+        from app.models.video_analysis import VideoAnalysis
+        from tests.test_video import _report
+
+        clip = VideoAnalysis(
+            sport="football", title="Matrix invented clip", start_seconds=0.0,
+            duration_seconds=60.0, player_schema_ref="football.video_player.v1",
+            team_schema_ref="football.video_team.v1", report=_report(), source="test",
+            external_id=str(uuid.uuid4()),
+        )
+        db.add(clip)
+        db.flush()
+        ids["video_id"] = str(clip.id)
     if path == "/insights/club/{club_id}":
         ids["club_id"] = str(_club_with_matches(db).id)
     elif "{club_id}" in path:
