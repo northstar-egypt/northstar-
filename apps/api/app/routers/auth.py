@@ -4,9 +4,11 @@ How the pieces fit is described in `app.security` (passwords and tokens) and `ap
 (reading the session and refusing forged requests). This file is the three endpoints.
 
 What each one writes to the audit log:
-  auth.login          a successful sign-in, by that user
-  auth.login_failed   a failed one, with the email that was tried (never the password)
-  auth.logout         a sign-out that carried a valid session
+  auth.login             a successful sign-in, by that user
+  auth.login_failed      a failed one, with the email that was tried (never the password)
+  auth.login_throttled   one refused with 429 because the email is locked (app.rate_limit),
+                         with the email tried; the password is not checked
+  auth.logout            a sign-out that carried a valid session
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from app.db import get_db
 from app.deps import check_origin, current_user
 from app.models.audit_log import AuditLog
 from app.models.user import User
+from app.rate_limit import login_rate_limiter
 from app.schemas.core import CamelModel, SessionUserOut
 from app.security import (
     SESSION_COOKIE,
@@ -89,9 +92,31 @@ def login(
     check_origin(request)
 
     email = payload.email.strip().lower()
+    client_ip = _ip(request)
     user = db.execute(
         select(User).where(func.lower(User.email) == email)
     ).scalar_one_or_none()
+
+    # A locked email is refused before the password is looked at, and the refusal is audited,
+    # so attempts made during a lock are still on record (app.rate_limit).
+    retry_after = login_rate_limiter.check(email)
+    if retry_after is not None:
+        db.add(
+            AuditLog(
+                actor_user_id=user.id if user is not None else None,
+                action="auth.login_throttled",
+                entity_type="user",
+                entity_id=user.id if user is not None else None,
+                event_metadata={"email": email, "retryAfterSeconds": retry_after},
+                ip_address=client_ip,
+            )
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed sign-in attempts. Please wait before trying again.",
+            headers={"Retry-After": str(retry_after)},
+        )
 
     if user is None:
         spend_equal_time(payload.password)
@@ -100,6 +125,7 @@ def login(
         ok = verify_password(user.password_hash, payload.password) and user.is_active
 
     if not ok:
+        login_rate_limiter.record_failure(email)
         db.add(
             AuditLog(
                 actor_user_id=user.id if user is not None else None,
@@ -107,11 +133,13 @@ def login(
                 entity_type="user",
                 entity_id=user.id if user is not None else None,
                 event_metadata={"email": email},
-                ip_address=_ip(request),
+                ip_address=client_ip,
             )
         )
         db.commit()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=BAD_CREDENTIALS)
+
+    login_rate_limiter.record_success(email)
 
     # Hashes made with weaker settings (the synthetic accounts' cheap ones, or an older
     # default) are upgraded now, while the plain password is briefly in hand.

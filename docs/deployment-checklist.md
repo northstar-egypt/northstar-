@@ -74,9 +74,10 @@ NorthStar currently runs as a local development stack (`docker/docker-compose.ym
 - [ ] **Enforce append-only `audit_log` and `flag_event` at the PostgreSQL level.**
   - Files: `apps/api/app/models/audit_log.py` (line 6 `TODO`), `docs/schema.md` (line 429 `TODO`).
   - Change: Add a PostgreSQL `BEFORE UPDATE OR DELETE` trigger (or `REVOKE UPDATE, DELETE ON audit_log, flag_event` from the application DB user) so neither app bugs nor compromised app credentials can alter audit history.
-- [ ] **Add rate limiting on authentication and submission endpoints.**
-  - Files: `apps/api/app/routers/auth.py` (`/auth/login`), `apps/api/app/routers/submissions.py`, `docs/threat-model.md` ("Known gaps").
-  - Change: Enforce per-IP and per-account rate limiting at the reverse proxy or API middleware before public exposure.
+- [ ] **Add per-IP rate limiting on sign-in, and rate limiting on submissions, at the reverse proxy.**
+  - Files: `apps/api/app/rate_limit.py`, `apps/api/app/routers/submissions.py`, `docs/threat-model.md` ("Known gaps").
+  - Built: the per-email sign-in limit is in the API (`apps/api/app/rate_limit.py`: 5 failures in 5 minutes lock the email for 60 seconds, answered 429 and audited).
+  - Change: Add the per-IP sign-in limit and a limit on `POST /submissions` at the reverse proxy before public exposure. The API cannot count by IP itself until uvicorn runs behind a trusted proxy (`--proxy-headers --forwarded-allow-ips=<proxy>`); without it every request has the Docker gateway's address, as `app/rate_limit.py` explains. The per-email counts are in memory, so they reset on restart and are not shared between workers.
 - [ ] **Configure encrypted, automated PostgreSQL backups and keep real data out of Git.**
   - Files: `docker/docker-compose.yml` (`volumes.pgdata`), `data/pipelines/footystats/fetch.py` (`check_outside_repo`).
   - Change: Replace the single local `pgdata` volume with managed or encrypted backup storage, and keep any FootyStats cache or database dump outside the repository.
