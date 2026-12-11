@@ -670,7 +670,9 @@ class SearchRequest(CamelModel):
     is better than silently ignoring them.
     """
 
-    query: str = ""
+    # Bounded like the assistant's question. Unbounded, one 20 MB query kept the API busy for
+    # 15 seconds (docs/threat-model.md, "Hardening request input", finding 3).
+    query: str = Field(default="", max_length=300)
     sport: str | None = None
     tier: str | None = None
     position: str | None = None

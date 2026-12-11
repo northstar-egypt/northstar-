@@ -1,0 +1,87 @@
+"""Checks that run on every request before any route sees it.
+
+Refusing NUL characters
+-----------------------
+PostgreSQL text cannot hold the NUL character (code point 0). Before this guard, a NUL in any
+text the API stores or filters on (a player's name, a guardian's name, a match label, the
+email typed at sign-in, a `status` or `matchLabel` query parameter) reached the database,
+which refused it, and the API answered 500 Internal Server Error. Found by the security
+testing in docs/threat-model.md ("Hardening request input", finding 2): twelve routes, one of them
+the unauthenticated `POST /auth/login`.
+
+Nothing leaked and nothing was half saved, because the transaction failed as a whole. But a
+500 is the API saying it does not know what happened, any caller could produce them at will,
+and they bury real errors in the log. No legitimate text needs a NUL, so the guard refuses it
+at the door with 422 and says why, on every route, including routes added later.
+
+What is checked: the path, the query string, and a JSON body. In JSON a NUL can only arrive
+escaped as \\u0000 (JSON forbids a raw control character in a string), and the check counts
+the backslashes in front of it, so a text that merely mentions "\\u0000" is not refused.
+Tested by tests/test_request_guards.py.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+# A JSON escape for NUL that is not itself escaped: \u0000 after an even number of
+# backslashes (zero included).
+_JSON_NUL = re.compile(rb"(?<!\\)(?:\\\\)*\\u0000")
+
+NUL_REFUSED = "Text sent to NorthStar may not contain a NUL character (code 0). Nothing was saved."
+
+
+class RefuseNulCharacters:
+    """ASGI middleware: answer 422 to any request carrying a NUL character."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        if "\x00" in scope.get("path", "") or b"%00" in scope.get("query_string", b""):
+            await _refuse(send)
+            return
+
+        # Read the body once, check it, then hand the same bytes on to the app.
+        messages = []
+        body = b""
+        while True:
+            message = await receive()
+            messages.append(message)
+            if message["type"] != "http.request":
+                break
+            body += message.get("body", b"")
+            if not message.get("more_body", False):
+                break
+
+        if b"\x00" in body or _JSON_NUL.search(body):
+            await _refuse(send)
+            return
+
+        replay = iter(messages)
+
+        async def receive_again():
+            try:
+                return next(replay)
+            except StopIteration:
+                return await receive()
+
+        await self.app(scope, receive_again, send)
+
+
+async def _refuse(send) -> None:
+    payload = json.dumps({"detail": NUL_REFUSED}).encode()
+    await send({
+        "type": "http.response.start",
+        "status": 422,
+        "headers": [
+            (b"content-type", b"application/json"),
+            (b"content-length", str(len(payload)).encode()),
+        ],
+    })
+    await send({"type": "http.response.body", "body": payload})

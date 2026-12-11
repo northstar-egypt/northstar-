@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import concepts
 from app.config import get_settings
+from app.request_guards import RefuseNulCharacters
 from app.routers import (
     analysis,
     assistant,
@@ -53,6 +54,10 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
 
+# Refuses a NUL character anywhere in a request with 422, before it can reach the database and
+# turn into a 500. Added first so CORS wraps it and the 422 carries the CORS headers the web app
+# needs to read it. See app/request_guards.py.
+app.add_middleware(RefuseNulCharacters)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
