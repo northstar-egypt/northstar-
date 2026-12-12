@@ -167,6 +167,52 @@ Caveats:
 - Team labels for the hand-drawn players come from our own split (the labels carry no teams), and
   the 132877 tracks include the team-split fix from #167.
 
+## The ball and passes (2026-12-13): not good enough to show yet
+
+`detect.py` keeps COCO "sports ball" candidates from the same pass as the players; `ball.py` drops
+spare balls (still for 20% of frames), candidates on people off the pitch (the assistant
+referee's flag was the main false ball) and on the upper two thirds of any person (shirts and
+heads), links the rest into one path (dynamic programming under a 40 m/s limit), gives possession
+to the nearest player's feet, and calls a pass when possession moves within a team in 4 s.
+`evaluate_ball.py` grades it against SoccerTrack's own answer key (12-class events and ball track).
+
+```bash
+# ball candidates at 25 frames a second (the tracks it writes are not used)
+python -m ml.vision.track --video CLIP.mp4 --model yolox_s.onnx --fps 25 --seconds 60 \
+  --region 0,40,4096,800 --pitch pitch_118577.json --cache CLIP_det25_60s.npz --out unused.csv
+python -m ml.vision.ball --cache CLIP_det25_60s.npz --tracks CLIP_tracks.csv \
+  --pitch-map raw/CLIP_keypoints.json --pitch pitch_118577.json --out CLIP_ball.json
+python -m ml.vision.evaluate_ball --ball CLIP_ball.json --tracks CLIP_tracks.csv \
+  --events answer_key/CLIP_12_class_events.json --ball-track answer_key/CLIP_1st_ball.npz --half 1
+```
+
+`CLIP_tracks.csv` is the published 5 frames a second run above. The answer key does not say where
+each clip starts; matching the hand-drawn players to the ball track at event frames puts all three
+clips at frame 9000 (6:00) of a half: 118577 and 132877 the first half, 118578 the second (46% to
+66% of events within 2 m at that offset, about 20% at any other).
+
+First minute of each clip, settings chosen before grading (a grid on 118577 was flat, 0.30 to 0.36):
+
+| clip | ball seen at events | ball error (median) | possession team right | passes (true / ours / matched) | F1 |
+| --- | --- | --- | --- | --- | --- |
+| 118577, tuned | 28% | 2.7 m | 67% of 15 | 13 / 6 / 3 | 0.32 |
+| 118578, test | 22% | 4.9 m | 89% of 9 | 14 / 4 / 1 | 0.11 |
+| 132877, test | 10% | 2.5 m | 89% of 9 | 18 / 2 / 1 | 0.10 |
+
+When the ball is seen, its place and the team on it are mostly right; it is seen at too few of the
+moments that matter, mostly with the ball at a player's feet, so most passes are missed. Not shown
+on any screen.
+
+**Tried and lost: a football-specific detector.** FootAndBall (MIT, VISAPP 2020; its ball part
+exported to ONNX, so no PyTorch) as published never fired on this camera (best score near the true
+ball 0.002 at events). Fine-tuned on frames where YOLOX's ball agreed with the answer key: on
+118577 only it reached 0.35 / 0.35 / 0.23 in one round and 0.31 / 0.29 / 0.09 in the next, which
+validation preferred; on all three grounds (minutes 2 to 4 of the test clips added, so the test
+becomes "same match, other minutes") 0.29 / 0.08 / 0.27, ball error 1.8 / 4.8 / 3.9 m. No reliable
+gain over YOLOX, and the counts are 13 to 18 passes, so one pass moves F1 by about 0.1. Its labels
+come from frames YOLOX already gets, so it never learns the hard ones; hand-marked hard frames
+are the next step. The training scripts and weights stay outside the repo.
+
 ## Speed
 
 ONNX Runtime with DirectML (Windows, any graphics card, no CUDA install) on a GTX 1650 Ti (4 GB):
