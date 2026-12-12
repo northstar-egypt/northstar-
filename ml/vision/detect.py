@@ -3,7 +3,9 @@
 What it is for: the first step of NorthStar making its own match data from one fixed camera.
 A whole-pitch camera makes players small (often 20 to 40 pixels tall in 4K), and the model
 looks at 640 by 640 pixels, so the frame is cut into overlapping tiles at full resolution,
-each tile is searched, and the boxes are merged. Only the COCO class "person" is kept.
+each tile is searched, and the boxes are merged. People (COCO "person") are what the tracker
+uses; ball candidates (COCO "sports ball") come out of the same pass at no extra cost, for
+ml/vision/ball.py, which decides which of them is the match ball.
 
 The model file is downloaded once, outside the repository:
     https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx
@@ -11,19 +13,23 @@ The model file is downloaded once, outside the repository:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
 INPUT = 640
 STRIDES = (8, 16, 32)
 PERSON = 0
+BALL = 32
 
 
 @dataclass(frozen=True)
 class Detections:
     boxes: np.ndarray  # n by 4, x1 y1 x2 y2 in frame pixels
     scores: np.ndarray  # n
+    # Ball candidates, same layout. Spare balls beside the pitch are among them.
+    balls: np.ndarray = field(default_factory=lambda: np.zeros((0, 4), np.float32))
+    ball_scores: np.ndarray = field(default_factory=lambda: np.zeros(0, np.float32))
 
 
 def _grids() -> tuple[np.ndarray, np.ndarray]:
@@ -39,11 +45,11 @@ def _grids() -> tuple[np.ndarray, np.ndarray]:
 _GRID, _STRIDE = _grids()
 
 
-def decode(raw: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """YOLOX's raw output (8400 by 85) as person boxes (x1 y1 x2 y2, model pixels) and scores."""
+def decode(raw: np.ndarray, cls: int = PERSON) -> tuple[np.ndarray, np.ndarray]:
+    """YOLOX's raw output (8400 by 85) as boxes of one class (x1 y1 x2 y2, model pixels) and scores."""
     xy = (raw[:, :2] + _GRID) * _STRIDE
     wh = np.exp(raw[:, 2:4]) * _STRIDE
-    scores = raw[:, 4] * raw[:, 5 + PERSON]
+    scores = raw[:, 4] * raw[:, 5 + cls]
     boxes = np.concatenate([xy - wh / 2, xy + wh / 2], axis=1)
     return boxes, scores
 
@@ -80,7 +86,7 @@ def tiles(width: int, height: int, size: int = INPUT, overlap: int = 96) -> list
 
 
 class PersonDetector:
-    def __init__(self, model_path: str, threshold: float = 0.3) -> None:
+    def __init__(self, model_path: str, threshold: float = 0.3, ball_threshold: float = 0.05) -> None:
         import onnxruntime as ort
 
         # The graphics card when an ONNX Runtime build for it is installed (onnxruntime-directml on
@@ -91,6 +97,7 @@ class PersonDetector:
         self.device = self.session.get_providers()[0]
         self.input = self.session.get_inputs()[0].name
         self.threshold = threshold
+        self.ball_threshold = ball_threshold
 
     def detect(self, frame: np.ndarray, region: tuple[int, int, int, int] | None = None) -> Detections:
         """People in a BGR frame. `region` (x1, y1, x2, y2) limits the search to the pitch."""
@@ -102,7 +109,7 @@ class PersonDetector:
         for k, (tx, ty) in enumerate(corners):
             piece = crop[ty:ty + INPUT, tx:tx + INPUT]
             batch[k, :, :piece.shape[0], :piece.shape[1]] = piece.transpose(2, 0, 1)
-        all_boxes, all_scores = [], []
+        all_boxes, all_scores, all_balls, all_ball_scores = [], [], [], []
         for k, (tx, ty) in enumerate(corners):
             raw = self.session.run(None, {self.input: batch[k:k + 1]})[0][0]
             boxes, scores = decode(raw)
@@ -115,9 +122,16 @@ class PersonDetector:
             keep &= ~cut
             all_boxes.append(boxes[keep] + np.array([tx + x0, ty + y0, tx + x0, ty + y0]))
             all_scores.append(scores[keep])
+            balls, ball_scores = decode(raw, BALL)
+            hit = ball_scores >= self.ball_threshold
+            all_balls.append(balls[hit] + np.array([tx + x0, ty + y0, tx + x0, ty + y0]))
+            all_ball_scores.append(ball_scores[hit])
+        balls, ball_scores = np.concatenate(all_balls), np.concatenate(all_ball_scores)
+        if len(ball_scores):
+            ball_kept = nms(balls, ball_scores, iou=0.3)
+            balls, ball_scores = balls[ball_kept], ball_scores[ball_kept]
         boxes = np.concatenate(all_boxes) if all_boxes else np.zeros((0, 4))
         scores = np.concatenate(all_scores) if all_scores else np.zeros(0)
-        if not len(scores):
-            return Detections(np.zeros((0, 4), np.float32), np.zeros(0, np.float32))
-        kept = nms(boxes, scores)
-        return Detections(boxes[kept].astype(np.float32), scores[kept].astype(np.float32))
+        kept = nms(boxes, scores) if len(scores) else np.zeros(0, int)
+        return Detections(boxes[kept].reshape(-1, 4).astype(np.float32), scores[kept].astype(np.float32),
+                          balls.reshape(-1, 4).astype(np.float32), ball_scores.astype(np.float32))

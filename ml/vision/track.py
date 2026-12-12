@@ -213,6 +213,8 @@ def run(video: str, model: str, fps: float, seconds: float | None,
         else:
             found = detector.detect(frame, region)  # type: ignore[union-attr]
             boxes, scores = found.boxes, found.scores
+            # Ball candidates ride along in the cache for ml/vision/ball.py.
+            store[f"k{key}"], store[f"q{key}"] = found.balls, found.ball_scores
         store[f"b{key}"], store[f"s{key}"] = boxes, scores
         keep = on_pitch(boxes, pitch)
         boxes, scores = boxes[keep], scores[keep]
