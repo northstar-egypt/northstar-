@@ -43,12 +43,20 @@ class ResultsImportOut(CamelModel):
     records_written: int = 0
 
 
-def _may_import(caller: Caller) -> None:
+def require_results_importer(caller: Caller = Depends(current_user)) -> Caller:
+    """Federation staff and admins only.
+
+    A dependency rather than a check inside the handler, because FastAPI resolves
+    dependencies before it validates the request body (like `require_reviewer` in
+    routers/integrity.py). Checked in the handler, a scout or a player who sent a malformed
+    file got a 422 naming the `csv` field instead of a 403 (docs/threat-model.md, finding 1).
+    """
     if not (caller.is_federation or caller.is_admin):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Results are imported by federation staff.",
         )
+    return caller
 
 
 def _rows(result: results_import.Preview) -> list[ResultRowOut]:
@@ -73,10 +81,9 @@ def _rows(result: results_import.Preview) -> list[ResultRowOut]:
 def preview(
     payload: ResultsImportIn,
     db: Session = Depends(get_db),
-    caller: Caller = Depends(current_user),
+    caller: Caller = Depends(require_results_importer),
 ) -> ResultsImportOut:
     """What importing this file would do, row by row. Nothing is saved."""
-    _may_import(caller)
     result = results_import.preview(db, payload.csv)
     return ResultsImportOut(
         file_problems=result.file_problems, rows=_rows(result), counts=result.counts()
@@ -87,10 +94,9 @@ def preview(
 def import_results(
     payload: ResultsImportIn,
     db: Session = Depends(get_db),
-    caller: Caller = Depends(current_user),
+    caller: Caller = Depends(require_results_importer),
 ) -> ResultsImportOut:
     """Save every ready row, in one transaction, after checking the file again."""
-    _may_import(caller)
     result, written = results_import.commit(db, text=payload.csv, actor_user_id=caller.user_id)
     if result.file_problems:
         raise HTTPException(
