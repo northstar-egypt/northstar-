@@ -4,12 +4,13 @@
     python -m eval.run_assistant_eval --split dev                       # the model; needs Ollama
     python -m eval.run_assistant_eval --split test --model qwen2.5:3b
     python -m eval.run_assistant_eval --split dev --reader rules        # the fallback rules
+    python -m eval.run_assistant_eval --split team_dev                  # questions about teams and matches
 
 A reading is right when everything that changes the answer is right: the intent, and for
 that intent the fields in the question's `expect`. Both sides are compared after the defaults
 the assistant itself applies (no sport means football, football means male), so a reading is
-not marked wrong for saying what would have been assumed anyway. Names are compared ignoring
-case, spacing and order.
+not marked wrong for saying what would have been assumed anyway. Names (players, and the clubs
+in the team questions) are compared ignoring case, spacing and order.
 
 The prompt is written against `dev`. `test` is held out: run it to report, never to tune.
 """
@@ -32,8 +33,10 @@ def _effective(field: str, value, reading: dict):
         return value or "football"
     if field == "gender" and sport == "football":
         return "male"
-    if field == "players":
+    if field in ("players", "teams"):
         return sorted(" ".join(p.lower().split()) for p in value or [])
+    if field == "home":
+        return " ".join(value.lower().split()) if value else None
     return value
 
 
@@ -52,7 +55,7 @@ def score(expect: dict, got: dict) -> list[str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--split", choices=("dev", "test", "test2", "test3"), default="dev")
+    parser.add_argument("--split", choices=("dev", "test", "test2", "test3", "team_dev", "team_test"), default="dev")
     parser.add_argument("--model", default=None)
     parser.add_argument("--url", default="http://localhost:11434")
     parser.add_argument(
