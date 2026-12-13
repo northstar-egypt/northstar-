@@ -75,9 +75,12 @@ def evaluate(data_dir: Path) -> dict:
         best = statistics.fmean(sorted(abs(ability[q] - mine) for q in peers)[:K])
         key = "shots" if me.sport == "football" else "point_share"
         if key in me.raw:
+            # Ties on the statistic are broken by player id, as `similarity.nearest` does.
+            # `peers` is a set, whose order follows Python's per-process string hashing, so
+            # without the id the five chosen among equal distances changed from run to run.
             one = sorted(
                 (q for q in peers if key in every[q].raw),
-                key=lambda q: abs(every[q].raw[key] - me.raw[key]),
+                key=lambda q: (abs(every[q].raw[key] - me.raw[key]), q),
             )[:K]
             single = statistics.fmean(abs(ability[q] - mine) for q in one)
         else:
