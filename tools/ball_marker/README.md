@@ -23,7 +23,7 @@ You need Python 3.9 or newer (python.org). Nothing else to install.
    (for example `marks_sara.csv`).
 
 Every click is saved at once, so you can close the tab and continue later. Keys work on any
-keyboard layout, including Arabic. A batch of about 60 pictures takes 20 to 30 minutes.
+keyboard layout, including Arabic. A batch of about 77 pictures takes 30 to 40 minutes.
 
 Every batch shares the same 10 pictures, so we can measure how much we agree with each other.
 
@@ -33,14 +33,19 @@ Uses the repo's vision venv and the clips in `D:/northstar-data/vision/soccertra
 
 ```bash
 python tools/ball_marker/mark.py prepare --data D:/northstar-data/vision/soccertrack2 \
-    --out D:/northstar-data/vision/ball_marking_team --count 420 --clips 117093,118575,118576,128057,128058
-python tools/ball_marker/mark.py split --out D:/northstar-data/vision/ball_marking_team --people 8
+    --out D:/northstar-data/vision/ball_marking_team --count 770 --gap 15 \
+    --clips 117092,117093,118575,118576,128057,128058,132831
+python tools/ball_marker/mark.py split --out D:/northstar-data/vision/ball_marking_team --people 9
 #   send batches/batch_N.zip to each person, collect their marks files into returned/
 python tools/ball_marker/mark.py merge --out D:/northstar-data/vision/ball_marking_team returned/*.csv
 ```
 
 `merge` keeps a picture marked by more than one person only if they agree (same answer, clicks
 within 6 px, averaged); it prints the agreement and every disagreement.
+
+Clips 117092 and 132831 (a different camera, one a night match) are the test: their marks are only
+ever used to grade, never to train. The other five are for training. `prepare` works with any
+frame size.
 
 A clip's half and start frame inside the half (the `CLIPS` table in `mark.py`) are not published
 by SoccerTrack. They were found by sliding the hand-drawn players along the answer-key ball until
