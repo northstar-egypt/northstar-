@@ -43,8 +43,8 @@ from pathlib import Path
 # On the three clips graded before (true start 9000) the search lands 3 to 7 frames early, so its
 # answers are rounded to the nearest second. Starts differ per clip.
 CLIPS = {
-    "117093": (1, 0), "118575": (1, 6000), "118576": (2, 9000), "118577": (1, 9000),
-    "118578": (2, 9000), "128057": (1, 0), "128058": (1, 5950), "132877": (1, 9000),
+    "117092": (1, 9000), "117093": (1, 0), "118575": (1, 6000), "118576": (2, 9000), "118577": (1, 9000),
+    "118578": (2, 9000), "128057": (1, 0), "128058": (1, 5950), "132831": (1, 0), "132877": (1, 9000),
 }
 CROP_W, CROP_H, ZOOM = 640, 360, 2.25
 CONTEXT = 4
@@ -63,7 +63,7 @@ def player_feet(mot_txt: Path, step: int = 5) -> dict[int, list[tuple[float, flo
     return out
 
 
-def prepare(data: Path, out: Path, count: int, clips: list[str], seed: int = 7) -> None:
+def prepare(data: Path, out: Path, count: int, clips: list[str], gap: int = 25, seed: int = 7) -> None:
     import cv2
     import numpy as np
 
@@ -75,17 +75,23 @@ def prepare(data: Path, out: Path, count: int, clips: list[str], seed: int = 7) 
 
     rng = random.Random(seed)
     (out / "crops").mkdir(parents=True, exist_ok=True)
-    picked = []
+    picked, sizes = [], {}
     per_clip = count // len(clips)
     for clip in clips:
         half, start = CLIPS[clip]
         pm = PitchMap.from_file(data / "raw" / f"{clip}_keypoints.json")
         track = read_ball_track(data / "answer_key" / f"{clip}_{['1st', '2nd'][half - 1]}_ball.npz")
-        gx, gy = np.meshgrid(np.arange(0, 4096, 2), np.arange(40, 800, 2))
+        cap = cv2.VideoCapture(str(data / f"{clip}.mp4"))
+        width, height = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        feet_by_frame = player_feet(data / f"{clip}.txt")
+        ys = [y for pts in feet_by_frame.values() for _, y in pts]
+        # hint grid: only the band where players stand (the sky maps to nonsense metres)
+        gx, gy = np.meshgrid(np.arange(0, width, 2), np.arange(max(min(ys) - 150, 0), min(max(ys) + 50, height), 2))
         grid = np.stack([gx.ravel(), gy.ravel()], 1)
         tree = cKDTree(pm.to_metres(grid))
+        sizes[clip] = (width, height)
         near_feet = []
-        for f, pts in sorted(player_feet(data / f"{clip}.txt").items()):
+        for f, pts in sorted(feet_by_frame.items()):
             if f + start not in track:
                 continue
             ball = np.array(track[f + start])
@@ -96,7 +102,7 @@ def prepare(data: Path, out: Path, count: int, clips: list[str], seed: int = 7) 
         for f, hint in near_feet:
             if len(chosen) == per_clip:
                 break
-            if all(abs(f - g) >= 25 for g in chosen):
+            if all(abs(f - g) >= gap for g in chosen):
                 chosen.append(f)
                 picked.append((clip, f, int(hint[0]), int(hint[1])))
         print(f"{clip}: {len(near_feet)} frames with the ball at someone's feet, picked {len(chosen)}")
@@ -105,8 +111,9 @@ def prepare(data: Path, out: Path, count: int, clips: list[str], seed: int = 7) 
     for clip in clips:
         cap = cv2.VideoCapture(str(data / f"{clip}.mp4"))
         for c, f, hx, hy in [p for p in picked if p[0] == clip]:
-            x0 = int(np.clip(hx - CROP_W // 2, 0, 4096 - CROP_W))
-            y0 = int(np.clip(hy - CROP_H // 2, 0, 1080 - CROP_H))
+            width, height = sizes[clip]
+            x0 = int(np.clip(hx - CROP_W // 2, 0, width - CROP_W))
+            y0 = int(np.clip(hy - CROP_H // 2, 0, height - CROP_H))
             for tag, g in (("a", f - CONTEXT), ("m", f), ("b", f + CONTEXT)):
                 cap.set(cv2.CAP_PROP_POS_FRAMES, max(g, 0))
                 ok, img = cap.read()
@@ -323,6 +330,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--count", type=int, default=300)
     p.add_argument("--clips", default=",".join(CLIPS), help="comma-separated clip ids")
+    p.add_argument("--gap", type=int, default=25, help="fewest frames between two pictures of a clip")
     s = sub.add_parser("split")
     s.add_argument("--out", required=True, type=Path)
     s.add_argument("--people", required=True, type=int)
@@ -335,7 +343,7 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--port", type=int, default=8766)
     args = parser.parse_args(argv)
     if args.command == "prepare":
-        prepare(args.data, args.out, args.count, args.clips.split(","))
+        prepare(args.data, args.out, args.count, args.clips.split(","), args.gap)
     elif args.command == "split":
         split(args.out, args.people, args.overlap)
     elif args.command == "merge":
