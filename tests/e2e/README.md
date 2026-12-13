@@ -36,7 +36,7 @@ cd apps/api && uvicorn app.main:app --port 8000
 
 # 4. the web app, in another terminal
 npm run build --workspace @northstar/web
-npx next start -p 3000 --dir apps/web
+npx next start apps/web -p 3000
 ```
 
 Then:

@@ -58,7 +58,7 @@ def services_up():
         pytest.skip(
             f"No web app at {WEB_URL}. Start it with:\n"
             f"  npm run build --workspace @northstar/web\n"
-            f"  npx next start -p 3000 --dir apps/web"
+            f"  npx next start apps/web -p 3000"
         )
 
 
