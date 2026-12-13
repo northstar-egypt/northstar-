@@ -72,3 +72,18 @@ def test_possession_passes_and_turnovers():
 def test_a_long_silence_is_not_a_pass():
     stretches = [Touch(1, 0, 0, 10), Touch(2, 0, 200, 210)]  # 7.6 s apart at 25 fps
     assert passes(stretches, [], 25.0) == []
+
+
+def test_ballnet_peaks_are_local_maxima_in_region_pixels():
+    from ml.vision.ballnet import peaks
+
+    prob = np.zeros((10, 20), np.float32)
+    prob[2, 3] = 0.9       # a clear ball
+    prob[2, 4] = 0.5       # its shoulder, not a peak
+    prob[7, 15] = 0.2      # a weaker separate peak
+    prob[5, 10] = 0.01     # below the floor
+    centres, scores = peaks(prob, low=0.05)
+    assert scores.tolist() == pytest.approx([0.9, 0.2])
+    # cell (row 2, col 3) covers pixels 12..15 x 8..11: centre (13.5, 9.5)
+    assert centres[0].tolist() == pytest.approx([13.5, 9.5])
+    assert centres[1].tolist() == pytest.approx([61.5, 29.5])

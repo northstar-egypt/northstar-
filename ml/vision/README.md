@@ -203,15 +203,49 @@ When the ball is seen, its place and the team on it are mostly right; it is seen
 moments that matter, mostly with the ball at a player's feet, so most passes are missed. Not shown
 on any screen.
 
-**Tried and lost: a football-specific detector.** FootAndBall (MIT, VISAPP 2020; its ball part
-exported to ONNX, so no PyTorch) as published never fired on this camera (best score near the true
-ball 0.002 at events). Fine-tuned on frames where YOLOX's ball agreed with the answer key: on
-118577 only it reached 0.35 / 0.35 / 0.23 in one round and 0.31 / 0.29 / 0.09 in the next, which
-validation preferred; on all three grounds (minutes 2 to 4 of the test clips added, so the test
-becomes "same match, other minutes") 0.29 / 0.08 / 0.27, ball error 1.8 / 4.8 / 3.9 m. No reliable
-gain over YOLOX, and the counts are 13 to 18 passes, so one pass moves F1 by about 0.1. Its labels
-come from frames YOLOX already gets, so it never learns the hard ones; hand-marked hard frames
-are the next step. The training scripts and weights stay outside the repo.
+### A football ball detector, taught on hand-marked frames (2026-12-13)
+
+`ballnet.py` swaps YOLOX's ball candidates for FootAndBall's (MIT, VISAPP 2020; its ball part
+exported to ONNX, so no PyTorch at run time), fine-tuned on SoccerTrack. Run it on track.py's
+cache, then ball.py with `--floor 0.3`:
+
+```bash
+python -m ml.vision.ballnet --video CLIP.mp4 --model fab_r6b.onnx --cache CLIP_det25_60s.npz \
+  --region 0,40,4096,800 --out CLIP_fab_60s.npz
+python -m ml.vision.ball --cache CLIP_fab_60s.npz --floor 0.3 --tracks CLIP_tracks.csv \
+  --pitch-map raw/CLIP_keypoints.json --pitch pitch_118577.json --out CLIP_ball.json
+```
+
+The model `fab_r6b.onnx` (0.7 MB) is a release asset of this repo, kept outside it like YOLOX.
+
+Graded on two things no model trained on: 42 balls hand-marked at players' feet in the first
+70 s of 118578 and 132877 (with `tools/ball_marker`; found = a candidate scoring 0.3 or more
+within 8 px of the click, false alarms counted in a 640x360 picture around it), and passes in
+the first minute of all three clips. Each step's setting was chosen on training minutes first.
+
+| model | what changed | hard balls found | false alarms per picture | pass F1 118577 / 118578 / 132877 | pass F1, all three |
+| --- | --- | --- | --- | --- | --- |
+| YOLOX (above) | general detector, COCO "sports ball" | 7% | 0.06 | 0.32 / 0.11 / 0.10 | 0.18 |
+| FootAndBall, round 2 | fine-tuned with labels where YOLOX agreed with the answer key | 17% | | 0.29 / 0.08 / 0.27 | |
+| round 3 | + 290 automatic labels with the ball at a player's feet | 31% | | 0.35 / 0.15 / 0.43 | 0.32 |
+| round 4, dropped | + labels round 3 made itself | 29% | | lost on validation | |
+| round 5 | + 167 hand marks from training minutes, weighted 3x | 62% | 0.27 | 0.34 / 0.36 / 0.48 | 0.39 |
+| round 6, dropped | + 5 new grounds labelled by round 5, with "far from the answer key" as negatives | 48% | 0.08 | 0.35 / 0.46 / 0.40 | 0.40 |
+| **round 6b** | round 6 without those negatives | **62%** | **0.08** | **0.46 / 0.36 / 0.44** | **0.42** |
+
+Blank cells were not measured. "All three" pools the passes (18 of 45 matched for round 6b,
+41 called). Possession on the right team rose to 76% / 85% / 83%.
+
+- What helped most was hand marks. Automatic labels cannot teach the hard frames, because the
+  answer-key ball is about 20 px off exactly there.
+- What hurt: labels a model makes about itself (round 4), and treating "far from the answer-key
+  ball" as a mistake (round 6). The answer key is a straight line between events, so it is
+  metres off while the ball is in the air, and the model learned to stay quiet on real balls.
+- About 15 passes per clip: one pass moves a clip's F1 by about 0.1, so read the pooled column.
+  The test minutes have now been graded many times. A fresh test is being hand-marked on two
+  matches no model has seen (117092 and 132831, a different camera).
+- Still not shown on any screen: 4 passes in 10 are found. More hand marks are the next step.
+- TODO: the fine-tuning scripts are not in the repo yet; only the trained model is published.
 
 ## Speed
 

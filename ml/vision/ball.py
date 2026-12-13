@@ -255,7 +255,8 @@ def passes(stretches: list[Touch], ball: list[BallPoint], fps: float, max_flight
     return out
 
 
-def run(cache_path: Path, tracks_path: Path, pitch_path: Path, outline_path: Path, fps: float = 25.0) -> dict:
+def run(cache_path: Path, tracks_path: Path, pitch_path: Path, outline_path: Path, fps: float = 25.0,
+        floor: float = 0.1) -> dict:
     cache = dict(np.load(cache_path))
     with tracks_path.open(encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
@@ -266,7 +267,7 @@ def run(cache_path: Path, tracks_path: Path, pitch_path: Path, outline_path: Pat
     pitch = PitchMap.from_file(pitch_path)
     outline = np.array(json.loads(outline_path.read_text(encoding="utf-8")), dtype=float)
     cands = drop_on_bodies(drop_bystanders(drop_spares(candidates(cache, frames)), cache, outline), cache)
-    ball = ball_path(cands, pitch, fps)
+    ball = ball_path(cands, pitch, fps, floor=floor)
     stretches = touches(possession(ball, players), fps)
     found = passes(stretches, ball, fps)
     return {"frames": len(frames), "ball_seen": len(ball),
@@ -281,8 +282,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pitch-map", required=True, type=Path)
     parser.add_argument("--pitch", required=True, type=Path, help="the pitch outline track.py used (JSON)")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--floor", type=float, default=0.1,
+                        help="weakest candidate worth following: 0.1 for YOLOX, 0.3 for ballnet.py")
     args = parser.parse_args(argv)
-    out = run(args.cache, args.tracks, args.pitch_map, args.pitch)
+    out = run(args.cache, args.tracks, args.pitch_map, args.pitch, floor=args.floor)
     args.out.write_text(json.dumps(out), encoding="utf-8")
     done = sum(p["complete"] for p in out["passes"])
     print(f"ball seen in {out['ball_seen']} of {out['frames']} frames, {len(out['touches'])} touches, "
