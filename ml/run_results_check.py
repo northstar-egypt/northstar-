@@ -33,7 +33,9 @@ apart: this file only says where each number is.
 What is not checked
 -------------------
 Evaluations that need data outside the repository (the FootyStats download, StatsBomb's open
-data, a database export) are listed in `NOT_CHECKED` with the reason, and `--list` prints them.
+data, a database export, the SoccerTrack clips), that do not reproduce on Linux, or whose numbers
+no committed command prints, are listed in `NOT_CHECKED` with the reason, and `--list` prints
+them, then every README section with the checks or the reason that account for it (`SECTIONS`).
 Tuning runs (`--tune`, the calibration seeds) are not checked either: they choose settings and
 publish no graded number. Each check covers the headline numbers of its README section, not
 every cell; adding one is a `Number(...)` line below.
@@ -428,6 +430,66 @@ def _scouting_rows(days: str) -> tuple[Number, ...]:
     )
 
 
+# The talent pathway table: README row label, output row label (output rows are indented by two).
+_PATHWAY_ROWS = (
+    ("pathway model", r"\*\*pathway model\*\*", r"  pathway model(?! \+)"),
+    ("model with height", "the model with height added", r"  pathway model \+ height"),
+    ("attacking output", r"attacking output \(shots and key passes\)", "  attacking output"),
+    ("best single skill", "best single skill", "  best single skill"),
+    ("tallest for age", r"tallest for age \(today's habit\)", r"  tallest for age \(today\)"),
+    ("chance", "chance", "  chance"),
+)
+_PATHWAY_TABLE = "Academy outfield players with 270+ minutes"
+
+
+def _pathway_rows() -> list[Number]:
+    """AUC, future pros in the shortlist (count and share of all pros), small pros shortlisted."""
+    numbers = []
+    for name, readme, output in _PATHWAY_ROWS:
+        numbers += [
+            Number(f"{name}, AUC", md(readme, 1), out(output, 0), after=_PATHWAY_TABLE),
+            Number(f"{name}, future pros shortlisted", md(readme, 2), out(output, 1), after=_PATHWAY_TABLE),
+            Number(f"{name}, share of future pros found",
+                   rf"^\| {readme} \|[^|\n]*\| *\**\d+ \({NUM}", out(output, 4), after=_PATHWAY_TABLE),
+            Number(f"{name}, small pros shortlisted", md(readme, 3), out(output, 5), after=_PATHWAY_TABLE),
+        ]
+    return numbers
+
+
+def _pathway_intervals() -> list[Number]:
+    """The model against each football baseline: both ends of each 95% interval."""
+    numbers = []
+    for other, readme in (("attacking output", "against attacking output"),
+                          ("best single skill", "against the best single skill")):
+        for column, (what, printed) in enumerate(
+            (("AUC", "AUC"), ("share of pros found", "share of pros found"), ("small pros found", "small pros found")),
+            start=1,
+        ):
+            cell = rf"^\| {readme} \|" + r"[^|\n]*\|" * (column - 1)
+            line = rf"^  pathway model vs {other}\s.*?{printed} "
+            numbers += [
+                Number(f"vs {other}, {what}, low", rf"{cell} *{NUM} to ", rf"{line}{NUM} to "),
+                Number(f"vs {other}, {what}, high", rf"{cell} *\S+ to {NUM}", rf"{line}\S+ to {NUM}"),
+            ]
+    return numbers
+
+
+# What the pathway model reads: README wording, the output's feature name.
+_PATHWAY_WEIGHTS = (
+    ("shots", r"shots \(([+\-−][\d.]+) per standard deviation\)", "shots_z"),
+    ("tackles", r"tackles \(([+\-−][\d.]+)\)", "tackles_z"),
+    ("passes", r"passes \(([+\-−][\d.]+)\)", "passes_attempted_z"),
+    ("assists", r"assists \(([+\-−][\d.]+)\)", "assists_z"),
+    ("age", r"Age counts against \(([+\-−][\d.]+)\)", "age"),
+    ("pass completion", r"counts slightly against\s+\(([+\-−][\d.]+)\)", "pass_completion_z"),
+)
+
+
+def _share(label: str) -> str:
+    """An output line of the diaspora check's breakdown, "  LABEL   hits/of (pct%)": the hits."""
+    return rf"^  {label}[ \t]+(\d+)/\d+ "
+
+
 CHECKS: tuple[Check, ...] = (
     Check(
         "detectors-5",
@@ -436,6 +498,11 @@ CHECKS: tuple[Check, ...] = (
         tuple(
             Number(f"{name} F1, mean of 5 datasets", md(name, 6), out(rf"{name}\s+F1", 5))
             for name in ("late_bloomer", "fraud", "duplicate")
+        ) + tuple(
+            # Result tampering, counts pooled over the five (README "Result tampering").
+            Number(f"result tampering, {what}", md("5 reported seeds, 15 cases", col),
+                   out("fraud, result tampering", idx))
+            for what, col, idx in (("caught", 1, 1), ("false alarms", 2, 2), ("missed", 3, 3), ("F1", 4, 6))
         ),
     ),
     Check(
@@ -447,6 +514,11 @@ CHECKS: tuple[Check, ...] = (
                 "late bloomer F1, mean of 20 datasets",
                 r"^\| late-bloomer F1, 5 seeds / 20 seeds \|[^|\n]*\| \*\*[\d.]+ / ([\d.]+)\*\*",
                 out(r"late_bloomer\s+F1", 20),
+            ),
+            *(
+                Number(f"result tampering, {what}", md("20 reported seeds, 60 cases", col),
+                       out("fraud, result tampering", idx))
+                for what, col, idx in (("caught", 1, 1), ("false alarms", 2, 2), ("missed", 3, 3), ("F1", 4, 6))
             ),
             *(
                 Number(f"age rule v2, {what}", md(r"\*\*v2, growth and performance\*\*", col), out("fraud, age: rule", idx))
@@ -941,6 +1013,55 @@ CHECKS: tuple[Check, ...] = (
             *_policy_rows("0"), *_policy_rows("0.25"), *_policy_rows("0.5"), *_policy_rows("1"),
         ),
     ),
+    Check(
+        "pathway",
+        "Talent pathway",
+        ("ml.run_pathway_eval",),
+        (
+            *_pathway_rows(),
+            *_pathway_intervals(),
+            *(
+                Number(f"weight, {name}", readme, out(f"  {feature}", 0), readme_after="What it reads most")
+                for name, readme, feature in _PATHWAY_WEIGHTS
+            ),
+        ),
+    ),
+    Check(
+        "submissions",
+        "Diaspora submission checks",
+        ("ml.run_submission_eval",),
+        (
+            *(
+                Number(f"{name}, {what}", md(readme, col), out(output, idx))
+                for name, readme, output in (
+                    ("likely the same person", r"likely the same person \(on-record plants\)",
+                     r"Likely the same person \(on record\)"),
+                    ("same name, different date", r"same name, different date \(age-fraud plants\)",
+                     r"Same name, different date \(age fraud\)"),
+                )
+                for what, col, idx in (("precision", 1, 0), ("recall", 2, 1), ("F1", 3, 2))
+            ),
+            Number("on record, shown by either check", r"by one check or the other in (\d+) of \d+",
+                   r"^A player on record \(either kind\) shown to the reviewer by either check: (\d+)/"),
+            Number("someone new, anything raised", r"\*\*Someone new raises anything\*\* in (\d+) of \d+",
+                   r"^Someone new with anything raised: (\d+)/"),
+            Number("on record, typing slips found", r"typing slips \((\d+) of \d+\)", _share("date a typing slip")),
+            Number("on record, day and month swapped found", r"Day and month swapped: (\d+) of \d+",
+                   _share("day and month swapped")),
+            Number("namesakes within the window, named", r"named by the date check in (\d+)\s+of \d+",
+                   _share(r"born within \d+ years")),
+            Number("namesakes further apart, named", r"born further apart, never \((\d+)\s+of \d+\)",
+                   _share(r"born more than \d+ years apart")),
+            *(
+                Number(f"age fraud, {span}, found", rf"{span} (\d+)\s+of\s+\d+", _share(span))
+                for span in ("1 to 6 months", "7 to 12 months", "13 to 24 months", "25 to 36 months")
+            ),
+            Number("age fraud, Latin letters, found", r"In Latin letters (\d+) of \d+", _share("Latin letters"),
+                   after="Age fraud, found by"),
+            Number("age fraud, Arabic, found", r"against (\d+) of \d+ in Arabic", _share("Arabic as on record"),
+                   after="Age fraud, found by"),
+        ),
+    ),
 )
 
 # Published evaluations this cannot run, and why. Shown by --list and at the end of every run.
@@ -950,7 +1071,76 @@ NOT_CHECKED: dict[str, str] = {
     "plays most like": "needs StatsBomb's open data (python -m ml.run_style_eval --data-dir ...)",
     "identity, real data": "needs a database export (python -m ml.run_identity_eval --real-export DIR)",
     "assistant": "needs the local Ollama model (apps/api/eval)",
+    "age curves": "needs the FootyStats download (python -m ml.run_age_curve_eval --cache-dir ...)",
+    "team strength": "needs the FootyStats download (python -m ml.run_context_eval --cache-dir ...)",
+    "team rating": "needs the FootyStats download (python -m ml.run_team_rating_eval --cache-dir ...)",
+    "match insights": "needs the FootyStats download (python -m ml.run_insights_eval --cache-dir ...)",
+    "learned detectors": (
+        "XGBoost builds different trees on Linux, so `python -m ml.challengers.learned report` "
+        "refuses to run there; the published counts reproduce on Windows only (README, \"Reproduce\")"
+    ),
+    "football skill": "no committed command prints the checks on calibration seed 101; they were measured once",
+    "video tracking": (
+        "published in ml/vision/README.md, not here, and needs the SoccerTrack clips "
+        "(python -m ml.vision.evaluate and evaluate_stats)"
+    ),
 }
+
+# NOT_CHECKED entries about numbers published in another README, so no section here names them.
+ELSEWHERE = ("video tracking",)
+
+# Every top-level section of ml/README.md, and how its numbers are accounted for: the checks and
+# NOT_CHECKED entries that cover it, or why it has no graded number. --list prints it, and the
+# tests require every section heading to be here, so a new section cannot go unaccounted for.
+SECTIONS: dict[str, tuple[str, ...] | str] = {
+    "Scope": "no graded number",
+    "Evaluation is a first-class deliverable": "no graded number",
+    "Results check: every published number, re-run": "this check's own history (what past runs found)",
+    "Running the detector evaluation": "commands only",
+    "Results, v1": ("detectors-5", "detectors-20"),
+    "Football skill in the generator (2026-11-28)": ("football skill",),
+    "Talent pathway (2026-12-02)": ("pathway",),
+    "Where scouts should go (2026-12-02)": ("scouting",),
+    "Policy simulation: the whole pipeline (2026-12-05)": ("policy-sim",),
+    "Height forecasts, v1": ("forecast",),
+    "Challenger models": (
+        "forecast", "detectors-20", "detectors-20-whatif", "age-bands", "age-bands-whatif",
+        "tempo-fit", "sitar", "feedback", "learned detectors",
+    ),
+    "Table tennis rating": ("rating", "rating-by-level"),
+    "Pro tier": ("pro",),
+    "Age curves, professionals": ("age curves",),
+    "Team strength and club context, real data (2026-12-02)": ("team strength",),
+    "Team rating, match by match, real data (2026-12-09)": ("team rating",),
+    "Match insights, real data (2026-12-09)": ("match insights",),
+    "Team gap analysis": ("gap",),
+    "Scouting report": ("report",),
+    "Expected goals (our own model)": ("expected goals",),
+    "Talent estimates (how good a player really is, given how much has been seen)": ("talent estimates",),
+    "Who to measure next (decision support)": ("measurement", "measurement-fresh", "measurement-paired"),
+    "Player identity (one person, one record, across sources)": ("identity", "identity, real data"),
+    "Diaspora submission checks": ("submissions",),
+    'Player similarity, professionals ("plays most like")': ("plays most like",),
+    "Player similarity": ("similarity-20",),
+    "Find the next pro (academy players with a professional's style)": ("next-pro",),
+    "Assistant": ("assistant",),
+    "Relative age audit": ("detectors-20", "age-bands"),
+    "The late-bloomer backtest": ("backtest", "backtest-1000", "backtest-1000-release"),
+    "What the detectors actually do": "no graded number",
+    "Known limits": "quotes numbers published and checked in the sections above",
+    "Layout": "no graded number",
+}
+
+
+def readme_sections(text: str) -> list[str]:
+    """The top-level (##) section headings of a README, skipping fenced code."""
+    headings, fenced = [], False
+    for line in text.splitlines():
+        if line.startswith("```"):
+            fenced = not fenced
+        elif not fenced and line.startswith("## "):
+            headings.append(line[3:].strip())
+    return headings
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -971,6 +1161,20 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{check.name:24} {len(check.numbers):3} numbers  python -m {' '.join(check.command)}")
         for name, why in sorted(NOT_CHECKED.items()):
             print(f"{name:24} not checked: {why}")
+        print("\nREADME sections:")
+        for heading in readme_sections(README.read_text(encoding="utf-8")):
+            covered = SECTIONS.get(heading)
+            if covered is None:
+                print(f"  {heading}: NOT ACCOUNTED FOR (add it to SECTIONS)")
+            elif isinstance(covered, str):
+                print(f"  {heading}: {covered}")
+            else:
+                checked = [n for n in covered if n not in NOT_CHECKED]
+                listed = [n for n in covered if n in NOT_CHECKED]
+                parts = ([f"checked by {', '.join(checked)}"] if checked else []) + (
+                    [f"not checked: {', '.join(listed)}"] if listed else []
+                )
+                print(f"  {heading}: {'; '.join(parts)}")
         return 0
 
     known = {c.name for c in CHECKS}
