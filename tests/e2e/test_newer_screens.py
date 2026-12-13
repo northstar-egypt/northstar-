@@ -168,7 +168,9 @@ def test_a_role_that_may_not_open_a_professional_gets_no_next_pro_list(sign_in, 
 
     sign_in(role, home)
     page.goto(f"{WEB_URL}/players/{player_id}", wait_until="load")
-    page.get_by_text("Could not load this player").wait_for(timeout=30000)
+    # A 404 is drawn as "no such player", the same as for an id that does not exist, so the
+    # screen does not tell a coach or a player that this professional is on record.
+    page.get_by_text("No player with that id").wait_for(timeout=30000)
     body = text_of(page)
     assert f"find the next {matches['pro']}".lower() not in body
     for item in matches["items"]:
