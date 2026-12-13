@@ -54,6 +54,14 @@ the two records (decision 0006). The test then undoes the merge from the kept re
 profile and checks both records are back. Before giving
 the demo by hand, run `python tests/e2e/demo_check.py`.
 
+`test_newer_screens.py` drives the screens added after the demo flow, as each role sees them:
+match video, match insights, the "find the next <pro>" card on a professional's profile, the
+public scouting map and next-pro story, and Ask in Arabic. Each one must load with no error in
+the console, show what the API holds or say what is missing, and send a role that may not see
+it back to its home. A fresh clone has no match video, so there the video test checks the
+"no match video has been analysed yet" message. Only these tests assert on console errors; the
+page fixture records them for every test.
+
 The add-player tests really save. Each run adds two players to the coach's academy, named
 `E2E Player ...` and `E2E Heavy ...` so they are easy to spot, and the demo flow test adds
 one second entry of `مروان مصطفى فؤاد`, called `مروان فؤاد`. Re-run the generator with
