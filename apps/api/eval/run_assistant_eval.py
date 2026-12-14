@@ -43,6 +43,9 @@ def _effective(field: str, value, reading: dict):
 
 def score(expect: dict, got: dict) -> list[str]:
     """The fields that were read wrong; empty when the reading is right."""
+    if expect["intent"] == "not_team":
+        # A question about a player that names a club: right when it is not read as a team question.
+        return ["intent"] if got["intent"] in assistant.TEAM_INTENTS or got.get("missing") else []
     if got["intent"] != expect["intent"]:
         return ["intent"]
     wrong = []
@@ -56,7 +59,7 @@ def score(expect: dict, got: dict) -> list[str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--split", choices=("dev", "test", "test2", "test3", "team_dev", "team_test"), default="dev")
+    parser.add_argument("--split", choices=("dev", "test", "test2", "test3", "team_dev", "team_test", "team_test2"), default="dev")
     parser.add_argument("--model", default=None)
     parser.add_argument("--url", default="http://localhost:11434")
     parser.add_argument(
