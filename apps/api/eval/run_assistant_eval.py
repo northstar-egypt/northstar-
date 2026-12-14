@@ -12,6 +12,10 @@ not marked wrong for saying what would have been assumed anyway. Names are compa
 case, spacing and order.
 
 The prompt is written against `dev`. `test` is held out: run it to report, never to tune.
+
+Questions about teams and matches (`team_dev`, `team_test`) are read wholly by rule
+(app/services/team_reader.py) whichever reader runs, so the model and the rules score the same
+on them.
 """
 
 from __future__ import annotations
@@ -32,7 +36,7 @@ def _effective(field: str, value, reading: dict):
         return value or "football"
     if field == "gender" and sport == "football":
         return "male"
-    if field == "players":
+    if field in ("players", "teams"):
         return sorted(" ".join(p.lower().split()) for p in value or [])
     return value
 
@@ -52,7 +56,7 @@ def score(expect: dict, got: dict) -> list[str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--split", choices=("dev", "test", "test2", "test3"), default="dev")
+    parser.add_argument("--split", choices=("dev", "test", "test2", "test3", "team_dev", "team_test"), default="dev")
     parser.add_argument("--model", default=None)
     parser.add_argument("--url", default="http://localhost:11434")
     parser.add_argument(

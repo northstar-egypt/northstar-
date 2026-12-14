@@ -34,6 +34,8 @@ const EXAMPLES = [
   "Which girls win the most points in table tennis?",
   "مين أحسن هداف تحت ١٦ سنة",
   "عايز مهاجم سريع في القاهرة",
+  "How strong is Liverpool's defence now?",
+  "Which team created more chances than it scored last season?",
 ];
 
 type Entry = { id: number; question: string; answer?: AssistantAnswer; error?: string };

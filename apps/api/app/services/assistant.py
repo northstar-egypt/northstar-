@@ -47,6 +47,7 @@ from app.config import get_settings
 from app.models.player import Player
 from app.services import (
     arabic, explore, flags, pro_leaders, radar, rule_reader, scout_home, scouting_report, similar,
+    team_answers, team_reader,
 )
 from app.services.access import Caller, may_view, permissions, visible_players
 from app.services.cohort import age_label
@@ -62,6 +63,8 @@ MODEL_INTENTS = ("leaders", "player", "similar", "compare", "unsupported")
 # Questions about a professional league season are recognised by rule too (`pro_in`): the
 # model's prompt is unchanged, so its readings of the academy questions cannot move.
 INTENTS = (*MODEL_INTENTS, "breakouts", "late_bloomers", "pro_leaders")
+# Questions about teams and matches are read by rule as a whole (services/team_reader.py).
+TEAM_INTENTS = ("team", "team_matches", "team_table", "team_matchup")
 GROUPS = ("goalkeeper", "defender", "midfielder", "forward")
 STATISTICS = {key: sport for sport, axes in radar.AXES.items() for key, *_ in axes}
 
@@ -166,6 +169,14 @@ class Reading:
     # The one governorate the question names (ISO 3166-2:EG), read by rule (arabic.region_in).
     # Only "best in a group" lists are narrowed by it.
     region: str | None = None
+    # Teams and matches only (TEAM_INTENTS, or "unsupported" with `missing`), read by rule
+    # (services/team_reader.py): the clubs named, the measure, the kind of result, best or worst.
+    teams: list[str] = field(default_factory=list)
+    aspect: str | None = None
+    result: str | None = None
+    against_xg: bool = False
+    order: str | None = None
+    missing: str | None = None
 
 
 def ages_in(question: str) -> tuple[int | None, int | None] | None:
@@ -457,8 +468,14 @@ def read(question: str) -> tuple[Reading, str]:
         return read_by_rule(question), "rules"
 
 
-def _finish(raw: dict, question: str) -> Reading:
+def _finish(raw: dict, question: str, team: team_reader.TeamReading | None = None) -> Reading:
     """Clean a raw reading, then apply what is read by rule whichever reader made it."""
+    # A question about teams or matches is read wholly by rule, whichever reader ran, so the
+    # model's readings of every other question are unchanged.
+    if team is not None or (team := team_reader.read(question)) is not None:
+        return Reading(intent=team.intent, sport="football", league=team.league, season=team.season,
+                       teams=team.teams, aspect=team.aspect, result=team.result,
+                       against_xg=team.against_xg, order=team.order, missing=team.missing)
     # A league is not a person: "Premier League" is two capitalised words. A name is dropped
     # only when the whole of it is a league or the nationality, so "محمد المصري" stays.
     raw = {**raw, "players": [
@@ -580,8 +597,14 @@ def chips(reading: Reading, ar: bool = False) -> list[str]:
         "late_bloomers": ("late bloomers", "المتأخرون في النمو"),
         "unsupported": ("not a question these records answer", "سؤال لا تجيب عنه هذه السجلات"),
         "pro_leaders": ("best in a league season", "الأفضل في موسم دوري"),
+        "team": ("one club", "نادي واحد"),
+        "team_matches": ("one club's matches", "ماتشات نادي"),
+        "team_table": ("clubs ranked", "ترتيب الأندية"),
+        "team_matchup": ("two clubs head to head", "ناديين قدام بعض"),
     }
     out = [words[reading.intent][1 if ar else 0]]
+    if reading.intent in TEAM_INTENTS or reading.missing:
+        return out + _team_chips(reading, ar)
     if reading.intent == "pro_leaders":
         if reading.league:
             league = pro_leaders.LEAGUES[reading.league][0]
@@ -639,6 +662,34 @@ def chips(reading: Reading, ar: bool = False) -> list[str]:
         out.append(_stat(reading.statistic, ar) if ar else STAT_LABELS[reading.statistic][0].lower())
     if reading.intent not in ("leaders", "breakouts", "late_bloomers"):
         out += [_say(ar, f"player: {name}", f"لاعب: {name}") for name in reading.players]
+    return out
+
+
+def _team_chips(reading: Reading, ar: bool) -> list[str]:
+    out = [_say(ar, f"club: {name}", f"نادي: {name}") for name in reading.teams]
+    if reading.missing:
+        out.append(_say(ar, {"player_events": "on-ball events", "team_events": "possession, shots, cards",
+                             "off_pitch": "off the pitch"}[reading.missing],
+                        {"player_events": "أحداث بالكرة", "team_events": "استحواذ وتسديدات وكروت",
+                         "off_pitch": "خارج الملعب"}[reading.missing]))
+        return out
+    if reading.intent == "team_table":
+        if reading.league:
+            league = pro_leaders.LEAGUES[reading.league][0]
+            out.append(arabic.LEAGUES.get(league, league) if ar else league)
+        out.append(_say(ar, "worst first" if reading.order == "worst" else "best first",
+                        "الأسوأ الأول" if reading.order == "worst" else "الأحسن الأول"))
+    if reading.intent in ("team", "team_table"):
+        words = team_answers.ASPECT_WORDS[reading.aspect]
+        out.append(words[1] if ar else words[0])
+    if reading.result:
+        out.append(_say(ar, {"win": "wins", "draw": "draws", "loss": "defeats"}[reading.result],
+                        {"win": "المكسب", "draw": "التعادل", "loss": "الخسارة"}[reading.result]))
+    if reading.against_xg:
+        out.append(_say(ar, "against the chances (xG)", "عكس الفرص (الأهداف المتوقعة)"))
+    season = {None: ("latest season", "آخر موسم"), "previous": ("previous season", "الموسم اللي فات")}
+    out.append(season[reading.season][1 if ar else 0] if reading.season in season
+               else _say(ar, f"season {reading.season}", f"موسم {reading.season}"))
     return out
 
 
@@ -1348,10 +1399,19 @@ def answer(db: Session, caller: Caller, question: str) -> dict:
     The answer is in the question's language (`language`), and `not_used` lists what the
     question asked for that the answer could not use (speed, a side of the pitch, several
     governorates), so nothing asked for is dropped without a word."""
-    reading, reader = read(question)
+    # A question about teams or matches is read by rule before the model is asked, with the
+    # clubs on record as well, so a club outside team_reader.CLUBS is found by its full name.
+    team = team_reader.read(question, clubs=team_answers.clubs_on_record(db))
+    if team is not None:
+        reading, reader = _finish({}, question, team), "rules"
+    else:
+        reading, reader = read(question)
     ar = arabic.is_arabic(question, reading.players)
-    handler = _ANSWERS.get(reading.intent)
-    result = handler(db, caller, reading, ar) if handler else _result(CAN_DO_AR if ar else CAN_DO)
+    if reading.intent in TEAM_INTENTS or reading.missing:
+        result = _result(**team_answers.answer(db, caller, reading, ar))
+    else:
+        handler = _ANSWERS.get(reading.intent)
+        result = handler(db, caller, reading, ar) if handler else _result(CAN_DO_AR if ar else CAN_DO)
     return {
         "question": question,
         "reading": dict(reading.__dict__),
