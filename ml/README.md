@@ -2960,10 +2960,9 @@ them; transfers, managers and injuries are not in it at all.
 
 **Read wholly by rule** (`apps/api/app/services/team_reader.py`), whichever reader runs, so the
 model's prompt is unchanged and the model and the rules score the same on these questions. A
-question is about teams when it names a club (a fixed list of Premier League and Egyptian clubs,
-their nicknames and Arabic spellings, a one-letter typo forgiven, plus any club with matches in
-the database by its full name), or asks "which team", or about an attack or defence, with no
-player word and no age. The team reader is run on all 180 earlier questions and picks up none of
+question is about teams when it names a club (the fixed list below, plus any club with matches
+in the database by its full name), or asks "which team", or about an attack, a defence, cups
+or titles, with no player word and no age. The team reader is run on all 180 earlier questions and picks up none of
 them, so no earlier reading can have changed.
 
 100 questions were written before any code ran, 50 per half, 26 in Egyptian Arabic, mixed
@@ -2975,21 +2974,45 @@ slang, "23/24"). The same person wrote both halves and the rules.
 | first rules, first and only clean run on team_test | 50 | **28 of 50 (56%)** |
 | rules improved against team_test's misses | 50 | 50 of 50 (team_test, no longer held out) |
 | **the same rules, on team_test2** (11, written by a teammate) | 50 | **5 of 11 (45%)** |
+| rules improved in general (see below) | 50 | 9 of 11 on team_test2, 50 of 50 on team_test (both spent) |
+| **the same rules, on team_test3** (10, see below) | 50 | **5 of 10 (50%)** |
 
-**The numbers to quote are 28 of 50 and 5 of 11.** The first held-out run missed nicknames
-("Toffees", "Magpies"), "the prem", "corners", "despite" and "out-created", and found one bug:
-the Arabic word for owner, مالك, was matched inside الزمالك, so a Zamalek question was read as
-off the pitch. Improving the rules on those misses spent team_test, so a teammate who had not
-seen the rules wrote 11 fresh questions in his own words; they were committed before one run.
-Those are much harder than ours, and the result is a null one: improving on our own questions
-did not carry over to his. What it misses:
+**The numbers to quote are 28 of 50, 5 of 11 and 5 of 10**, each the first and only run of
+its set. The first held-out run missed nicknames ("Toffees", "Magpies"), "the prem", "corners",
+"despite" and "out-created", and found one bug: the Arabic word for owner, مالك, was matched
+inside الزمالك, so a Zamalek question was read as off the pitch. Improving the rules on those
+misses spent team_test, so a teammate who had not seen the rules wrote 11 fresh questions in
+his own words, committed before one run. They were much harder than ours, and the improvement
+did not carry over to them (5 of 11).
 
-- clubs outside the list or written another way: "barca" (not in the data either), "زمالك"
-  without its article, "للزمالك" (the Arabic "for the" joined to the name);
-- two clubs in one match question ("did Ittihad Alexandria beat Al Ahly last season"), which
-  this reading has no form for, and "موسم ال فات" with a space in the wrong place;
-- a club named beside a player ("Zamalek's striker", "Liverpool with" a player) is read as a
-  question about the club, though it asks about a player.
+The rules were then improved in general, on a list drawn up before the third set was written:
+about 55 clubs (every Premier League club since 2018/19, the main Egyptian clubs, and the big
+European and Saudi clubs, so a question about Barcelona is answered "no matches on record"
+rather than read as a league question), nicknames, Arabic names with or without ال and with
+لل, ل, ب, و or ف joined on, one wrong or two swapped letters in a long name, the longer of two
+overlapping names ("Leicester City" is not also Manchester City), Egyptian words for goals
+(جون، اجوان), "did X beat Y" read as X's matches against Y, a space inside "الموسم اللي فات",
+and a reason instead of a guess for questions about a club's players or positions and about
+cups and titles. Fixing a cup word found inside نيوكاسل came from the spent team_test.
+
+The third held-out set was written after that list and before the work was finished: nine
+questions by a separate AI session that was shown no code, rules or earlier questions, only the
+six kinds of question to cover, and one by Shady. Their expected readings were labelled from the
+writer's own statement of what each meant. The person who labelled them also wrote the rules, so
+the score may be a little generous. It is still 5 of 10. Misses:
+
+- "city" alone for Manchester City (left out on purpose: "city" is a common word);
+- "lost but shud have won" (a misspelling inside the very phrase that carries the meaning),
+  read as wins;
+- "possession and pass accuracy" read as passes (not published) rather than possession (not
+  used): both are reasons not to answer, but the reason given is the less exact one;
+- "where does [a player] play now ... did he move in jan": "move" is not a transfer word yet;
+- Shady's two-part question (who could decide a Zamalek v Al Ahly match, and when Zamalek beat
+  West Ham) read as Zamalek's matches against Al Ahly.
+
+Two questions in team_test2 are now answered on purpose in a way its labels do not expect: a
+club named with a player word ("مهاجم الزمالك") gets the reason that the match data has no
+squads, where the label wanted it passed to the player readers. That set is spent either way.
 
 Every miss is printed under "How this was read", and no number is invented either way. Not
 measured: whether the answers themselves are right on the real data. The unit tests check them
