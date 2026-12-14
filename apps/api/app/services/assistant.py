@@ -669,9 +669,11 @@ def _team_chips(reading: Reading, ar: bool) -> list[str]:
     out = [_say(ar, f"club: {name}", f"نادي: {name}") for name in reading.teams]
     if reading.missing:
         out.append(_say(ar, {"player_events": "on-ball events", "team_events": "possession, shots, cards",
-                             "off_pitch": "off the pitch"}[reading.missing],
+                             "off_pitch": "off the pitch", "competitions": "cups and titles",
+                             "players": "a club's players"}[reading.missing],
                         {"player_events": "أحداث بالكرة", "team_events": "استحواذ وتسديدات وكروت",
-                         "off_pitch": "خارج الملعب"}[reading.missing]))
+                         "off_pitch": "خارج الملعب", "competitions": "كاسات وبطولات",
+                         "players": "لاعبي النادي"}[reading.missing]))
         return out
     if reading.intent == "team_table":
         if reading.league:

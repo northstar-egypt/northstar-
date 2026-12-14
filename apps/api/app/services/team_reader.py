@@ -10,14 +10,16 @@ cannot move.
 What it reads (intent, then the fields that intent uses):
 
 - ``team``: one club. `aspect` narrows the answer to one measure, `season`.
-- ``team_matches``: one club's matches. `result` (win, draw, loss) and `against_xg` (the
-  result went the other way from the chances: a win with less xG, a loss with more).
+- ``team_matches``: one club's matches, against the second club named if there is one.
+  `result` (win, draw, loss) and `against_xg` (the result went the other way from the chances:
+  a win with less xG, a loss with more).
 - ``team_table``: the clubs of a league ranked on `aspect`, `order` best or worst.
 - ``team_matchup``: two clubs, the chances of each result.
 - ``unsupported`` with `missing`: what the data cannot answer and why (``player_events``:
   passes, tackles and the like, which FootyStats does not publish; ``team_events``:
   possession, corners, shots and cards, which are in the match data but no team service uses;
-  ``off_pitch``: transfers, managers, injuries, money).
+  ``off_pitch``: transfers, managers, injuries, money; ``competitions``: cups and titles outside
+  the loaded leagues; ``players``: a club's players or a player's position).
 
 `aspect` is one of ASPECTS or None (everything). `season` is "2023/24", "previous" for last
 season, or None for the latest. The word lists were written from the dev questions only
@@ -38,44 +40,77 @@ ASPECTS = ("attack", "defence", "finishing", "goals_against", "points", "late_go
 # ("Wolverhampton Wanderers", "Brighton & Hove Albion") are matched at answer time by the
 # same patterns, and any club with matches in the database is also found by its full name
 # (`read(clubs=...)`). Club names only: no person is named here.
-CLUBS: tuple[tuple[str, str], ...] = (
-    ("Manchester City", r"manchester city|man\.? city|مانشستر سيتي|مان سيتي|السيتي"),
-    ("Manchester United", r"manchester united|man\.? (?:united|utd)|(?:the )?red devils|الشياطين الحمر|مانشستر يونايتد|مان يونايتد|اليونايتد"),
-    ("Liverpool", r"liverpool|ليفربول|الريدز"),
-    ("Arsenal", r"arsenal|(?:the )?gunners|ارسنال|المدفعجي[هة]"),
-    ("Chelsea", r"chelsea|تشيلسي|تشلسي|البلوز"),
-    ("Tottenham", r"tottenham|spurs|توتنهام|السبيرز"),
-    ("Newcastle", r"newcastle|(?:the )?magpies|نيوكاسل"),
-    ("West Ham", r"west ham|(?:the )?hammers|وست هام"),
-    ("Aston Villa", r"aston villa|villa|استون فيلا|فيلا"),
-    ("Everton", r"everton|(?:the )?toffees|ايفرتون"),
-    ("Wolves", r"wolves|wolverhampton|ولفرهامبتون|وولفز"),
-    ("Brighton", r"brighton|(?:the )?seagulls|برايتون"),
-    ("Crystal Palace", r"crystal palace|palace|كريستال بالاس"),
-    ("Fulham", r"fulham|فولهام"),
-    ("Brentford", r"brentford|(?:the )?bees|برينتفورد"),
-    ("Leicester", r"leicester|(?:the )?foxes|ليستر"),
-    ("Nottingham Forest", r"nottingham forest|nott'?m forest|نوتنجهام|نوتينجهام"),
-    ("Southampton", r"southampton|(?:the )?saints|ساوثهامبتون"),
-    ("Bournemouth", r"bournemouth|(?:the )?cherries|بورنموث"),
-    ("Burnley", r"burnley|(?:the )?clarets|بيرنلي"),
-    ("Leeds", r"leeds|ليدز"),
-    ("Watford", r"watford|(?:the )?hornets|واتفورد"),
-    ("Norwich", r"norwich|(?:the )?canaries|نورويتش"),
-    ("Sheffield United", r"sheffield united|sheffield utd|شيفيلد"),
-    ("West Brom", r"west brom(?:wich)?|وست بروم"),
-    ("Luton", r"luton|لوتون"),
-    ("Ipswich", r"ipswich|ايبسويتش"),
-    ("Cardiff", r"cardiff|كارديف"),
-    ("Huddersfield", r"huddersfield|هدرسفيلد"),
+CLUBS: tuple[tuple[str, str, str], ...] = (
+    # (name looked up, English and Franco-Arabic pattern, Arabic names without ال, normalised:
+    # ال, لل, ل, ب, و and ف in front are allowed, so "للزمالك" and "زمالك" are both Zamalek.)
+    ("Manchester City", r"manchester city|man\.? city|mancity|(?:the )?citizens",
+     "مانشستر سيتي|مان سيتي|سيتي|السيتزنز"),
+    ("Manchester United", r"manchester united|man\.? (?:united|utd)|manutd|(?:the )?red devils",
+     "مانشستر يونايتد|مان يونايتد|يونايتد|مانيو|شياطين الحمر"),
+    ("Liverpool", r"liverpool|(?:the )?reds|lfc|el ?reds", "ليفربول|ليفر|ريدز"),
+    ("Arsenal", r"arsenal|(?:the )?gunners|afc", "ارسنال|ارسينال|مدفعجي[هة]|جانرز"),
+    ("Chelsea", r"chelsea|(?:the )?blues|cfc", "تشيلسي|تشلسي|شيلسي|بلوز"),
+    ("Tottenham", r"tottenham|spurs|thfc", "توتنهام|توتنام|سبيرز"),
+    ("Newcastle", r"newcastle(?: united| utd)?|(?:the )?magpies|nufc|toon", "نيوكاسل|نيو كاسل"),
+    ("West Ham", r"west ?ham(?: united| utd)?|(?:the )?hammers|irons", "وست هام|ويست هام"),
+    ("Aston Villa", r"aston villa|villa|avfc", "استون فيلا|فيلا"),
+    ("Everton", r"everton|(?:the )?toffees", "ايفرتون|افرتون"),
+    ("Wolves", r"wolves|wolverhampton", "ولفرهامبتون|وولفرهامبتون|وولفز|ذئاب"),
+    ("Brighton", r"brighton|(?:the )?seagulls", "برايتون"),
+    ("Crystal Palace", r"crystal palace|palace|(?:the )?eagles", "كريستال بالاس|كريستال"),
+    ("Fulham", r"fulham|(?:the )?cottagers", "فولهام|فولام"),
+    ("Brentford", r"brentford|(?:the )?bees", "برينتفورد|برنتفورد"),
+    ("Leicester", r"leicester(?: city)?|(?:the )?foxes", "ليستر|ليستر سيتي"),
+    ("Nottingham Forest", r"nottingham forest|nott'?m forest|forest", "نوتنجهام|نوتينجهام|نوتنغهام"),
+    ("Southampton", r"southampton|(?:the )?saints", "ساوثهامبتون|ساوثهامتون"),
+    ("Bournemouth", r"bournemouth|(?:the )?cherries", "بورنموث"),
+    ("Burnley", r"burnley|(?:the )?clarets", "بيرنلي|بيرنلى"),
+    ("Leeds", r"leeds(?: united| utd)?", "ليدز"),
+    ("Watford", r"watford|(?:the )?hornets", "واتفورد"),
+    ("Norwich", r"norwich(?: city)?|(?:the )?canaries", "نورويتش|نوريتش"),
+    ("Sheffield United", r"sheffield united|sheffield utd|(?:the )?blades", "شيفيلد"),
+    ("West Brom", r"west brom(?:wich)?|(?:the )?baggies", "وست بروم"),
+    ("Luton", r"luton", "لوتون"),
+    ("Ipswich", r"ipswich", "ايبسويتش|ابسويتش"),
+    ("Cardiff", r"cardiff(?: city)?", "كارديف"),
+    ("Huddersfield", r"huddersfield", "هدرسفيلد"),
     # Egyptian clubs. Not in the downloaded seasons yet, so the answer says there are no matches.
-    # Not المصري: it is also a common family name.
-    ("Al Ahly", r"(?<!bank )\b(?:al[\s-]?)?ahly\b|(?<!البنك )الاهلي"),
-    ("Zamalek", r"zamalek|الزمالك"),
-    ("Pyramids", r"pyramids|بيراميدز"),
-    ("Ismaily", r"ismaily|الاسماعيلي"),
+    # Not المصري alone: it is also a common family name.
+    ("Al Ahly", r"(?<!bank )(?<!national bank of egypt )(?:(?:al|el)[\s-]?)?ahly", "(?<!بنك )(?<!البنك )اهلي"),
+    ("Zamalek", r"(?:el[\s-]?)?zamalek|zamalk", "زمالك|زملكاوي[هة]?"),
+    ("Pyramids", r"pyramids", "بيراميدز|بيراميز"),
+    ("Ismaily", r"ismaily|ismaili", "اسماعيلي|دراويش"),
+    ("Ittihad Alexandria", r"(?:al[\s-]?|el[\s-]?)?ittihad(?: alexandria)?|ittihad of alexandria", "اتحاد السكندري|اتحاد سكندري|اتحاد اسكندري[هة]"),
+    ("Al Masry", r"al[\s-]?masry club|masry port said", "مصري البورسعيدي"),
+    ("Smouha", r"smouha", "سموح[هة]"),
+    ("ENPPI", r"enppi", "انبي"),
+    ("Ceramica Cleopatra", r"ceramica(?: cleopatra)?", "سيراميكا"),
+    ("Future", r"future fc|modern future", "فيوتشر|مودرن فيوتشر"),
+    ("Pharco", r"pharco", "فاركو"),
+    ("El Gouna", r"(?:el[\s-]?)?gouna", "جونه|الجونه"),
+    ("Ghazl El Mahalla", r"ghazl(?: el)? mahalla", "غزل المحل[هة]"),
+    ("Talaea El Gaish", r"tala'?ea el gaish", "طلائع الجيش"),
+    ("Arab Contractors", r"arab contractors|el mokawloon", "مقاولون العرب|مقاولين"),
+    # Clubs outside the loaded leagues, so a question about them is answered "no matches on record"
+    # rather than read as a question about a league.
+    ("Barcelona", r"barcelona|barca|barça|bar[cs]a", "برشلون[هة]|بارسا|برسا"),
+    ("Real Madrid", r"real madrid", "ريال مدريد|مدريد"),
+    ("Bayern Munich", r"bayern(?: munich)?", "بايرن(?: ميونخ)?"),
+    ("Paris Saint-Germain", r"psg|paris saint[\s-]germain|paris", "باريس سان جيرمان|باريس"),
+    ("Juventus", r"juventus|juve", "يوفنتوس|يوفي"),
+    ("Inter Milan", r"inter(?: milan)?|internazionale", "انتر ميلان|انتر"),
+    ("AC Milan", r"ac milan|milan", "ميلان"),
+    ("Atletico Madrid", r"atletico(?: madrid)?|atleti", "اتلتيكو(?: مدريد)?"),
+    ("Borussia Dortmund", r"dortmund|bvb", "دورتموند"),
+    ("Al Hilal", r"al[\s-]?hilal", "هلال السعودي"),
+    ("Al Nassr", r"al[\s-]?nassr", "نصر السعودي"),
 )
-_CLUB_PATTERNS = [(name, re.compile(rf"(?<!\w)(?:{p})(?!\w)", re.I)) for name, p in CLUBS]
+# Arabic in front of a name: و، ب، ف، then ال or لل or ل.
+_AR_PREFIX = r"(?:[وبف]?(?:ال|لل|ل)?)"
+_CLUB_PATTERNS = [
+    (name, re.compile(rf"(?<!\w)(?:(?:{en})|{_AR_PREFIX}(?:{ar}))(?!\w)", re.I))
+    for name, en, ar in CLUBS
+]
 
 
 def _words(*patterns: str) -> re.Pattern:
@@ -120,6 +155,20 @@ _MATCH_LIST = _words(
 _WIN = _words(r"\bw[io]n\b|\bwins\b|\bbeat\b", r"كسب|فاز|غلب")
 _DRAW = _words(r"\bdr[ae]w\b|\bdraws\b|\btied?\b", r"تعادل|اتعادل")
 _LOSS = _words(r"\blos[et]\b|\blosses\b|\bdefeat", r"خسر|اتغلب|اتهزم")
+# A result that happened ("did Ittihad beat Al Ahly"), not one asked about ("who would win").
+_PAST_RESULT = _words(r"\b(?:beat|won|lost|drew|defeated|thrashed)\b",
+                      r"(?<!\w)[وف]?(?:كسب|خسر|اتعادل|تعادل|غلب|فاز|اتغلب|اتهزم)\w*")
+# A question about the players of a club ("Zamalek's striker", "what position"): not team data.
+_PLAYER_ROLE = _words(
+    r"\b(?:position|striker|strikers|goalkeeper|winger|squad|line-?up|captain|plays? (?:for|where)|best player)\b",
+    r"(?<!\w)(?:ال)?(?:مهاجم|حارس|جناح|تشكيل|كابتن|مركز)\w*", r"بيلعب فين|بيلعب في انهي",
+)
+# Cups, titles and competitions outside the loaded leagues.
+_COMPETITIONS = _words(
+    r"\bchampions league\b", r"\bcups?\b", r"\btroph", r"\btitles?\b", r"\bwinners\b", r"\bchampions\b",
+    r"\beuropa\b", r"\bworld cup\b",
+    r"(?<!\w)[وبلف]?(?:ال)?(?:كاس|كاسات|بطول\w*|درع)(?!\w)|دوري (?:ال)?ابطال",
+)
 _AGAINST_XG = _words(
     r"against (?:their|its|the)?\s*(?:xg|expected goals)",
     r"\beven though\b", r"\bdespite\b", r"\balthough\b", r"\bout-?(?:created|shot|played)\b",
@@ -134,11 +183,14 @@ _ASPECT_WORDS: tuple[tuple[str, re.Pattern], ...] = (
     ("goals_against", _words(r"conced\w*\s+(?:fewer|more|less)\b", r"\bchances against\b", r"\bxg against\b",
                              r"goals against\b.*\b(?:xg|expected)", r"\bkeeper",
                              r"(?:دخل|اتعمل|اتسجل)\w*\s+(?:فيه|عليه)\w*\s+اهداف\s+(?:اقل|اكتر|اكثر)")),
+    ("goals_against", _words(r"(?:دخل|اتعمل|اتسجل|بياخد|خد)\w*\s+(?:فيه\w*\s+|عليه\w*\s+)?(?:كام\s+)?(?:جون|جول|اجوان|جوانات|اهداف|هدف)")),
     ("points", _words(r"\bpoints?\b", r"\b(?:un)?luck(?:y|ier|iest)?\b", r"نقط|نقاط|محظوظ|الحظ")),
     ("finishing", _words(r"\bfinish", r"\bclinical\b", r"\bmore chances than\b", r"\bin front of goal\b",
                          r"\bwast\w*\b.*\bchances\b", r"\bscor\w*\s+(?:more|fewer|less)\b",
                          r"\bthan (?:its|their) chances\b",
-                         r"(?:جاب|سجل)\w*\s+اهداف\s+(?:اقل|اكتر|اكثر)", r"ضيع\w*\s+فرص", r"اللمس[هة] الاخير")),
+                         r"(?:جاب|سجل)\w*\s+اهداف\s+(?:اقل|اكتر|اكثر)",
+                         r"(?:سجل|جاب|بيجيب|بيسجل)\w*\s+(?:كام\s+)?(?:جون|جول|اجوان|جوانات|اهداف|هدف)",
+                         r"\bhow many goals\b.*\bscor", r"\bgoals (?:scored|for)\b", r"ضيع\w*\s+فرص", r"اللمس[هة] الاخير")),
     ("defence", _words(r"\bdefen[cs]\w*", r"\bleak", r"\bat the back\b", r"(?<!\w)(?:ال)?دفاع\w*")),
     ("attack", _words(r"\battack\w*", r"\bchance creation\b", r"(?<!\w)(?:ال)?هجوم\w*")),
 )
@@ -151,7 +203,8 @@ _BELOW = _words(r"\bfewer\b", r"\bless\b", r"\bbelow\b", r"\bunder", r"\bwast", 
 # "the prem": the English league, here only (league_in is shared with league seasons).
 _PREM = _words(r"\bprem\b")
 _PREVIOUS = _words(r"\blast season\b", r"\bprevious season\b", r"\blast year\b",
-                   r"الموسم اللي فات|الموسم الماضي|السن[هة] اللي فاتت|الموسم السابق")
+                   r"(?:ال)?موسم\s*(?:اللي|الي|ال)\s*فات|الموسم الماضي|(?:ال)?سن[هة]\s*(?:اللي|الي|ال)\s*فاتت"
+                   r"|الموسم السابق")
 
 
 @dataclass
@@ -168,44 +221,50 @@ class TeamReading:
 
 
 def _one_edit(a: str, b: str) -> bool:
-    """True when a and b differ by one letter added, dropped or changed."""
+    """True when a and b differ by one letter added, dropped or changed, or two swapped."""
     if a == b or abs(len(a) - len(b)) > 1:
         return False
     if len(a) > len(b):
         a, b = b, a
     i = next((k for k in range(len(a)) if a[k] != b[k]), len(a))
+    if len(a) == len(b) and a[i + 2:] == b[i + 2:] and a[i:i + 2] == b[i:i + 2][::-1]:
+        return True  # two letters swapped: "chelsae"
     return a[i:] == b[i + 1:] or (len(a) == len(b) and a[i + 1:] == b[i + 1:])
 
 
-# One-word club names a typo is checked against: long enough that one letter off is not
-# another word.
-_TYPO_NAMES = {name.lower(): name for name, _ in CLUBS if " " not in name and len(name) >= 6}
+# Words of club names a typo is checked against: six letters or more, so one letter off is
+# not another word. A typo is replaced by the word itself, then read by the patterns.
+_TYPO_NAMES = {
+    word: name for name, en, _ in CLUBS
+    for word in re.findall(r"[a-z]{6,}", en) if word not in ("madrid", "united")
+}
 
 
 def _typos_fixed(text: str) -> str:
     """The text with a word one letter away from a one-word club name ("liverpol") spelled right."""
     def fix(m: re.Match) -> str:
         word = m.group(0).lower()
-        hits = [name for low, name in _TYPO_NAMES.items() if _one_edit(word, low)]
-        return hits[0] if len(hits) == 1 else m.group(0)
+        hits = {low for low in _TYPO_NAMES if _one_edit(word, low)}
+        return hits.pop() if len(hits) == 1 else m.group(0)
     return re.sub(r"[A-Za-z]{5,}", fix, text)
 
 
 def clubs_in(question: str, extra: dict[str, re.Pattern] | None = None) -> list[str]:
-    """The clubs a question names, in the order it names them, each once."""
+    """The clubs a question names, in the order it names them, each once. Where two names
+    overlap the longer wins, so "Atletico Madrid" is not also Real Madrid."""
     text = _typos_fixed(arabic.normalise(question))
-    found: list[tuple[int, str]] = []
-    taken: list[tuple[int, int]] = []
-    patterns = [*_CLUB_PATTERNS, *(extra or {}).items()]
-    for name, pattern in patterns:
-        for m in pattern.finditer(text):
-            if any(a < m.end() and m.start() < b for a, b in taken):
-                continue
-            taken.append(m.span())
-            if name not in (n for _, n in found):
-                found.append((m.start(), name))
-            break
-    return [name for _, name in sorted(found)]
+    hits = [(m.start(), m.end(), name)
+            for name, pattern in [*_CLUB_PATTERNS, *(extra or {}).items()]
+            for m in pattern.finditer(text)]
+    taken: list[tuple[int, int, str]] = []
+    for start, end, name in sorted(hits, key=lambda h: (h[0] - h[1], h[0])):
+        if not any(a < end and start < b for a, b, _ in taken):
+            taken.append((start, end, name))
+    out: list[str] = []
+    for _, _, name in sorted(taken):
+        if name not in out:
+            out.append(name)
+    return out
 
 
 def _aspect(text: str) -> str | None:
@@ -247,24 +306,30 @@ def read(question: str, clubs: dict[str, re.Pattern] | None = None) -> TeamReadi
                 or ages.find(question) is not None):
             return None
         if _NATIONAL.search(text) or not (_TEAM_WORDS.search(text) or _SIDE_OF_PLAY.search(text)
+                                          or _COMPETITIONS.search(text)
                                           or (_TABLE_ASPECT.search(text) and _WHICH.search(text))):
             return None
     season = _season(text)
     league = league_in(question) or ("england_premier_league" if _PREM.search(text) else None)
 
     for missing, pattern in (("player_events", _PLAYER_EVENTS), ("team_events", _TEAM_EVENTS),
-                             ("off_pitch", _OFF_PITCH)):
+                             ("off_pitch", _OFF_PITCH), ("competitions", _COMPETITIONS),
+                             ("players", _PLAYER_ROLE if teams else None)):
+        if pattern is None:
+            continue
         if pattern.search(text):
             return TeamReading("unsupported", teams, season=season, league=league, missing=missing)
 
     aspect = _aspect(text)
-    # Two clubs are a matchup, unless the question asks for a list of matches.
-    if len(teams) >= 2 and not _MATCH_LIST.search(text):
+    # Two clubs are a matchup, unless the question asks about matches already played: then it
+    # is the first club's matches against the second.
+    listed = bool(_MATCH_LIST.search(text))
+    if len(teams) >= 2 and not (listed or _PAST_RESULT.search(text)):
         return TeamReading("team_matchup", teams[:2], season=season, league=league)
-    if teams and _MATCH_LIST.search(text):
+    if teams and (listed or len(teams) >= 2):
         result = ("win" if _WIN.search(text) else "draw" if _DRAW.search(text)
                   else "loss" if _LOSS.search(text) else None)
-        return TeamReading("team_matches", teams[:1], season=season, league=league, result=result,
+        return TeamReading("team_matches", teams[:2], season=season, league=league, result=result,
                            against_xg=bool(_AGAINST_XG.search(text)))
     if teams:
         return TeamReading("team", teams[:1], aspect=aspect, season=season, league=league)

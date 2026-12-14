@@ -140,3 +140,20 @@ def test_an_arabic_word_is_not_found_inside_a_club_name():
     # مالك (owner) is inside الزمالك: found on the first held-out run.
     reading = team_reader.read("الزمالك بيضيّع نقط أكتر من المتوقع؟")
     assert reading.intent == "team" and reading.teams == ["Zamalek"] and reading.aspect == "points"
+
+
+def test_did_one_club_beat_another_lists_their_matches(client, auth, clubs):
+    body = _ask(client, auth, "did Answer Town 1 beat Answer Town 2")
+    assert body["reading"]["intent"] == "team_matches" and body["reading"]["result"] == "win"
+    assert body["answer"].startswith(f"Answer Town 1 against Answer Town 2, {LEAGUE} 2041/42: 2 wins")
+    assert {r["cells"][1] for r in body["rows"]} == {"Answer Town 2"}
+
+
+@pytest.mark.parametrize("question, missing", [
+    ("مهاجم الزمالك", "players"),
+    ("who won the champions league", "competitions"),
+    ("انتقالات يناير للزمالك", "off_pitch"),
+])
+def test_polite_reasons_for_what_the_data_does_not_hold(question, missing):
+    reading = team_reader.read(question)
+    assert reading.intent == "unsupported" and reading.missing == missing

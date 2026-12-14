@@ -58,6 +58,18 @@ MISSING = {
         "الاستحواذ والتسديدات والكروت موجودة في بيانات الماتشات، لكن مفيش شاشة للفرق بتستخدمها لسه، "
         "فAsk مش بيجاوب عليها عشان ما يديش أرقام مش ظاهرة في أي شاشة.",
     ),
+    "competitions": (
+        "Only league matches of the loaded leagues are on record: no cups, European competitions "
+        "or titles, so Ask cannot answer this.",
+        "المسجل ماتشات الدوري بس للدوريات المحملة: مفيش كاسات ولا بطولات أوروبية ولا ألقاب، فAsk مش "
+        "هيقدر يجاوب.",
+    ),
+    "players": (
+        "Team answers are about clubs: their chances, goals and results. Who plays for a club or in "
+        "which position is not in the match data; ask about a player by name, or use Search.",
+        "إجابات الفرق عن الأندية: فرصها وأهدافها ونتايجها. مين بيلعب في نادي أو في أنهي مركز مش في "
+        "بيانات الماتشات؛ اسأل عن لاعب باسمه، أو استخدم البحث.",
+    ),
     "off_pitch": (
         "Transfers, managers, injuries and money are not in the match data, so Ask cannot answer this.",
         "الانتقالات والمدربين والإصابات والفلوس مش في بيانات الماتشات، فAsk مش هيقدر يجاوب.",
@@ -317,6 +329,15 @@ def _matches(db: Session, reading, ar: bool) -> dict:
     rows = list(reversed(lg.rows.get(club_id) or []))
     kind = {"win": lambda r: r.goals_for > r.goals_against, "draw": lambda r: r.goals_for == r.goals_against,
             "loss": lambda r: r.goals_for < r.goals_against}
+    opponent = None
+    if len(reading.teams) > 1:
+        found = _club_ids(db, reading.teams[1])
+        if not found:
+            raise _Unanswered(_say(ar, f"No matches are on record for {reading.teams[1]}.",
+                                   f"مفيش ماتشات متسجلة لـ{reading.teams[1]}."))
+        opponent = found[0][0]
+        rows = [r for r in rows if r.opponent == opponent]
+        club = _say(ar, f"{club} against {found[0][1]}", f"{club} قدام {found[0][1]}")
     if reading.result:
         rows = [r for r in rows if kind[reading.result](r)]
     against = reading.against_xg and reading.result in ("win", "loss")
@@ -327,7 +348,7 @@ def _matches(db: Session, reading, ar: bool) -> dict:
     if against:
         which_en += " with less xG than the opponent" if reading.result == "win" else " with more xG than the opponent"
         which_ar += " بأهداف متوقعة أقل من المنافس" if reading.result == "win" else " بأهداف متوقعة أكتر من المنافس"
-    filtered = bool(reading.result or against)
+    filtered = bool(reading.result or against or opponent)
     shown = rows[:MAX_MATCHES] if filtered else rows[:insights.RECENT]
     headline = _say(ar, f"{club}, {_where(lg, ar)}: {len(rows)} {which_en}" + ("" if filtered else " played")
                         + (f", latest {len(shown)} shown." if len(shown) < len(rows) else "."),
