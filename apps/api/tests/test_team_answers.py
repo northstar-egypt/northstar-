@@ -134,3 +134,9 @@ def test_player_questions_are_not_read_as_team_questions(question):
 def test_a_one_letter_typo_in_a_club_name_is_forgiven():
     assert team_reader.clubs_in("liverpol defence") == ["Liverpool"]
     assert team_reader.clubs_in("the reader") == []
+
+
+def test_an_arabic_word_is_not_found_inside_a_club_name():
+    # مالك (owner) is inside الزمالك: found on the first held-out run.
+    reading = team_reader.read("الزمالك بيضيّع نقط أكتر من المتوقع؟")
+    assert reading.intent == "team" and reading.teams == ["Zamalek"] and reading.aspect == "points"

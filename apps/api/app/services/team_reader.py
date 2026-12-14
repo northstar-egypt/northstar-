@@ -40,28 +40,28 @@ ASPECTS = ("attack", "defence", "finishing", "goals_against", "points", "late_go
 # (`read(clubs=...)`). Club names only: no person is named here.
 CLUBS: tuple[tuple[str, str], ...] = (
     ("Manchester City", r"manchester city|man\.? city|مانشستر سيتي|مان سيتي|السيتي"),
-    ("Manchester United", r"manchester united|man\.? (?:united|utd)|مانشستر يونايتد|مان يونايتد|اليونايتد"),
+    ("Manchester United", r"manchester united|man\.? (?:united|utd)|(?:the )?red devils|الشياطين الحمر|مانشستر يونايتد|مان يونايتد|اليونايتد"),
     ("Liverpool", r"liverpool|ليفربول|الريدز"),
     ("Arsenal", r"arsenal|(?:the )?gunners|ارسنال|المدفعجي[هة]"),
-    ("Chelsea", r"chelsea|تشيلسي|تشلسي"),
-    ("Tottenham", r"tottenham|spurs|توتنهام"),
-    ("Newcastle", r"newcastle|نيوكاسل"),
+    ("Chelsea", r"chelsea|تشيلسي|تشلسي|البلوز"),
+    ("Tottenham", r"tottenham|spurs|توتنهام|السبيرز"),
+    ("Newcastle", r"newcastle|(?:the )?magpies|نيوكاسل"),
     ("West Ham", r"west ham|(?:the )?hammers|وست هام"),
-    ("Aston Villa", r"aston villa|استون فيلا"),
-    ("Everton", r"everton|ايفرتون"),
+    ("Aston Villa", r"aston villa|villa|استون فيلا|فيلا"),
+    ("Everton", r"everton|(?:the )?toffees|ايفرتون"),
     ("Wolves", r"wolves|wolverhampton|ولفرهامبتون|وولفز"),
-    ("Brighton", r"brighton|برايتون"),
-    ("Crystal Palace", r"crystal palace|كريستال بالاس"),
+    ("Brighton", r"brighton|(?:the )?seagulls|برايتون"),
+    ("Crystal Palace", r"crystal palace|palace|كريستال بالاس"),
     ("Fulham", r"fulham|فولهام"),
-    ("Brentford", r"brentford|برينتفورد"),
-    ("Leicester", r"leicester|ليستر"),
+    ("Brentford", r"brentford|(?:the )?bees|برينتفورد"),
+    ("Leicester", r"leicester|(?:the )?foxes|ليستر"),
     ("Nottingham Forest", r"nottingham forest|nott'?m forest|نوتنجهام|نوتينجهام"),
-    ("Southampton", r"southampton|ساوثهامبتون"),
-    ("Bournemouth", r"bournemouth|بورنموث"),
-    ("Burnley", r"burnley|بيرنلي"),
+    ("Southampton", r"southampton|(?:the )?saints|ساوثهامبتون"),
+    ("Bournemouth", r"bournemouth|(?:the )?cherries|بورنموث"),
+    ("Burnley", r"burnley|(?:the )?clarets|بيرنلي"),
     ("Leeds", r"leeds|ليدز"),
-    ("Watford", r"watford|واتفورد"),
-    ("Norwich", r"norwich|نورويتش"),
+    ("Watford", r"watford|(?:the )?hornets|واتفورد"),
+    ("Norwich", r"norwich|(?:the )?canaries|نورويتش"),
     ("Sheffield United", r"sheffield united|sheffield utd|شيفيلد"),
     ("West Brom", r"west brom(?:wich)?|وست بروم"),
     ("Luton", r"luton|لوتون"),
@@ -85,8 +85,14 @@ def _words(*patterns: str) -> re.Pattern:
 # Asked of a team with no club named.
 # "national team" and منتخب are about a player's call-up, not a club.
 _NATIONAL = _words(r"\bnational team\b", r"منتخب")
-_TEAM_WORDS = _words(r"\b(?:teams?|clubs?)\b", r"فريق", r"نادي", r"اندي[هة]")
+_TEAM_WORDS = _words(r"\b(?:teams?|clubs?|sides?)\b", r"فريق", r"نادي", r"اندي[هة]")
+# A measure only teams have, asked as "who / which / worst": "who conceded more than their xG".
+_TABLE_ASPECT = _words(r"\bxg\b", r"\bexpected goals\b", r"\bfinishing\b", r"\bchances\b", r"اهداف متوقع")
+_WHICH = _words(r"\bwho\b", r"\bwhich\b", r"\bworst\b", r"\bbest\b", r"\brank", r"مين|انهي|احسن|اسوا|اضعف")
 _SIDE_OF_PLAY = _words(r"\b(?:defen[cs]e|attack)\b", r"(?<!\w)(?:ال)?(?:دفاع|هجوم)\w*")
+# A question about players, with no club named, stays with the player readers.
+_PLAYERS = _words(r"\b(?:players?|forwards?|strikers?|wingers?|midfielders?|defenders?|goalkeepers?|keepers?|scorers?)\b",
+                  r"(?<!\w)(?:ال)?(?:لاعب|مهاجم|مدافع|حارس|حراس|هداف)")
 # Academy questions stay with the academy reader.
 _YOUTH = _words(r"\bacadem", r"\byouth\b", r"\bu\d\d\b", r"اكاديمي", r"ناشئ")
 
@@ -97,46 +103,53 @@ _PLAYER_EVENTS = _words(
     r"باص[هة]?|باصات|تمرير[هة]?|تمريرات|تاكل|مراوغ|عرضيات|التحامات",
 )
 _TEAM_EVENTS = _words(
-    r"\bpossession\b", r"\bshots?\b", r"\bcards?\b", r"\bfouls?\b", r"\boffsides?\b",
-    r"تسديد|شوت|كارت|انذار|فاول|تسلل",
+    r"\bpossession\b", r"\bcorners?\b", r"\bshots?\b", r"\bcards?\b", r"\bfouls?\b", r"\boffsides?\b",
+    r"استحواذ|بيستحوذ|يستحوذ|كورنر|ركني[هة]|تسديد|شوت|كارت|انذار|فاول|تسلل",
 )
 _OFF_PITCH = _words(
-    r"\btransfers?\b", r"\bsign(?:s|ed|ing)?\b", r"\binjur", r"\bsalar", r"\bmarket value\b",
+    r"\btransfers?\b", r"\bsign(?:s|ed|ing)?\b", r"\bmanager\b", r"\bcoach\b", r"\bspen[dt]\b", r"\binjur", r"\bsalar", r"\bmarket value\b",
     r"\bwages?\b", r"\bcontracts?\b", r"\bbudget\b", r"\bowners?\b", r"\bnews\b",
     r"\bstadium\b", r"\btickets?\b", r"\bfans?\b",
-    r"مدرب|صفق|انتقال|اصاب|مصاب|مرتب|راتب|عقد|ميزاني|مالك|تذاكر|جمهور|استاد",
+    # Arabic words start a word (after ال, ب, و or ل), so مالك is not read inside الزمالك.
+    r"(?<!\w)(?:[وبل]?(?:ال)?)(?:مدرب|صفق|انتقال|اصاب|مصاب|مرتب|راتب|عقد|ميزاني|مالك|تذاكر|جمهور|استاد)",
 )
 
 _MATCH_LIST = _words(
-    r"\b(?:matches|games|fixtures)\b", r"ماتشات|مباريات|نتايج|نتائج",
+    r"\b(?:matches|games|fixtures|results|wins|draws|defeats|losses)\b", r"ماتشات|مباريات|نتايج|نتائج",
 )
 _WIN = _words(r"\bw[io]n\b|\bwins\b|\bbeat\b", r"كسب|فاز|غلب")
 _DRAW = _words(r"\bdr[ae]w\b|\bdraws\b|\btied?\b", r"تعادل|اتعادل")
 _LOSS = _words(r"\blos[et]\b|\blosses\b|\bdefeat", r"خسر|اتغلب|اتهزم")
 _AGAINST_XG = _words(
     r"against (?:their|its|the)?\s*(?:xg|expected goals)",
-    r"\beven though\b",
+    r"\beven though\b", r"\bdespite\b", r"\balthough\b", r"\bout-?(?:created|shot|played)\b",
+    r"\bundeserved\b", r"\bdid ?n[o']?t deserve",
     r"رغم|بالرغم|مع ان|مش مستاهل|ما يستاهلش",
 )
 
 _ASPECT_WORDS: tuple[tuple[str, re.Pattern], ...] = (
-    ("late_goals", _words(r"\blate goals?\b", r"اخر الماتش",
+    ("late_goals", _words(r"\blate goals?\b", r"\blast (?:15|fifteen|10|ten) min", r"\bfinal minutes\b", r"\blate on\b",
+                          r"اخر الماتش",
                           r"اخر (?:ربع ساع|15|١٥)|الدقايق الاخير|الدقائق الاخير")),
-    ("goals_against", _words(r"conced\w*\s+(?:fewer|more|less)\b",
+    ("goals_against", _words(r"conced\w*\s+(?:fewer|more|less)\b", r"\bchances against\b", r"\bxg against\b",
                              r"goals against\b.*\b(?:xg|expected)", r"\bkeeper",
                              r"(?:دخل|اتعمل|اتسجل)\w*\s+(?:فيه|عليه)\w*\s+اهداف\s+(?:اقل|اكتر|اكثر)")),
     ("points", _words(r"\bpoints?\b", r"\b(?:un)?luck(?:y|ier|iest)?\b", r"نقط|نقاط|محظوظ|الحظ")),
     ("finishing", _words(r"\bfinish", r"\bclinical\b", r"\bmore chances than\b", r"\bin front of goal\b",
+                         r"\bwast\w*\b.*\bchances\b", r"\bscor\w*\s+(?:more|fewer|less)\b",
+                         r"\bthan (?:its|their) chances\b",
                          r"(?:جاب|سجل)\w*\s+اهداف\s+(?:اقل|اكتر|اكثر)", r"ضيع\w*\s+فرص", r"اللمس[هة] الاخير")),
-    ("defence", _words(r"\bdefen[cs]\w*", r"(?<!\w)(?:ال)?دفاع\w*")),
+    ("defence", _words(r"\bdefen[cs]\w*", r"\bleak", r"\bat the back\b", r"(?<!\w)(?:ال)?دفاع\w*")),
     ("attack", _words(r"\battack\w*", r"\bchance creation\b", r"(?<!\w)(?:ال)?هجوم\w*")),
 )
 
-_WORST = _words(r"\bworst\b", r"\bpoor", r"\bbad\b", r"اسوا|اضعف|اوحش|اقل|اسوء")
+_WORST = _words(r"\bworst\b", r"\bweak", r"\bleak", r"\bpoor", r"\bbad\b", r"اسوا|اضعف|اوحش|اقل|اسوء")
 # Direction words for measures where "more" can be good or bad.
-_BELOW = _words(r"\bfewer\b", r"\bless\b", r"\bbelow\b", r"\bunder", r"\bmore chances than\b",
+_BELOW = _words(r"\bfewer\b", r"\bless\b", r"\bbelow\b", r"\bunder", r"\bwast", r"\bmore chances than\b",
                 r"\bunluck", r"\bdrop", r"اقل|ضيع|بيضيع|خسر")
 
+# "the prem": the English league, here only (league_in is shared with league seasons).
+_PREM = _words(r"\bprem\b")
 _PREVIOUS = _words(r"\blast season\b", r"\bprevious season\b", r"\blast year\b",
                    r"الموسم اللي فات|الموسم الماضي|السن[هة] اللي فاتت|الموسم السابق")
 
@@ -216,7 +229,7 @@ def _order(aspect: str | None, text: str) -> str:
     if aspect == "late_goals":
         return "worst" if _words(r"\bmost\b|\bmore\b|اكتر|اكثر|كتير").search(text) else "best"
     if aspect in ("finishing", "points"):
-        return "worst" if _BELOW.search(text) else "best"
+        return "worst" if _BELOW.search(text) or _WORST.search(text) else "best"
     return "worst" if _WORST.search(text) else "best"
 
 
@@ -230,12 +243,14 @@ def read(question: str, clubs: dict[str, re.Pattern] | None = None) -> TeamReadi
     text = arabic.normalise(question)
     teams = clubs_in(question, clubs)
     if not teams:
-        if _YOUTH.search(text) or ages.find(question) is not None:
+        if (_YOUTH.search(text) or (_PLAYERS.search(text) and not _TEAM_WORDS.search(text))
+                or ages.find(question) is not None):
             return None
-        if _NATIONAL.search(text) or not (_TEAM_WORDS.search(text) or _SIDE_OF_PLAY.search(text)):
+        if _NATIONAL.search(text) or not (_TEAM_WORDS.search(text) or _SIDE_OF_PLAY.search(text)
+                                          or (_TABLE_ASPECT.search(text) and _WHICH.search(text))):
             return None
     season = _season(text)
-    league = league_in(question)
+    league = league_in(question) or ("england_premier_league" if _PREM.search(text) else None)
 
     for missing, pattern in (("player_events", _PLAYER_EVENTS), ("team_events", _TEAM_EVENTS),
                              ("off_pitch", _OFF_PITCH)):
