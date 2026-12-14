@@ -151,6 +151,8 @@ def _club_ids(db: Session, name: str) -> list[tuple]:
     ).all()
     found = [(i, n) for i, n in rows
              if (pattern.search(arabic.normalise(n)) if pattern else n.lower() == name.lower())]
+    # The club whose whole name is the one asked about first, then the shortest name.
+    found.sort(key=lambda c: (not (pattern and pattern.fullmatch(arabic.normalise(c[1]))), len(c[1])))
     out = []
     for club_id, club_name in found:
         latest = db.execute(
@@ -274,6 +276,37 @@ def _line(aspect: str | None, club: str, m: tuple, place: int, of: int, ar: bool
                 f"كانوا هيبقوا {_n(expected)} ({sure}؛ {place_ar}).")
 
 
+CARD_TITLES_AR = {
+    "defence": "الدفاع", "attack": "صناعة الفرص", "finishing": "إنهاء الفرص",
+    "goals_against": "الأهداف المستقبلة مقابل الفرص", "points": "النقاط مقابل الأداء",
+    "late_goals": "الأهداف المستقبلة متأخرًا",
+}
+
+
+def _card_text(card, club: str, ar: bool) -> tuple[str, str]:
+    """(headline, the sentence with the numbers) for an insight card: the insights screen's own
+    English, or the same numbers in Arabic."""
+    if not ar:
+        return insights._text(card, club)
+    verdict = "أحسن من المتوقع" if card.verdict == "better" else "أسوأ من المتوقع"
+    a, e = insights._num(card.actual), insights._num(card.expected)
+    window = "آخر 5 ماتشات" if card.window.startswith("last") else "الموسم ده"
+    body = {
+        "defence": f"{club} سمح بـ{a} أهداف متوقعة في {window}. قدام نفس المنافسين وفي نفس الملاعب كنا متوقعين {e}.",
+        "attack": f"{club} صنع {a} أهداف متوقعة في {window}. قدام نفس المنافسين وفي نفس الملاعب كنا متوقعين {e}.",
+        "finishing": f"{club} جاب {a} هدف الموسم ده من فرص قيمتها {e} أهداف متوقعة.",
+        "goals_against": f"{club} دخل فيه {a} هدف الموسم ده من فرص قيمتها {e} أهداف متوقعة.",
+        "points": f"{club} معاه {a} نقطة من {card.sample} ماتش. الفرص فيهم كانت تساوي {e} نقطة في المتوسط.",
+        "late_goals": f"{a} من {card.sample} هدف دخلوا في {club} (بدقايق معروفة) جم في آخر 15 دقيقة. "
+                      f"بمعدل الدوري كانوا هيبقوا {e}.",
+    }[card.key]
+    if card.rank is not None and card.of:
+        place = card.rank if card.verdict == "better" else card.of - card.rank + 1
+        side = "الأحسن" if card.verdict == "better" else "الأسوأ"
+        body += f" رقم {place} في {side} من {card.of} في الدوري ({window})."
+    return f"{CARD_TITLES_AR[card.key]}: {verdict}", body
+
+
 def _where(lg: _League, ar: bool) -> str:
     return f"{_competition_label(lg.competition, ar)} {lg.season}"
 
@@ -312,14 +345,12 @@ def _team(db: Session, reading, ar: bool) -> dict:
     return {
         "answer": " ".join([headline, *lines]),
         "columns": [_say(ar, "Stands out", "لافت للنظر"), _say(ar, "How sure", "درجة التأكد"), _say(ar, "Numbers", "الأرقام")],
-        "rows": [{"player_id": None, "cells": [insights._text(c, club)[0],
-                                               SURENESS[c.sureness][1 if ar else 0],
-                                               insights._text(c, club)[1]]} for c in cards],
+        "rows": [{"player_id": None, "cells": [*_card_text(c, club, ar)[:1], SURENESS[c.sureness][1 if ar else 0],
+                                               _card_text(c, club, ar)[1]]} for c in cards],
         "note": _say(ar, "Attack and defence from the team rating (xG, match by match); the rest from Match "
-                         "insights. 'Within chance' means the gap is smaller than chance alone usually gives. "
-                         "The cards' own text is in English.",
+                         "insights. 'Within chance' means the gap is smaller than chance alone usually gives.",
                      "الهجوم والدفاع من تقييم الفرق (الأهداف المتوقعة، ماتش بماتش)؛ والباقي من Match insights. "
-                     "«في حدود الصدفة» يعني الفرق أصغر من اللي الصدفة لوحدها بتعمله عادة. نص الكروت بالإنجليزي."),
+                     "«في حدود الصدفة» يعني الفرق أصغر من اللي الصدفة لوحدها بتعمله عادة."),
         "link": {"label": _say(ar, "Match insights", "Match insights"), "href": "/insights"},
     }
 

@@ -76,7 +76,7 @@ CLUBS: tuple[tuple[str, str, str], ...] = (
     ("Huddersfield", r"huddersfield", "هدرسفيلد"),
     # Egyptian clubs. Not in the downloaded seasons yet, so the answer says there are no matches.
     # Not المصري alone: it is also a common family name.
-    ("Al Ahly", r"(?<!bank )(?<!national bank of egypt )(?:(?:al|el)[\s-]?)?ahly", "(?<!بنك )(?<!البنك )اهلي"),
+    ("Al Ahly", r"(?:(?:al|el)[\s-]?)?ahly", "اهلي"),
     ("Zamalek", r"(?:el[\s-]?)?zamalek|zamalk", "زمالك|زملكاوي[هة]?"),
     ("Pyramids", r"pyramids", "بيراميدز|بيراميز"),
     ("Ismaily", r"ismaily|ismaili", "اسماعيلي|دراويش"),
@@ -108,7 +108,8 @@ CLUBS: tuple[tuple[str, str, str], ...] = (
 # Arabic in front of a name: و، ب، ف، then ال or لل or ل.
 _AR_PREFIX = r"(?:[وبف]?(?:ال|لل|ل)?)"
 _CLUB_PATTERNS = [
-    (name, re.compile(rf"(?<!\w)(?:(?:{en})|{_AR_PREFIX}(?:{ar}))(?!\w)", re.I))
+    # Not inside another club's name: البنك الأهلي (National Bank of Egypt) is not Al Ahly.
+    (name, re.compile(rf"(?<!\w)(?<!بنك )(?<!bank )(?:(?:{en})|{_AR_PREFIX}(?:{ar}))(?!\w)", re.I))
     for name, en, ar in CLUBS
 ]
 

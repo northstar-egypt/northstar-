@@ -157,3 +157,25 @@ def test_did_one_club_beat_another_lists_their_matches(client, auth, clubs):
 def test_polite_reasons_for_what_the_data_does_not_hold(question, missing):
     reading = team_reader.read(question)
     assert reading.intent == "unsupported" and reading.missing == missing
+
+
+def test_a_club_inside_another_clubs_name_is_not_found():
+    # البنك الأهلي (National Bank of Egypt) is a club of its own, not Al Ahly.
+    assert team_reader.clubs_in("البنك الأهلي") == []
+    assert team_reader.clubs_in("national bank ahly") == []
+    assert team_reader.clubs_in("الأهلي مستواه عامل إزاي") == ["Al Ahly"]
+
+
+def test_when_two_clubs_match_the_one_named_exactly_is_answered(client, auth, db, clubs):
+    from app.services import team_answers
+
+    for org, name in ((clubs[4], "البنك الأهلي"), (clubs[5], "الأهلي")):
+        org.name = name
+    db.flush()
+    assert team_answers._club_ids(db, "Al Ahly")[0][1] == "الأهلي"
+
+
+def test_insight_cards_are_in_arabic_for_an_arabic_question(client, auth, clubs):
+    body = _ask(client, auth, "دفاع Answer Town 0 عامل إزاي؟")
+    assert body["rows"][0]["cells"][0] == "الدفاع: أحسن من المتوقع"
+    assert "آخر 5 ماتشات" in body["rows"][0]["cells"][2]
