@@ -2940,6 +2940,64 @@ change, and it is left as found. The dev, `test` and `test2` scores did not move
 None of these is a field the eval scores, and the rules-reader scores did not move: dev 67,
 `test` 55, `test2` 20, `test3` 22, the same on `main` and on this branch.
 
+### Teams and matches (added 2026-12-14)
+
+```bash
+cd apps/api
+python -m eval.run_assistant_eval --split team_dev   --reader rules
+python -m eval.run_assistant_eval --split team_test2 --reader rules   # held out, written by a teammate
+```
+
+Ask now also answers questions about clubs and matches, from the numbers the Match insights
+screen already uses (`apps/api/app/services/team_answers.py`): a club's attack and defence from
+the team rating (xG, match by match), its finishing, goals conceded, points and late goals against
+what was expected, its matches filtered by result and by whether the result went against the
+chances, a league ranked on one of these, and the chances of each result between two clubs (the
+blended rating, the one graded best above). Like that screen, only scouts and federation staff
+get these answers. A question the data cannot answer gets the reason: FootyStats publishes no
+passes or tackles; possession, shots and cards are in the match data but no team screen uses
+them; transfers, managers and injuries are not in it at all.
+
+**Read wholly by rule** (`apps/api/app/services/team_reader.py`), whichever reader runs, so the
+model's prompt is unchanged and the model and the rules score the same on these questions. A
+question is about teams when it names a club (a fixed list of Premier League and Egyptian clubs,
+their nicknames and Arabic spellings, a one-letter typo forgiven, plus any club with matches in
+the database by its full name), or asks "which team", or about an attack or defence, with no
+player word and no age. The team reader is run on all 180 earlier questions and picks up none of
+them, so no earlier reading can have changed.
+
+100 questions were written before any code ran, 50 per half, 26 in Egyptian Arabic, mixed
+Arabic and English, or Arabic in Latin letters, 46 of them on purpose hard (typos, nicknames,
+slang, "23/24"). The same person wrote both halves and the rules.
+
+| reader (rules; the model scores the same) | team_dev (50) | **held out** |
+| --- | --- | --- |
+| first rules, first and only clean run on team_test | 50 | **28 of 50 (56%)** |
+| rules improved against team_test's misses | 50 | 50 of 50 (team_test, no longer held out) |
+| **the same rules, on team_test2** (11, written by a teammate) | 50 | **5 of 11 (45%)** |
+
+**The numbers to quote are 28 of 50 and 5 of 11.** The first held-out run missed nicknames
+("Toffees", "Magpies"), "the prem", "corners", "despite" and "out-created", and found one bug:
+the Arabic word for owner, مالك, was matched inside الزمالك, so a Zamalek question was read as
+off the pitch. Improving the rules on those misses spent team_test, so a teammate who had not
+seen the rules wrote 11 fresh questions in his own words; they were committed before one run.
+Those are much harder than ours, and the result is a null one: improving on our own questions
+did not carry over to his. What it misses:
+
+- clubs outside the list or written another way: "barca" (not in the data either), "زمالك"
+  without its article, "للزمالك" (the Arabic "for the" joined to the name);
+- two clubs in one match question ("did Ittihad Alexandria beat Al Ahly last season"), which
+  this reading has no form for, and "موسم ال فات" with a space in the wrong place;
+- a club named beside a player ("Zamalek's striker", "Liverpool with" a player) is read as a
+  question about the club, though it asks about a player.
+
+Every miss is printed under "How this was read", and no number is invented either way. Not
+measured: whether the answers themselves are right on the real data. The unit tests check them
+on an invented league (`apps/api/tests/test_team_answers.py`).
+
+The academy and league-season scores did not move (fixed rules: dev 67 of 67, test 55 of 67,
+test2 20 of 23, test3 22 of 23, the same before and after).
+
 ## Relative age audit
 
 Children born early in the selection year are older, bigger and more mature than team-mates
