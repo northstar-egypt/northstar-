@@ -443,11 +443,29 @@ def _import_rows(result, created: dict[int, uuid.UUID] | None = None) -> list[Im
     return rows
 
 
+def require_player_importer(caller: Caller = Depends(current_user)) -> Caller:
+    """Coaches and admins only: the roles that may add players at all.
+
+    A dependency rather than a check inside the handler, because FastAPI resolves
+    dependencies before it validates the request body (like `require_reviewer` in
+    routers/integrity.py). Checked in the handler, a scout or a player who sent a malformed
+    file got a 422 naming the `csv` field instead of a 403 (docs/threat-model.md, finding 1).
+    Which organization the players join is still decided in the handler, by
+    `may_create_player`, because it depends on the body.
+    """
+    if not (caller.is_coach or caller.is_admin):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your role does not permit adding players.",
+        )
+    return caller
+
+
 @router.post("/players/import/preview", response_model=PlayerImportOut)
 def import_preview(
     payload: PlayerImportIn,
     db: Session = Depends(get_db),
-    caller: Caller = Depends(current_user),
+    caller: Caller = Depends(require_player_importer),
 ) -> PlayerImportOut:
     """What importing this file would do, row by row. Nothing is saved. See
     app/services/imports.py."""
@@ -464,7 +482,7 @@ def import_preview(
 def import_players(
     payload: PlayerImportIn,
     db: Session = Depends(get_db),
-    caller: Caller = Depends(current_user),
+    caller: Caller = Depends(require_player_importer),
 ) -> PlayerImportOut:
     """Save the ready rows, and the confirm rows listed in `confirm`, in one transaction.
 

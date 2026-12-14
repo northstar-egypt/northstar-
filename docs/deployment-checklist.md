@@ -15,6 +15,10 @@ NorthStar currently runs as a local development stack (`docker/docker-compose.ym
 - [ ] **Put `api` (`8000`) and `web` (`3000`) behind a TLS reverse proxy.**
   - Files: `docker/docker-compose.yml` (`services.api.ports`: `"8000:8000"`, `services.web.ports`: `"3000:3000"`), `apps/api/Dockerfile` (line 32: `EXPOSE 8000`).
   - Change: Bind containers to localhost or an internal network only, and terminate HTTPS at a reverse proxy (for example Nginx or Caddy).
+- [ ] **Limit the size of a request body at the reverse proxy.**
+  - Files: the reverse proxy's configuration; `docs/threat-model.md` ("Hardening request input", finding 3).
+  - Why: the API has no overall limit on a request body. Its own fields are capped (a search query at 300 characters, a CSV import at 1,000,000 characters), but a body is read in full before those caps are checked, so a very large request still costs memory and time.
+  - Change: Set a body-size limit above the largest legitimate request, which is a bulk CSV import (`POST /players/import` or `POST /results/import`, 1,000,000 characters). Measured with Arabic names, that body is about 1.4 MB as the web app sends it and about 2.7 MB from a client that escapes non-ASCII text; a file of nothing but Arabic letters, escaped, could reach about 6 MB. So `8m` leaves room: in nginx, `client_max_body_size 8m;` (in Caddy, `request_body { max_size 8MB }`). A larger body is then refused at the proxy with `413` and never reaches the API.
 - [ ] **Remove local source bind-mounts and dev reload flags.**
   - Files: `docker/docker-compose.yml` (`services.api.volumes`: `../apps/api:/app`, `services.web.volumes`: `../apps/web:/app`), `apps/api/Dockerfile` (line 35: `CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]`).
   - Change: Remove `--reload` in production and run from immutable built images without host source mounts. Build `apps/web` for production (`next build` and `next start`) instead of running a dev server.

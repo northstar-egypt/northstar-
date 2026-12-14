@@ -19,6 +19,7 @@ from collections.abc import Callable
 from datetime import date, timedelta
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -369,6 +370,75 @@ def test_bulk_import_refuses_a_formula_cell(
         select(func.count()).select_from(Player).where(Player.full_name.like("=CMD%"))
     ).scalar_one()
     assert saved == 0
+
+
+# Finding 1 (docs/threat-model.md), fixed: the import routes check the caller's role before
+# they read the body, so a role that may not import learns nothing about what to send.
+_IMPORT_ROUTES = {
+    "/players/import/preview": ("scout", "federation", "player_self"),
+    "/players/import": ("scout", "federation", "player_self"),
+    "/results/import/preview": ("coach_a", "scout", "player_self"),
+    "/results/import": ("coach_a", "scout", "player_self"),
+}
+_BAD_BODIES = {
+    "no body": {},
+    "empty object": {"json": {}},
+    "csv of the wrong type": {"json": {"csv": 5}},
+    "csv missing, other fields sent": {"json": {"organizationId": str(uuid.uuid4())}},
+}
+
+
+@pytest.mark.parametrize("path", sorted(_IMPORT_ROUTES))
+@pytest.mark.parametrize("body", sorted(_BAD_BODIES))
+def test_bulk_import_refuses_a_disallowed_role_before_reading_the_body(
+    client: TestClient,
+    auth: Callable[[str], dict[str, str]],
+    path: str,
+    body: str,
+) -> None:
+    kwargs = dict(_BAD_BODIES[body])
+    extra_headers = kwargs.pop("headers", {})
+    for who in _IMPORT_ROUTES[path]:
+        res = client.post(path, headers={**auth(who), **extra_headers}, **kwargs)
+        assert res.status_code == 403, f"{path} as {who} with {body}: {res.status_code} {res.text}"
+        assert "csv" not in res.text.lower(), res.text
+
+
+@pytest.mark.parametrize("path", sorted(_IMPORT_ROUTES))
+def test_bulk_import_body_that_is_not_json_names_no_field(
+    client: TestClient,
+    auth: Callable[[str], dict[str, str]],
+    path: str,
+) -> None:
+    # FastAPI decodes the JSON before any dependency runs, on every route (require_reviewer
+    # behaves the same). A body that is not JSON at all is therefore a 422 even for a role
+    # that may not import, but a generic one: it says the JSON could not be read and names
+    # no field of the route, so it tells the caller nothing about what to send.
+    for who in _IMPORT_ROUTES[path]:
+        res = client.post(
+            path, content=b"not json",
+            headers={**auth(who), "Content-Type": "application/json"},
+        )
+        assert res.status_code == 422
+        (error,) = res.json()["detail"]
+        assert error["type"] == "json_invalid"
+        assert "csv" not in res.text.lower()
+
+
+@pytest.mark.parametrize("path, who", [
+    ("/players/import/preview", "coach_a"),
+    ("/results/import/preview", "federation"),
+])
+def test_bulk_import_still_validates_the_body_for_an_allowed_role(
+    client: TestClient,
+    auth: Callable[[str], dict[str, str]],
+    path: str,
+    who: str,
+) -> None:
+    # The same bad body from a role that may import is still a 422 that names the field.
+    res = client.post(path, json={}, headers=auth(who))
+    assert res.status_code == 422
+    assert res.json()["detail"][0]["loc"] == ["body", "csv"]
 
 
 # ---------------------------------------------------------------------------

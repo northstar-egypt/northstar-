@@ -153,11 +153,11 @@ Automated tests in `apps/api/tests/test_route_matrix.py` and `apps/api/tests/tes
 | **Oversized, malformed, and formula-like bulk imports** | tested, nothing found | The CSVs use the import template's columns, and a control case shows a correct row is read past the header. A file over 1,000,000 characters is refused (`422`, `string_too_long` on `csv`); an unknown column is refused naming only that column; a cell starting like a spreadsheet formula (`=CMD...`) rejects its row with that reason and creates no player (`_looks_like_formula` in `apps/api/app/services/imports.py`). |
 | **Verbose error messages** (`401`, `403`, `404`, `422`) | tested, nothing found | Error responses must not expose stack traces, SQL statements, database details, or secret values. |
 | **Post-logout cookie reuse** (`POST /auth/logout` followed by `GET /me`) | known gap, confirmed | Not a new finding: it is "A stolen token cannot be revoked early" under Known gaps in "Authentication and sessions" above. The test confirms it, and confirms that deactivating the account stops the copied cookie at once. |
-| **Body validation before role check on import routes** | finding (see below) | Invalid JSON or a missing `csv` field on `/players/import` or `/results/import` can return `422` instead of `403` for an unauthorized role. |
+| **Body validation before role check on import routes** | finding, fixed (see below) | A role that may not import now gets `403` before the body is read, on all four import routes. |
 
 ### Documented findings
 
-#### Finding 1: Bulk import routes validate request bodies before role authorization
+#### Finding 1 (fixed): Bulk import routes validated request bodies before role authorization
 
 - **Title**: `/players/import` and `/results/import` can return `422` instead of `403` to unauthorized callers who send invalid payloads.
 - **Steps to reproduce**:
@@ -166,7 +166,9 @@ Automated tests in `apps/api/tests/test_route_matrix.py` and `apps/api/tests/tes
   3. Observe that request-body validation may return `422` before the role authorization check runs.
 - **What an attacker gains**: Minor schema disclosure. FastAPI's `422` validation response can reveal the expected field name, `csv`, to a role that is not authorized to use the endpoint.
 - **Severity**: Low.
-- **Fix or accepted-risk note**: Accepted risk for now because no data or privilege is exposed. A possible fix is to move role checks into a FastAPI `Depends(...)` dependency, following the pattern used by `require_reviewer` in `apps/api/app/routers/integrity.py`, so authorization runs before request-body validation.
+- **Fix**: Fixed. The role checks moved into dependencies, `require_player_importer` (`apps/api/app/routers/players.py`, coaches and admins) and `require_results_importer` (`apps/api/app/routers/results.py`, federation staff and admins), following `require_reviewer` in `apps/api/app/routers/integrity.py`. FastAPI resolves dependencies before it validates the body, so a disallowed role gets `403` on `/players/import`, `/players/import/preview`, `/results/import` and `/results/import/preview` whatever fields it sends. Which organization imported players join still depends on the body, so it is still decided in the handler (`may_create_player`).
+- **What is left, and why it is fine**: a body that is not JSON at all is still a `422`, for every role and on every route, because FastAPI decodes the JSON before any dependency runs (`require_reviewer` behaves the same). That answer is generic (`json_invalid`) and names no field, so it tells the caller nothing about what the route expects.
+- **Tested by**: `test_bulk_import_refuses_a_disallowed_role_before_reading_the_body`, `test_bulk_import_body_that_is_not_json_names_no_field` and `test_bulk_import_still_validates_the_body_for_an_allowed_role` in `apps/api/tests/test_owasp_api_security.py`.
 
 ## Opponents and the table tennis rating
 
@@ -225,7 +227,8 @@ matrix and OWASP security review". Both are fixed, and each fix has tests that f
 - **Fix**: `query` is limited to 300 characters, like the assistant's question
   (`apps/api/app/schemas/views.py`); the same request is now refused in under a second.
 - **Still open, for deployment**: the API has no overall limit on the size of a request body.
-  That belongs at the reverse proxy in front of it (`docs/deployment-checklist.md`).
+  That belongs at the reverse proxy in front of it (`docs/deployment-checklist.md`, "Limit the
+  size of a request body at the reverse proxy").
 
 ## Withdrawn analytics consent
 
