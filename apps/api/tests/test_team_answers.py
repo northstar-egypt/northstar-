@@ -179,3 +179,12 @@ def test_insight_cards_are_in_arabic_for_an_arabic_question(client, auth, clubs)
     body = _ask(client, auth, "دفاع Answer Town 0 عامل إزاي؟")
     assert body["rows"][0]["cells"][0] == "الدفاع: أحسن من المتوقع"
     assert "آخر 5 ماتشات" in body["rows"][0]["cells"][2]
+
+
+def test_an_arabic_club_name_is_given_in_english_in_an_english_answer(client, auth, db, clubs):
+    clubs[2].name, clubs[3].name = "الزمالك", "بيراميدز"
+    db.flush()
+    body = _ask(client, auth, "Zamalek vs Pyramids, who would win")
+    assert body["answer"].startswith("If Zamalek hosted Pyramids now")
+    assert body["rows"][0]["cells"][0] == "Zamalek – Pyramids"
+    assert _ask(client, auth, "لو الزمالك لعب مع بيراميدز مين هيكسب")["rows"][0]["cells"][0] == "الزمالك – بيراميدز"

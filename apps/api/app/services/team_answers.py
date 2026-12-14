@@ -121,6 +121,15 @@ class _League:
     fitted_on: set
 
 
+def _display(name: str, ar: bool) -> str:
+    """A club's name in the answer's language: an Arabic name on record is given in English in an
+    English answer when team_reader knows the club ("الزمالك" is Zamalek), else as it is."""
+    if ar or not arabic.is_arabic(name):
+        return name
+    plain = arabic.normalise(name)
+    return next((club for club, pattern in team_reader._CLUB_PATTERNS if pattern.fullmatch(plain)), name)
+
+
 def _competition_label(competition: str, ar: bool) -> str:
     return arabic.LEAGUES.get(competition, competition) if ar else competition
 
@@ -195,6 +204,7 @@ def _league(db: Session, competition: str, season: str | None, ar: bool,
     _, model = team_rating.walk_forward(rated, engine.HALF_LIFE, engine.PULL, constants, "xg")
     names = dict(db.execute(select(Organization.id, Organization.name).where(
         Organization.id.in_({t for g in games for t in (g.home, g.away)}))).all())
+    names = {i: _display(n, ar) for i, n in names.items()}
     return _League(competition, season, seasons, games, names, expected,
                    engine.league_rows(games, expected, season), model, rated, set(order[:-1]) or set(order))
 
@@ -318,7 +328,7 @@ def _one_club(db: Session, name: str, season: str | None, ar: bool):
         raise _Unanswered(_say(ar, f"No matches are on record for {name}. Match data is loaded for: {loaded}.",
                                f"مفيش ماتشات متسجلة لـ{name}. بيانات الماتشات موجودة لـ: {loaded}."))
     club_id, club_name, competition = clubs[0]
-    return club_id, club_name, _league(db, competition, season, ar, club_id)
+    return club_id, _display(club_name, ar), _league(db, competition, season, ar, club_id)
 
 
 def _team(db: Session, reading, ar: bool) -> dict:
@@ -368,7 +378,7 @@ def _matches(db: Session, reading, ar: bool) -> dict:
                                    f"مفيش ماتشات متسجلة لـ{reading.teams[1]}."))
         opponent = found[0][0]
         rows = [r for r in rows if r.opponent == opponent]
-        club = _say(ar, f"{club} against {found[0][1]}", f"{club} قدام {found[0][1]}")
+        club = _say(ar, f"{club} against {_display(found[0][1], ar)}", f"{club} قدام {found[0][1]}")
     if reading.result:
         rows = [r for r in rows if kind[reading.result](r)]
     against = reading.against_xg and reading.result in ("win", "loss")
@@ -470,6 +480,7 @@ def _matchup(db: Session, reading, ar: bool) -> dict:
         raise _Unanswered(_say(ar, f"No matches are on record for {reading.teams[1]}.",
                                f"مفيش ماتشات متسجلة لـ{reading.teams[1]}."))
     away_id, away_name, _ = away[0]
+    away_name = _display(away_name, ar)
     if not (lg.rows.get(home_id) and lg.rows.get(away_id)):
         raise _Unanswered(_say(ar, f"{home} and {away_name} did not both play in {_where(lg, ar)}, so the "
                                    "team rating cannot set them against each other.",
