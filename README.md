@@ -248,6 +248,13 @@ Each Python job writes a small table to the run's summary page: tests passed, fa
 skipped, and why each skipped test skipped. `.github/scripts/pytest_report.py` builds it from
 pytest's JUnit report and is what turns a database skip into a failure.
 
+A second workflow, `.github/workflows/security.yml`, scans for known vulnerabilities on every pull
+request, on every merge to `main` and every Monday. It runs pip-audit on the Python requirements,
+npm audit on the web app, and Trivy on each Docker image. A finding fails it unless it is fixed
+or accepted in `.github/security/` with its reason in `docs/threat-model.md` ("Dependency and
+image scanning"). It is kept apart from `ci.yml` because a new advisory can turn it red on a pull
+request that changed nothing it scans.
+
 What CI does **not** check yet:
 
 - **The Firefox end-to-end tests** (`tests/e2e`). They need the whole stack running; that is a

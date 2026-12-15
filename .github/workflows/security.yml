@@ -1,0 +1,125 @@
+# Security scan: known vulnerabilities in our dependencies and in the Docker images.
+#
+# Three jobs, so a red check names what to look at:
+#   python  pip-audit on every Python requirements file
+#   web     npm audit on the web app (the root lockfile)
+#   images  builds each image in docker/docker-compose.yml and scans it with Trivy
+#
+# Every finding has an outcome. It is fixed, or it is accepted with a written reason in
+# .github/security/ (the ids) and docs/threat-model.md, "Dependency and image scanning" (the
+# reasons). Any finding that is in neither fails the check, so a new advisory is seen on the
+# next pull request or on the weekly run, not months later.
+#
+# Separate from ci.yml on purpose: a new advisory against a package nobody touched can turn this
+# red on any pull request. That is the point, but it should not hide whether the tests passed.
+#
+# No secrets. Nothing here needs the FootyStats key, and it must never be added.
+
+name: Security scan
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * 1"   # Monday mornings, to catch advisories published since the last merge
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHON_VERSION: "3.11"   # the API image's version, as in ci.yml
+  NODE_VERSION: "20"       # the web image's version, as in ci.yml
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  # Trivy runs from its official image, pinned by digest (version 0.77.0), rather than through a
+  # third-party Action: the scanner should not be the weakest link in the supply chain it checks.
+  TRIVY_IMAGE: aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  python:
+    name: python
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install pip-audit
+        run: pip install "pip-audit==2.10.*"
+
+      # One run over the files CLAUDE.md tells everyone to install together. The pipelines file
+      # pulls in the API's pins with -r, so the API is covered too.
+      - name: Audit the project environment
+        run: |
+          ignores=$(grep -v '^[[:space:]]*#' .github/security/pip-audit-accepted.txt | awk 'NF { printf "--ignore-vuln %s ", $1 }')
+          pip-audit --progress-spinner off \
+            -r data/pipelines/requirements.txt \
+            -r apps/api/requirements-dev.txt \
+            -r ml/requirements.txt \
+            $ignores
+
+      # The optional video environment. onnxruntime-directml is Windows-only and cannot be
+      # resolved on this runner, so that one line is left out; the rest is audited.
+      - name: Audit the video environment
+        run: |
+          grep -v 'onnxruntime-directml' ml/vision/requirements.txt > "$RUNNER_TEMP/vision.txt"
+          pip-audit --progress-spinner off -r "$RUNNER_TEMP/vision.txt"
+
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # Reads the root lockfile, with the postcss override applied. Nothing is accepted here
+      # today: any advisory fails the check.
+      - name: npm audit
+        run: npm audit --audit-level=low
+
+  images:
+    name: image (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The same build contexts as docker/docker-compose.yml.
+          - image: api
+            context: .
+            dockerfile: apps/api/Dockerfile
+          - image: seed
+            context: .
+            dockerfile: docker/seed.Dockerfile
+          - image: web
+            context: apps/web
+            dockerfile: apps/web/Dockerfile
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the image
+        run: docker build -t "northstar-${{ matrix.image }}:scan" -f "${{ matrix.dockerfile }}" "${{ matrix.context }}"
+
+      # HIGH and CRITICAL findings that have a fixed version. A finding with no fix yet cannot be
+      # acted on by upgrading; docs/threat-model.md says why those are accepted as a group.
+      - name: Scan with Trivy
+        run: >-
+          docker run --rm
+          -v /var/run/docker.sock:/var/run/docker.sock
+          -v "$GITHUB_WORKSPACE/.github/security:/security:ro"
+          "$TRIVY_IMAGE" image
+          --quiet --skip-version-check
+          --scanners vuln
+          --severity HIGH,CRITICAL
+          --ignore-unfixed
+          --ignorefile /security/trivyignore.yaml
+          --exit-code 1
+          "northstar-${{ matrix.image }}:scan"
