@@ -37,6 +37,13 @@ class AssistantReadingOut(CamelModel):
     egypt_eligible: bool = False
     # The governorate the question named (ISO 3166-2:EG), read by rule.
     region: str | None = None
+    # Teams and matches only (services/team_reader.py).
+    teams: list[str] = []
+    aspect: str | None = None
+    result: str | None = None
+    against_xg: bool = False
+    order: str | None = None
+    missing: str | None = None
 
 
 class AssistantRowOut(CamelModel):

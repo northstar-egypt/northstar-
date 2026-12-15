@@ -12,6 +12,10 @@ not marked wrong for saying what would have been assumed anyway. Names are compa
 case, spacing and order.
 
 The prompt is written against `dev`. `test` is held out: run it to report, never to tune.
+
+Questions about teams and matches (`team_dev`, `team_test`) are read wholly by rule
+(app/services/team_reader.py) whichever reader runs, so the model and the rules score the same
+on them.
 """
 
 from __future__ import annotations
@@ -32,13 +36,16 @@ def _effective(field: str, value, reading: dict):
         return value or "football"
     if field == "gender" and sport == "football":
         return "male"
-    if field == "players":
+    if field in ("players", "teams"):
         return sorted(" ".join(p.lower().split()) for p in value or [])
     return value
 
 
 def score(expect: dict, got: dict) -> list[str]:
     """The fields that were read wrong; empty when the reading is right."""
+    if expect["intent"] == "not_team":
+        # A question about a player that names a club: right when it is not read as a team question.
+        return ["intent"] if got["intent"] in assistant.TEAM_INTENTS or got.get("missing") else []
     if got["intent"] != expect["intent"]:
         return ["intent"]
     wrong = []
@@ -52,7 +59,7 @@ def score(expect: dict, got: dict) -> list[str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--split", choices=("dev", "test", "test2", "test3"), default="dev")
+    parser.add_argument("--split", choices=("dev", "test", "test2", "test3", "team_dev", "team_test", "team_test2", "team_test3"), default="dev")
     parser.add_argument("--model", default=None)
     parser.add_argument("--url", default="http://localhost:11434")
     parser.add_argument(
