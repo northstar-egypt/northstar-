@@ -58,7 +58,7 @@ def services_up():
         pytest.skip(
             f"No web app at {WEB_URL}. Start it with:\n"
             f"  npm run build --workspace @northstar/web\n"
-            f"  npx next start -p 3000 --dir apps/web"
+            f"  npx next start apps/web -p 3000"
         )
 
 
@@ -101,6 +101,18 @@ def page(browser):
     errors: list[str] = []
     page.on("pageerror", lambda e: None if _from_dev_overlay(e) else errors.append(str(e)))
     page.errors = errors  # type: ignore[attr-defined]
+
+    # What the page logged as an error in the console. Recorded for every test, asserted only by
+    # the tests that check a screen loads cleanly (test_newer_screens.py), so the older tests do
+    # not start failing on a warning nobody has looked at yet.
+    console: list[str] = []
+    page.on(
+        "console",
+        lambda m: console.append(m.text)
+        if m.type == "error" and "next-devtools" not in (m.location or {}).get("url", "")
+        else None,
+    )
+    page.console_errors = console  # type: ignore[attr-defined]
 
     yield page
 
