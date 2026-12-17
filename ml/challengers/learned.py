@@ -97,6 +97,20 @@ run, and `report` prints both sets of rows side by side:
 
     python -m ml.challengers.learned calibrate --drop stated_age     # writes ABLATION_FILE
     python -m ml.challengers.learned report                          # reads both files
+
+A named candidate, confirmed on seeds never used (asked for in review, #135)
+----------------------------------------------------------------------------
+On the football-skill generator, boosting without stated age met the condition the README sets
+for revisiting it (no more false accusations at 13 to 15 than the rule), but that model was the
+ablation, not a candidate, and choosing it from the reported table would be choosing on the
+reported seeds. So it is named in advance in `CANDIDATE_FILE`, with its frozen threshold, the
+seeds it is judged on (4001 to 4020, used by nothing else) and the two criteria `verdict`
+applies, all committed before those seeds are run. `confirm` refuses a candidate whose threshold
+or inputs differ from its thresholds file, whose seeds overlap any other role, or whose refitted
+model differs from the frozen one. It is meant to be run once, and reported whatever it says:
+
+    python -m ml.challengers.learned confirm
+    python -m ml.challengers.learned confirm --performance-follows-maturity
 """
 
 from __future__ import annotations
@@ -145,6 +159,9 @@ COLUMNS = FEATURES + tuple(f"{name} missing" for name in MAY_BE_MISSING)
 THRESHOLDS = tuple(round(0.05 * i, 2) for i in range(1, 20))
 THRESHOLDS_FILE = Path(__file__).with_name("learned_thresholds.json")
 ABLATION_FILE = Path(__file__).with_name("learned_thresholds_no_stated_age.json")
+CANDIDATE_FILE = Path(__file__).with_name("learned_candidate.json")
+# The age band of the condition the README sets for revisiting a model (#122, #135).
+CONDITION_BAND = "13 to 15"
 
 # The fraud subtypes that are not age misrepresentation. Left out of the age model's training
 # and scoring, exactly as `ml/evaluation/harness.py` leaves them out of the rule's age score.
@@ -779,6 +796,88 @@ def render(rows: dict[str, list[Row]], title: str, notes: list[str] | None = Non
 
 
 # ---------------------------------------------------------------------------
+# A named candidate on seeds never used (#135)
+# ---------------------------------------------------------------------------
+
+
+def check_candidate(candidate: dict, frozen: dict) -> None:
+    """Refuse a candidate that is not the frozen model at its frozen threshold, or whose seeds
+    have played any other role."""
+    detector, model, point = candidate["detector"], candidate["model"], candidate["operating_point"]
+    if detector not in DETECTORS or model not in MODELS or point not in OPERATING_POINTS:
+        raise ValueError(f"unknown candidate: {detector}, {model}, {point}")
+    if list(candidate.get("dropped", [])) != list(frozen.get("dropped", [])):
+        raise ValueError(
+            f"the candidate leaves out {candidate.get('dropped', [])}, its thresholds file "
+            f"{frozen.get('dropped', [])}"
+        )
+    chosen = frozen["models"][detector][model]["thresholds"][point]
+    if chosen is None or abs(chosen - candidate["threshold"]) > 1e-9:
+        raise ValueError(f"the candidate's threshold {candidate['threshold']} is not its file's ({chosen})")
+    seeds = list(candidate["seeds"])
+    if len(set(seeds)) != len(seeds) or not seeds:
+        raise ValueError("the candidate's seeds must be distinct, and there must be some")
+    check_seeds(frozen["train_seeds"], frozen["calibration_seeds"], seeds)
+    used = set(seeds) & set(REPORTED_SEEDS)
+    if used:
+        raise ValueError(f"seeds {sorted(used)} have already been reported; a candidate is judged on new ones")
+
+
+def score_candidate(
+    candidate: dict,
+    frozen: dict,
+    train: list[Labelled],
+    calibration: list[Labelled],
+    datasets: list[Labelled],
+    *,
+    strict: bool = True,
+    notes: list[str] | None = None,
+) -> list[Row]:
+    """The rule's row and the candidate's, nothing else, on `datasets`."""
+    check_candidate(candidate, frozen)
+    detector, model = candidate["detector"], candidate["model"]
+    drop = tuple(candidate.get("dropped", ()))
+    rule_row = Row("rule")
+    for data in datasets:
+        rule_row.add(data, detector, rule(data.features, detector))
+    learned = fit(train, detector, model, drop)
+    difference = check_same_model(frozen, learned, calibration, strict=strict)
+    if difference and notes is not None:
+        notes.append(difference)
+    without = f" without {', '.join(drop).replace('_', ' ')}" if drop else ""
+    threshold = candidate["threshold"]
+    row = Row(f"candidate: {_MODEL_LABEL[model]}{without} (from {threshold:.2f})")
+    for data in datasets:
+        scored = learned.scores(data.features)
+        row.add(data, detector, (pid for pid, value in scored.items() if value >= threshold))
+    return [rule_row, row]
+
+
+def verdict(rows: list[Row]) -> list[tuple[str, bool, str]]:
+    """The two criteria named with the candidate, judged on its rows: (name, met, the counts)."""
+    rule_row, mine = rows
+    theirs_band = rule_row.pooled_groups("by_age").get(CONDITION_BAND)
+    mine_band = mine.pooled_groups("by_age").get(CONDITION_BAND)
+    rule_fp = theirs_band.fp if theirs_band else 0
+    mine_fp = mine_band.fp if mine_band else 0
+    pooled_rule, pooled_mine = rule_row.pooled, mine.pooled
+    f1_rule, f1_mine = _exact_f1(pooled_rule), _exact_f1(pooled_mine)
+    return [
+        (
+            f"condition: no more false accusations at {CONDITION_BAND} than the rule",
+            mine_fp <= rule_fp,
+            f"{mine_fp} against the rule's {rule_fp}",
+        ),
+        (
+            "replacement: a higher F1 than the rule and no more false accusations",
+            f1_mine > f1_rule and pooled_mine.fp <= pooled_rule.fp,
+            f"F1 {float(f1_mine):.3f} against {float(f1_rule):.3f}; "
+            f"{pooled_mine.fp} false accusations against {pooled_rule.fp}",
+        ),
+    ]
+
+
+# ---------------------------------------------------------------------------
 # Command line
 # ---------------------------------------------------------------------------
 
@@ -816,6 +915,10 @@ def main(argv: list[str] | None = None) -> int:
     rep.add_argument("--performance-follows-maturity", action="store_true")
     rep.add_argument("--json", type=Path, default=None, help="also write the counts as JSON")
     exp = commands.add_parser("explain", help="what drives each model, on the calibration seeds")
+    con = commands.add_parser("confirm", help="the named candidate, once, on seeds never used")
+    con.add_argument("--candidate", type=Path, default=CANDIDATE_FILE)
+    con.add_argument("--performance-follows-maturity", action="store_true")
+    con.add_argument("--json", type=Path, default=None, help="also write the counts as JSON")
     for command in (rep, exp):
         command.add_argument(
             "--thresholds", type=Path, nargs="+", default=None,
@@ -834,6 +937,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     with tempfile.TemporaryDirectory(prefix="northstar-learned-") as tmp:
+        if args.command == "confirm":
+            return _confirm(args, Path(tmp))
         if args.command == "calibrate":
             check_seeds(args.train_seeds, args.calibration_seeds, REPORTED_SEEDS)
             train = generate(args.train_seeds, Path(tmp))
@@ -916,6 +1021,51 @@ def main(argv: list[str] | None = None) -> int:
             args.json.parent.mkdir(parents=True, exist_ok=True)
             args.json.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
             print(f"wrote {args.json}")
+    return 0
+
+
+def _confirm(args, tmp: Path) -> int:
+    from data.pipelines.synthetic import players
+
+    candidate = json.loads(args.candidate.read_text(encoding="utf-8"))
+    frozen = json.loads((args.candidate.parent / candidate["thresholds_file"]).read_text(encoding="utf-8"))
+    check_candidate(candidate, frozen)
+    train = generate(frozen["train_seeds"], tmp)
+    calibration = generate(frozen["calibration_seeds"], tmp)
+    world = "ordinary world"
+    before = players.PERFORMANCE_FOLLOWS_MATURITY
+    if args.performance_follows_maturity:
+        players.PERFORMANCE_FOLLOWS_MATURITY = True
+        world = "what-if: performance follows maturity"
+    try:
+        datasets = generate(candidate["seeds"], tmp)
+    finally:
+        players.PERFORMANCE_FOLLOWS_MATURITY = before
+    rows = score_candidate(candidate, frozen, train, calibration, datasets)
+    seeds = candidate["seeds"]
+    print(render({candidate["detector"]: rows},
+                 f"Named candidate on seeds {min(seeds)} to {max(seeds)}, {world}"))
+    judged = verdict(rows)
+    print("Criteria named with the candidate:")
+    for name, met, counts in judged:
+        print(f"  {'MET' if met else 'NOT MET'}: {name} ({counts})")
+    if args.json:
+        payload = {
+            "world": world,
+            "verdict": [{"criterion": name, "met": met, "counts": counts} for name, met, counts in judged],
+            "rows": {
+                row.name: {
+                    "pooled": row.pooled.as_dict(),
+                    "per_dataset": [s.as_dict() for s in row.per_seed],
+                    "by_age": {k: v.as_dict() for k, v in row.pooled_groups("by_age").items()},
+                    "by_gender": {k: v.as_dict() for k, v in row.pooled_groups("by_gender").items()},
+                }
+                for row in rows
+            },
+        }
+        args.json.parent.mkdir(parents=True, exist_ok=True)
+        args.json.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        print(f"wrote {args.json}")
     return 0
 
 
