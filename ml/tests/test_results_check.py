@@ -171,3 +171,39 @@ def test_every_readme_pattern_finds_exactly_one_published_value(check):
         value, why = find(number.readme, readme, number.readme_after)
         assert value is not None, f"{check.name}, {number.label}: {why}"
         parse(value)  # and it is a number
+
+
+# ---------------------------------------------------------------------------
+# Every README section accounted for
+# ---------------------------------------------------------------------------
+
+
+def test_every_readme_section_is_checked_listed_or_explained():
+    """A new section of ml/README.md must say how its numbers are checked, or why they are not."""
+    headings = rc.readme_sections(rc.README.read_text(encoding="utf-8"))
+    missing = [h for h in headings if h not in rc.SECTIONS]
+    assert not missing, f"add these sections to SECTIONS in ml/run_results_check.py: {missing}"
+    gone = [h for h in rc.SECTIONS if h not in headings]
+    assert not gone, f"SECTIONS names headings no longer in ml/README.md: {gone}"
+
+
+def test_sections_name_only_real_checks_and_use_every_one():
+    known = {c.name for c in rc.CHECKS} | set(rc.NOT_CHECKED)
+    named = {n for covered in rc.SECTIONS.values() if not isinstance(covered, str) for n in covered}
+    assert named <= known, f"unknown names in SECTIONS: {sorted(named - known)}"
+    unnamed = known - named - set(rc.ELSEWHERE)
+    assert not unnamed, f"checks or NOT_CHECKED entries no section names: {sorted(unnamed)}"
+    assert set(rc.ELSEWHERE) <= set(rc.NOT_CHECKED)
+
+
+def test_readme_sections_skips_fenced_code():
+    text = "## One\n```bash\n## not a heading\n```\n## Two\n### a subsection\n"
+    assert rc.readme_sections(text) == ["One", "Two"]
+
+
+def test_list_prints_every_readme_section(capsys):
+    assert rc.main(["--list"]) == 0
+    printed = capsys.readouterr().out
+    assert "NOT ACCOUNTED FOR" not in printed
+    for heading in rc.readme_sections(rc.README.read_text(encoding="utf-8")):
+        assert f"  {heading}: " in printed

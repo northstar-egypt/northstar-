@@ -41,16 +41,21 @@ Published numbers must not move silently. `ml/run_results_check.py` re-runs each
 file publishes, with the command this file gives, reads the published number from this file and
 today's number from the evaluation's output, and prints every one that differs; the exit code is
 1 if any does. Today's value is rounded half up to the number of decimals written here before
-comparing (0.285 matches 0.29). It covers **316 numbers from 23 evaluations**, the headline
+comparing (0.285 matches 0.29). It covers **455 numbers from 27 evaluations**, the headline
 numbers of every section that runs on synthetic data. It only knows where each number is: the
 published values are read from this file, so a number edited here is checked as edited. Its
 tests (`ml/tests/test_results_check.py`) check in seconds that every one of those places still
 holds exactly one number, so moving or renaming a table without updating the check fails
 `pytest ml/tests`. Adding a number is one line in the file.
 
-Not checked, and why (`--list` prints the same): talent estimates (needs the FootyStats
-download), expected goals and "plays most like" (need StatsBomb's open data), identity on real
-data (needs a database export), and the assistant (needs the local model). Tuning runs are not
+Not checked, and why (`--list` prints the same): talent estimates, age curves, team strength,
+team rating and match insights (need the FootyStats download), expected goals and "plays most
+like" (need StatsBomb's open data), identity on real data (needs a database export), the
+assistant (needs the local model), the learned detectors (XGBoost builds different trees on
+Linux, so their counts reproduce on Windows only), and the football skill checks on seed 101 (no
+committed command prints them). `--list` then names every section of this file with the checks
+that cover it or the reason it has none, and the tests fail if a new section is in neither. The
+video numbers are in `ml/vision/README.md` and need the SoccerTrack clips. Tuning runs are not
 checked: they choose settings and publish no graded number. Nor are numbers kept as history that
 no command reproduces today (the counts measured before growth timing or before result
 tampering, quoted beside the current ones).
