@@ -1,6 +1,6 @@
 """Ball candidates from FootAndBall, a ball detector fine-tuned on SoccerTrack, in place of YOLOX's.
 
-    python -m ml.vision.ballnet --video CLIP.mp4 --model fab_r6b.onnx --cache CLIP_det25_60s.npz \\
+    python -m ml.vision.ballnet --video CLIP.mp4 --model fab_r7.onnx --cache CLIP_det25_60s.npz \\
         --region 0,40,4096,800 --out CLIP_fab_60s.npz
     python -m ml.vision.ball --cache CLIP_fab_60s.npz --floor 0.3 ...    (as before)
 
