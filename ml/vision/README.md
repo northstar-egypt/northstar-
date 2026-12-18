@@ -251,8 +251,14 @@ Blank cells were not measured. "All three" pools the passes (20 of 45 matched fo
   the camera it learned on, not a new one.
 - About 15 passes per clip: one pass moves a clip's F1 by about 0.1, so read the pooled column.
   The test minutes have now been graded many times.
-- Still not shown on any screen: 4 passes in 10 are found. Next: round 7b trains on the first half
-  of the new-camera marks, with darkened pictures for night, and is tested on the second half.
+- Round 7b, not adopted: round 7 plus the team's balls from the first half (in time) of 117092
+  and 132831 (52 balls), and darkened pictures for night. On the second half (54 balls), found at
+  0.3: round 6b 4, round 7 5, round 7b 28 (night 15 of 31), with 0.2 to 0.5 false alarms per
+  picture (at 0.5: 21 found, under 0.1 false alarms). Hard balls 64%, but pass F1 pooled 0.42
+  against round 7's 0.48 (18 against 20 passes matched, within noise but not better). So about 25
+  marked balls per camera are enough to teach a new camera; these are the same two matches, later
+  minutes, not a camera it has never seen.
+- Still not shown on any screen: 4 passes in 10 are found.
 - TODO: the fine-tuning scripts are not in the repo yet; only the trained model is published.
 
 ## Speed
