@@ -106,7 +106,7 @@ def tag_event(
         event = events.tag(db, caller, player, payload.model_dump())
     except events.TagRejected as error:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=error.problems
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=error.problems
         ) from None
     db.commit()
     return EventOut.model_validate(events.event_out(event))
@@ -143,7 +143,7 @@ def set_event_details(
         events.set_details(db, caller, event, payload.details)
     except events.TagRejected as error:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=error.problems
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=error.problems
         ) from None
     db.commit()
     return EventOut.model_validate(events.event_out(event))

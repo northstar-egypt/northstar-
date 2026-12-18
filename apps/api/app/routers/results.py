@@ -100,7 +100,7 @@ def import_results(
     result, written = results_import.commit(db, text=payload.csv, actor_user_id=caller.user_id)
     if result.file_problems:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"message": "Nothing was saved.", "problems": result.file_problems},
         )
     db.commit()

@@ -129,15 +129,6 @@ vulnerabilities:
   - id: GHSA-78g4-xqwv-q3g8
     purls: ["pkg:pypi/pillow@11.3.0"]
     statement: pillow-via-fastembed (see docs/threat-model.md)
-  - id: CVE-2025-62727
-    purls: ["pkg:pypi/starlette@0.46.2"]
-    statement: starlette-via-fastapi (see docs/threat-model.md)
-  - id: CVE-2026-48818
-    purls: ["pkg:pypi/starlette@0.46.2"]
-    statement: starlette-via-fastapi (see docs/threat-model.md)
-  - id: CVE-2026-54283
-    purls: ["pkg:pypi/starlette@0.46.2"]
-    statement: starlette-via-fastapi (see docs/threat-model.md)
   # Web image: packages inside the npm that ships with the node:20-slim base image, not the app's.
   - id: CVE-2026-102276
     paths: ["usr/local/lib/node_modules/npm/**"]
