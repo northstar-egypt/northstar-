@@ -34,7 +34,7 @@ concurrency:
 
 env:
   PYTHON_VERSION: "3.11"   # the API image's version, as in ci.yml
-  NODE_VERSION: "20"       # the web image's version, as in ci.yml
+  NODE_VERSION: "22"       # the web image's version, as in ci.yml
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
   # Trivy runs from its official image, pinned by digest (version 0.77.0), rather than through a
   # third-party Action: the scanner should not be the weakest link in the supply chain it checks.
