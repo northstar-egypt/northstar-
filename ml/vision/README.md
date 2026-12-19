@@ -210,13 +210,13 @@ exported to ONNX, so no PyTorch at run time), fine-tuned on SoccerTrack. Run it 
 cache, then ball.py with `--floor 0.3`:
 
 ```bash
-python -m ml.vision.ballnet --video CLIP.mp4 --model fab_r6b.onnx --cache CLIP_det25_60s.npz \
+python -m ml.vision.ballnet --video CLIP.mp4 --model fab_r7.onnx --cache CLIP_det25_60s.npz \
   --region 0,40,4096,800 --out CLIP_fab_60s.npz
 python -m ml.vision.ball --cache CLIP_fab_60s.npz --floor 0.3 --tracks CLIP_tracks.csv \
   --pitch-map raw/CLIP_keypoints.json --pitch pitch_118577.json --out CLIP_ball.json
 ```
 
-The model `fab_r6b.onnx` (0.7 MB) is a release asset of this repo, kept outside it like YOLOX.
+The model `fab_r7.onnx` (0.7 MB) is a release asset of this repo, kept outside it like YOLOX.
 
 Graded on two things no model trained on: 42 balls hand-marked at players' feet in the first
 70 s of 118578 and 132877 (with `tools/ball_marker`; found = a candidate scoring 0.3 or more
@@ -231,20 +231,34 @@ the first minute of all three clips. Each step's setting was chosen on training 
 | round 4, dropped | + labels round 3 made itself | 29% | | lost on validation | |
 | round 5 | + 167 hand marks from training minutes, weighted 3x | 62% | 0.27 | 0.34 / 0.36 / 0.48 | 0.39 |
 | round 6, dropped | + 5 new grounds labelled by round 5, with "far from the answer key" as negatives | 48% | 0.08 | 0.35 / 0.46 / 0.40 | 0.40 |
-| **round 6b** | round 6 without those negatives | **62%** | **0.08** | **0.46 / 0.36 / 0.44** | **0.42** |
+| round 6b | round 6 without those negatives | 62% | 0.08 | 0.46 / 0.36 / 0.44 | 0.42 |
+| **round 7** | round 6b + 399 team-marked balls on the 5 new grounds | **62%** | **0.17** | **0.58 / 0.40 / 0.47** | **0.48** |
 
-Blank cells were not measured. "All three" pools the passes (18 of 45 matched for round 6b,
-41 called). Possession on the right team rose to 76% / 85% / 83%.
+Blank cells were not measured. "All three" pools the passes (20 of 45 matched for round 7,
+39 called; round 6b: 18 of 45, 41 called). The ball is seen at 69% / 67% / 60% of events
+(round 6b: 52% / 63% / 43%).
 
 - What helped most was hand marks. Automatic labels cannot teach the hard frames, because the
   answer-key ball is about 20 px off exactly there.
 - What hurt: labels a model makes about itself (round 4), and treating "far from the answer-key
   ball" as a mistake (round 6). The answer key is a straight line between events, so it is
   metres off while the ball is in the air, and the model learned to stay quiet on real balls.
+- Round 7 (2026-12-18): the team hand-marked 611 pictures on 7 clips; a picture counts as a ball
+  when most of its markers clicked one (505 pictures, middle of the clicks). Its 42 hard balls tie
+  round 6b at 62% (86% against 69% at a 0.1 cutoff), and the 167 hand marks from training minutes rise from 66% to 79%.
+- New camera: on 106 team-marked balls from 117092 (night) and 132831, never trained on, round 6b
+  finds 4 and round 7 finds 5. Night 0 of 61: the model fires nothing there. The team's marks fix
+  the camera it learned on, not a new one.
 - About 15 passes per clip: one pass moves a clip's F1 by about 0.1, so read the pooled column.
-  The test minutes have now been graded many times. A fresh test is being hand-marked on two
-  matches no model has seen (117092 and 132831, a different camera).
-- Still not shown on any screen: 4 passes in 10 are found. More hand marks are the next step.
+  The test minutes have now been graded many times.
+- Round 7b, not adopted: round 7 plus the team's balls from the first half (in time) of 117092
+  and 132831 (52 balls), and darkened pictures for night. On the second half (54 balls), found at
+  0.3: round 6b 4, round 7 5, round 7b 28 (night 15 of 31), with 0.2 to 0.5 false alarms per
+  picture (at 0.5: 21 found, under 0.1 false alarms). Hard balls 64%, but pass F1 pooled 0.42
+  against round 7's 0.48 (18 against 20 passes matched, within noise but not better). So about 25
+  marked balls per camera are enough to teach a new camera; these are the same two matches, later
+  minutes, not a camera it has never seen.
+- Still not shown on any screen: 4 passes in 10 are found.
 - TODO: the fine-tuning scripts are not in the repo yet; only the trained model is published.
 
 ## Speed
