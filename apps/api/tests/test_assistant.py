@@ -31,6 +31,17 @@ def _ask(client, auth, who="federation", question="anything"):
     return client.post("/assistant", json={"question": question}, headers=auth(who))
 
 
+def test_a_player_account_is_refused_and_staff_are_answered(client, auth, reads):
+    """Ask is a staff screen: the web app keeps players off it, and the API refuses them too.
+    The refusal comes before the question is read, so a player learns nothing from it."""
+    reads(intent="unsupported")
+    refused = _ask(client, auth, who="player_self")
+    assert refused.status_code == 403
+    assert "coaches, scouts and federation staff" in refused.json()["detail"]
+    for who in ("coach_a", "scout", "federation", "admin"):
+        assert _ask(client, auth, who=who).status_code == 200, who
+
+
 def test_leaders_are_the_explorers_leaders_with_the_reading_shown(client, auth, forwards, reads):
     reads(intent="leaders", sport="football", position_group="forward", statistic="shots")
     body = _ask(client, auth).json()
@@ -283,9 +294,11 @@ def test_late_bloomers_are_listed_for_staff_and_never_for_a_player(client, auth,
     item = next(i for i in people["items"] if i["playerId"] == str(forwards[2].id))
     assert item["text"] == "Small for 14 now; growth still to come." and "late bloomer" in item["tags"]
 
-    hidden = _ask(client, auth, who="player_self").json()
-    assert hidden["blocks"] == [] and "not shown here" in hidden["answer"]
-    assert str(forwards[2].id) not in str(hidden)
+    # A player account is refused before the question is read (the service still hides flags
+    # from players, in case a player caller ever reaches it some other way).
+    hidden = _ask(client, auth, who="player_self")
+    assert hidden.status_code == 403
+    assert str(forwards[2].id) not in hidden.text
 
 
 def test_a_flag_list_with_a_name_in_it_is_a_question_about_that_player():

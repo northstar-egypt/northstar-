@@ -32,10 +32,10 @@ def identities():
     return {row["role"]: row for row in api("/dev/identities")}
 
 
-def status_of(path: str, identity: str) -> int:
-    """The HTTP status the API gives `identity` for GET `path`."""
+def status_of(path: str, identity: str, body: dict | None = None) -> int:
+    """The HTTP status the API gives `identity` for `path`: a GET, or a POST of `body`."""
     try:
-        api(path, identity)
+        api(path, identity, body=body)
     except urllib.error.HTTPError as exc:
         return exc.code
     return 200
@@ -221,19 +221,19 @@ def test_a_coach_asks_in_arabic_and_reads_the_answer_right_to_left(sign_in, page
 
 
 @pytest.mark.parametrize(
-    "path, heading, role, home, api_path",
+    "path, heading, role, home, api_path, api_body",
     [
-        ("/video", "Match video", "Player", "/me", "/video"),
-        ("/insights", "Match insights", "Coach", "/dashboard", "/insights"),
-        ("/insights", "Match insights", "Player", "/me", "/insights"),
-        # The API answers a player's question as that player (only what they could open), so
-        # only the screen keeps a player off Ask.
-        ("/ask", "Ask NorthStar", "Player", "/me", None),
+        ("/video", "Match video", "Player", "/me", "/video", None),
+        ("/insights", "Match insights", "Coach", "/dashboard", "/insights", None),
+        ("/insights", "Match insights", "Player", "/me", "/insights", None),
+        ("/ask", "Ask NorthStar", "Player", "/me", "/assistant", {"question": "who are the best strikers"}),
     ],
 )
-def test_a_role_that_may_not_see_a_screen_is_sent_home(sign_in, page, identities, path, heading, role, home, api_path):
-    if api_path:
-        assert status_of(api_path, identities[role.lower()]["email"]) == 403
+def test_a_role_that_may_not_see_a_screen_is_sent_home(
+    sign_in, page, identities, path, heading, role, home, api_path, api_body
+):
+    """The screen sends the role home, and the API refuses it with 403, so the two agree."""
+    assert status_of(api_path, identities[role.lower()]["email"], api_body) == 403
     sign_in(role, home)
     page.goto(f"{WEB_URL}{path}", wait_until="load")
     page.wait_for_url(f"**{home}", timeout=20000)

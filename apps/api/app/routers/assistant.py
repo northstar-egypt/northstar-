@@ -5,7 +5,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi import status as http_status
 from pydantic import Field
 from pydantic.alias_generators import to_camel
 from sqlalchemy.orm import Session
@@ -17,6 +18,17 @@ from app.services import assistant
 from app.services.access import Caller
 
 router = APIRouter(tags=["assistant"])
+
+
+def require_asker(caller: Caller = Depends(current_user)) -> Caller:
+    """Ask is for staff. The web app keeps player accounts off its screen, and the API refuses
+    them too, so the screen and the API agree, as on every other screen a role is kept off."""
+    if caller.is_player:
+        raise HTTPException(
+            status_code=http_status.HTTP_403_FORBIDDEN,
+            detail="Ask is open to coaches, scouts and federation staff.",
+        )
+    return caller
 
 
 class AssistantRequest(CamelModel):
@@ -91,7 +103,7 @@ def _camel(value: Any) -> Any:
 def ask(
     request: AssistantRequest,
     db: Session = Depends(get_db),
-    caller: Caller = Depends(current_user),
+    caller: Caller = Depends(require_asker),
 ) -> AssistantOut:
     """Answer one question as the caller: only what they could open on a screen.
 
