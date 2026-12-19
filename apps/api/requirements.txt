@@ -9,7 +9,7 @@ alembic==1.14.*
 psycopg[binary]==3.2.*        # PostgreSQL driver (psycopg 3)
 pydantic==2.9.*
 pydantic-settings==2.6.*      # env-driven config
-python-dotenv==1.0.*
+python-dotenv==1.2.*
 
 # Authentication. See app/security.py and docs/threat-model.md.
 # PyJWT signs and checks the session token. At least 2.15: earlier versions carry seven

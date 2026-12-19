@@ -11,6 +11,13 @@ ENV PYTHONUNBUFFERED=1     PYTHONDONTWRITEBYTECODE=1     SPORT_MODULES_DIR=/shar
 
 WORKDIR /app
 
+# Security updates for the base image's own packages (openssl, glibc and the rest), and a current
+# setuptools, whose vendored copies of wheel and jaraco.context have known advisories. The image
+# scan in .github/workflows/security.yml checks both; see "Dependency and image scanning" in
+# docs/threat-model.md.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir --upgrade setuptools
+
 # Install dependencies first so Docker caches this layer across code changes.
 COPY apps/api/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

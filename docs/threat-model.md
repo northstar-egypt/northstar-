@@ -230,6 +230,77 @@ matrix and OWASP security review". Both are fixed, and each fix has tests that f
   That belongs at the reverse proxy in front of it (`docs/deployment-checklist.md`, "Limit the
   size of a request body at the reverse proxy").
 
+## Dependency and image scanning
+
+Team plan, task 3.6. Most of NorthStar's code is other people's: Python packages, npm packages
+and the Debian and Node base images. `.github/workflows/security.yml` checks them on every pull
+request, on every merge to main, and every Monday:
+
+| Job | Tool | What it reads |
+| --- | --- | --- |
+| `python` | pip-audit | `data/pipelines/requirements.txt` (which pulls in the API's pins), `apps/api/requirements-dev.txt`, `ml/requirements.txt`, and `ml/vision/requirements.txt` without its Windows-only line |
+| `web` | npm audit | the root `package-lock.json`, with the postcss override applied |
+| `image (api, seed, web)` | Trivy | each image built from its Dockerfile, the same way `docker/docker-compose.yml` builds it |
+
+Every finding is either fixed or accepted with a reason. The accepted ones are listed by id in
+`.github/security/pip-audit-accepted.txt` and `.github/security/trivyignore.yaml`. Any finding
+not in either file fails the check. Each Trivy entry is tied to the package version or the
+folder it was found in, so an upgrade that leaves an advisory open is reported again.
+
+What the image scan counts: HIGH and CRITICAL findings that have a fixed version. A finding with
+no fix published cannot be cleared by upgrading, and on the day of the first scan most of those
+were in base-image tools the running app never calls (`mount`, `login`, the `systemd-homed`
+library). They are accepted as a group, and the weekly run picks each one up once a fix is out.
+pip-audit has no severity filter, so every Python advisory counts.
+
+### What the first scan found, and the outcome
+
+Scanned on a local copy of main at `379e7b5`. Only the copy was tested.
+
+| Finding | Where | Outcome |
+| --- | --- | --- |
+| Next.js 15.5.26: seven advisories, the worst an unauthenticated remote code execution in image optimisation with SVG files | web app | **Fixed**: 15.5.29 |
+| cross-spawn, minimatch, typescript-eslint, sharp (libvips), source-map-js, postcss-selector-parser | web app, mostly build and lint tools | **Fixed**: `npm audit fix`, no major upgrades. `npm audit` now reports 0 |
+| python-dotenv 1.0.1: `set_key()` follows symbolic links | API, through pydantic-settings | **Fixed**: 1.2. NorthStar never calls `set_key()` |
+| The web image installed Next's nested postcss 8.4.31, the copy the root override exists to replace | web image | **Fixed**: the image installs from `apps/web/package.json` alone, so npm never saw the root override. The same override is now in that file too |
+| Debian packages with a fixed version (openssl, glibc and zstd in the Python images; gnutls, perl, zlib, pam, apt, pcre2 and util-linux in the web image) | all images | **Fixed**: `apt-get upgrade` in each Dockerfile |
+| wheel 0.45.1 and jaraco.context 5.3.0, vendored inside the base image's setuptools | API and seed images | **Fixed**: setuptools upgraded in the image |
+| Starlette 0.46.2: 7 advisories, among them a crafted Range header, multipart form limits, and the request URL rebuilt from an unchecked Host header | API | **Accepted for now**, reason `starlette-via-fastapi` below |
+| Pillow 11.3.0: 59 advisories, all in decoding or writing image files | API, through fastembed | **Accepted for now**, reason `pillow-via-fastembed` below |
+| tar, cross-spawn, minimatch and others inside the npm that ships with `node:20-slim` | web image | **Accepted for now**, reason `npm-in-node-image` below |
+| pytest 8.3.5: a predictable `/tmp/pytest-of-{user}` folder another local user could take over | tests only | **Accepted**, reason `pytest-tmpdir` below |
+
+### Accepted findings
+
+- **`starlette-via-fastapi`**. FastAPI 0.115 allows only Starlette below 0.47, and the fixes
+  are in 0.47.2 to 1.3.1. Several do not apply to NorthStar: the API serves no static files,
+  answers no Range requests and parses no multipart forms (every body is JSON). The Host header
+  ones may apply: NorthStar's own code never reads `request.url`, but Starlette's redirect for a
+  missing or extra trailing slash builds its `Location` from it, so this acceptance is
+  temporary. **Ends when** FastAPI is upgraded to a release that takes Starlette 1.3.1 or later
+  (0.168 needs Starlette 1.6). That is a core dependency change, so it waits for a decision from
+  the lead and gets its own pull request with the full test suite.
+- **`pillow-via-fastembed`**. fastembed 0.7 caps Pillow below 12, and every fix is in 12.1.1
+  or later. Pillow is there for fastembed's image models. NorthStar runs only a text model, and
+  no API code opens an image. No route takes an uploaded image, so an attacker has no way to
+  hand Pillow a crafted file. **Ends when** fastembed is upgraded (0.9 allows Pillow 13). That
+  needs a decision first, and a check that the search embeddings, and so the published search
+  scores, do not move.
+- **`npm-in-node-image`**. These are copies inside the npm program that comes with the
+  `node:20-slim` base image, not packages of the web app (the app's own are covered by the
+  `web` job, which is clean). npm runs while the image is built and to start the dev server. It
+  never unpacks an archive or runs a command that a user supplies. Node 20 reached end of life
+  in April 2026. **Ends when** the image moves to a supported Node release, which waits for a
+  decision from the lead.
+- **`pytest-tmpdir`**. pytest runs only on a developer's own machine and on a GitHub runner
+  that is thrown away after the job, with no other users on it. Nothing ships with pytest in
+  it. **Ends when** pytest is upgraded to 9.0.3 or later, in a pull request that shows the
+  suites still pass.
+
+**Not covered.** A package can be malicious with no advisory published, and a scan cannot
+see that. Pinned versions and the lockfile limit what changes without a review. The
+optional video environment is scanned, but nothing installs it automatically.
+
 ## Withdrawn analytics consent
 
 A guardian signs one form at sign-up and can withdraw any part of it later. Analytics consent

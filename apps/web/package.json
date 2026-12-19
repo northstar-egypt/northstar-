@@ -9,7 +9,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "next": "15.5.26",
+    "next": "15.5.29",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
@@ -20,9 +20,13 @@
     "@types/react-dom": "18.3.7",
     "autoprefixer": "10.4.20",
     "eslint": "^9.39.1",
-    "eslint-config-next": "^15.5.26",
+    "eslint-config-next": "^15.5.29",
     "postcss": "8.5.28",
     "tailwindcss": "3.4.13",
     "typescript": "5.5.4"
-  }
+  },
+  "overrides": {
+    "postcss": "8.5.28"
+  },
+  "overrides-comment": "The same postcss override as the root package.json. npm reads overrides only from the root of an install: in the repository that is the root package.json, but apps/web/Dockerfile installs from this file on its own, so without this copy the web image gets Next's nested postcss 8.4.31. Keep the two in step; drop both once Next ships a postcss above 8.5.22 itself."
 }

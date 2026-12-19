@@ -11,10 +11,13 @@ FROM python:3.11-slim
 
 WORKDIR /repo
 
-# Build deps for psycopg and friends. Removed in the same layer so they do not ship.
+# Build deps for psycopg and friends. Removed in the same layer so they do not ship. The upgrade
+# and the current setuptools are security updates for the base image, as in apps/api/Dockerfile.
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends build-essential libpq-dev \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir --upgrade setuptools
 
 # Requirements first, so a code change does not reinstall the world.
 COPY apps/api/requirements.txt /repo/apps/api/requirements.txt
