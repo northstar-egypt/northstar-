@@ -83,7 +83,7 @@ docker/         docker-compose, Dockerfiles, and the seed container
 
 ## Run it locally
 
-You need **Docker** and **Docker Compose**. That is the only hard requirement. Node 20 and
+You need **Docker** and **Docker Compose**. That is the only hard requirement. Node 22 and
 Python 3.11 are needed only if you want to run a piece outside Docker.
 
 ```bash
