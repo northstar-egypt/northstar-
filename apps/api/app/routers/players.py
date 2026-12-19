@@ -327,7 +327,7 @@ def _refusal(exc: writes.WriteRejected | writes.NeedsConfirmation) -> HTTPExcept
             },
         )
     return HTTPException(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         detail={"message": "Nothing was saved.", "problems": exc.problems},
     )
 
@@ -503,7 +503,7 @@ def import_players(
         # imports.commit stops before any write when the file itself is wrong, so there is
         # nothing to roll back.
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"message": "Nothing was saved.", "problems": result.file_problems},
         )
     db.commit()

@@ -265,21 +265,21 @@ Scanned on a local copy of main at `379e7b5`. Only the copy was tested.
 | The web image installed Next's nested postcss 8.4.31, the copy the root override exists to replace | web image | **Fixed**: the image installs from `apps/web/package.json` alone, so npm never saw the root override. The same override is now in that file too |
 | Debian packages with a fixed version (openssl, glibc and zstd in the Python images; gnutls, perl, zlib, pam, apt, pcre2 and util-linux in the web image) | all images | **Fixed**: `apt-get upgrade` in each Dockerfile |
 | wheel 0.45.1 and jaraco.context 5.3.0, vendored inside the base image's setuptools | API and seed images | **Fixed**: setuptools upgraded in the image |
-| Starlette 0.46.2: 7 advisories, among them a crafted Range header, multipart form limits, and the request URL rebuilt from an unchecked Host header | API | **Accepted for now**, reason `starlette-via-fastapi` below |
+| Starlette 0.46.2: 7 advisories, among them a crafted Range header, multipart form limits, and the request URL rebuilt from an unchecked Host header | API | **Fixed**: FastAPI 0.115 to 0.168, which brings Starlette 1.10 |
 | Pillow 11.3.0: 59 advisories, all in decoding or writing image files | API, through fastembed | **Accepted for now**, reason `pillow-via-fastembed` below |
 | tar, cross-spawn, minimatch and others inside the npm that ships with `node:20-slim` | web image | **Accepted for now**, reason `npm-in-node-image` below |
 | pytest 8.3.5: a predictable `/tmp/pytest-of-{user}` folder another local user could take over | tests only | **Accepted**, reason `pytest-tmpdir` below |
 
 ### Accepted findings
 
-- **`starlette-via-fastapi`**. FastAPI 0.115 allows only Starlette below 0.47, and the fixes
-  are in 0.47.2 to 1.3.1. Several do not apply to NorthStar: the API serves no static files,
-  answers no Range requests and parses no multipart forms (every body is JSON). The Host header
-  ones may apply: NorthStar's own code never reads `request.url`, but Starlette's redirect for a
-  missing or extra trailing slash builds its `Location` from it, so this acceptance is
-  temporary. **Ends when** FastAPI is upgraded to a release that takes Starlette 1.3.1 or later
-  (0.168 needs Starlette 1.6). That is a core dependency change, so it waits for a decision from
-  the lead and gets its own pull request with the full test suite.
+- **`starlette-via-fastapi`** (closed). Starlette was held below 0.47 by FastAPI 0.115. The
+  API is now on FastAPI 0.168 and Starlette 1.10, and the full API suite gave the same result
+  before and after (1246 passed, 5 skipped). One behaviour stays, because it is how every web
+  framework does it: the redirect for a missing or extra trailing slash puts the request's
+  `Host` header in its `Location`. A browser only sends its own host, so this matters only if a
+  shared cache in front of the API stores a redirect built from someone else's request. A
+  reverse proxy that answers only for NorthStar's own host name closes it. That is not yet an
+  item in `docs/deployment-checklist.md`.
 - **`pillow-via-fastembed`**. fastembed 0.7 caps Pillow below 12, and every fix is in 12.1.1
   or later. Pillow is there for fastembed's image models. NorthStar runs only a text model, and
   no API code opens an image. No route takes an uploaded image, so an attacker has no way to
