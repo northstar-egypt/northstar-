@@ -122,6 +122,7 @@ class BallAccuracyOut(CamelModel):
 
 class BallOut(CamelModel):
     model: str
+    sure_passes_only: bool = False  # ball.py --sure: only the passes we are fairly sure of
     searched_frames: int
     seen_frames: int
     path: list[list[float]]  # [seconds, x metres, y metres]

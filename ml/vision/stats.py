@@ -240,6 +240,7 @@ def ball_block(found: dict, model: str, fps: float = 25.0) -> dict:
     total = sum(held.values())
     return {
         "model": model,
+        "sure_passes_only": bool(found.get("sure_passes_only", False)),
         "searched_frames": found["frames"],
         "seen_frames": found["ball_seen"],
         "path": [[round(b["frame"] / fps, 2), round(b["x_m"], 1), round(b["y_m"], 1)] for b in found["ball"]],

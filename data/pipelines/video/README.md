@@ -4,6 +4,7 @@ Loads one report from `ml/vision/stats.py` into the `video_analysis` table, so t
 screen (`/video` in the web app) can show it.
 
 ```bash
+python -m ml.vision.ball ... --floor 0.3 --sure --out ball.json   # sure passes only, as on the screen
 python -m ml.vision.stats --tracks tracks.csv --pitch-map keypoints.json --out report.json [--truth CLIP.txt] \
     [--ball ball.json --ball-model fab_r7.onnx [--ball-events EVENTS.json --ball-track BALL.npz --half 1]]
 python -m data.pipelines.video.load --report report.json --source soccertrack --external-id 118577:0-60 \

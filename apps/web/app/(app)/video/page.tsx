@@ -313,11 +313,19 @@ function BallSection({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
             <span className="text-sm text-slate-500">The ball was never seen at a player&apos;s feet.</span>
           )}
         </div>
-        <Stat
-          label="Passes"
-          value={complete}
-          hint={`from the ball changing feet within a team; it changed team ${ball.passes.length - complete} times, which is not graded`}
-        />
+        {ball.surePassesOnly ? (
+          <Stat
+            label="Sure passes"
+            value={complete}
+            hint="only the passes we are fairly sure of; most real passes are left out"
+          />
+        ) : (
+          <Stat
+            label="Passes"
+            value={complete}
+            hint={`from the ball changing feet within a team; it changed team ${ball.passes.length - complete} times, which is not graded`}
+          />
+        )}
       </div>
       <BallReplay clip={clip} ball={ball} />
       {a ? (
@@ -334,10 +342,17 @@ function BallSection({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
                 The team on the ball was right <b>{pct(a.possessionTeamRight)}</b> of the time.
               </li>
             ) : null}
-            <li>
-              Passes: <b>{a.matched} of the {a.truePasses}</b> real passes were found, and <b>{a.matched} of the {a.ourPasses}</b> passes
-              shown here are real. Treat a single pass as a hint, not a fact.
-            </li>
+            {ball.surePassesOnly ? (
+              <li>
+                Passes: <b>{a.matched} of the {a.ourPasses}</b> passes shown here are real. Only the passes we are fairly sure
+                of are shown, so most real passes are left out ({a.matched} of the {a.truePasses} in this clip).
+              </li>
+            ) : (
+              <li>
+                Passes: <b>{a.matched} of the {a.truePasses}</b> real passes were found, and <b>{a.matched} of the {a.ourPasses}</b> passes
+                shown here are real. Treat a single pass as a hint, not a fact.
+              </li>
+            )}
           </ul>
           <p className="mt-2 text-xs text-slate-500">Ball detector: {ball.model || "not recorded"}.</p>
         </div>
@@ -469,9 +484,13 @@ function BallReplay({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
         </span>
       </div>
       <p className="mt-2 text-xs text-slate-500">
-        {whole
-          ? "The whole clip: every place the ball was seen, and every pass. Press Play to see turnovers (dashed) as well."
-          : `The last ${TRAIL_SECONDS} seconds: the ball's trail, and passes (solid) and turnovers (dashed) in that time.`}{" "}
+        {ball.surePassesOnly
+          ? whole
+            ? "The whole clip: every place the ball was seen, and the passes we are sure of."
+            : `The last ${TRAIL_SECONDS} seconds: the ball's trail, and the passes we are sure of in that time.`
+          : whole
+            ? "The whole clip: every place the ball was seen, and every pass. Press Play to see turnovers (dashed) as well."
+            : `The last ${TRAIL_SECONDS} seconds: the ball's trail, and passes (solid) and turnovers (dashed) in that time.`}{" "}
         Arrows are in the colour of the team that played the ball. Where the ball was lost, no line is drawn.
       </p>
     </div>

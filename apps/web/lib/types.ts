@@ -1414,6 +1414,8 @@ export interface VideoBallAccuracy {
 export interface VideoBall {
   /** The ball detector's model file. */
   model: string;
+  /** Only the passes we are fairly sure of (ball.py --sure); most real passes are left out. */
+  surePassesOnly: boolean;
   searchedFrames: number;
   seenFrames: number;
   /** [seconds, x metres, y metres] wherever the ball was seen. */
