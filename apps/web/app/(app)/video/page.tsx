@@ -8,13 +8,15 @@
  * person, because identity can switch when two players cross. Every clip says how accurate the
  * numbers were against hand-drawn boxes, or that it was not graded. Names and units of every
  * number come from the sport module (packages/shared/sports/football.json, videoPeriods).
+ * When the clip was run through the ball detector, the ball section replays where the ball went,
+ * which team had it, and the passes, next to how those graded against the match's annotated events.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Banner, Card, Chip, Field, SectionTitle, Skeleton, Stat, Table, Td, Th, inputClass } from "@/components/ui";
 import { getVideo, getVideos } from "@/lib/api";
 import { cx } from "@/lib/format";
-import type { VideoDetail, VideoField, VideoListItem, VideoPlayer, VideoTeam } from "@/lib/types";
+import type { VideoBall, VideoDetail, VideoField, VideoListItem, VideoPlayer, VideoTeam } from "@/lib/types";
 
 /** Neutral team colours: the report knows which players belong together, not the kit colours. */
 const TEAM_COLOURS = ["#38bdf8", "#f59e0b"];
@@ -39,7 +41,8 @@ export default function VideoPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Match video</h1>
         <p className="text-sm text-slate-400">
-          From one fixed camera: where each team stood, how its shape moved, and how far and fast every player ran.
+          From one fixed camera: where each team stood, how its shape moved, how far and fast every player ran, and where
+          the ball went.
         </p>
       </div>
       {error ? <Banner tone="warn" title="Could not load">{error}</Banner> : null}
@@ -137,6 +140,8 @@ function ClipView({ clip }: { clip: VideoDetail }) {
         </p>
       </Card>
 
+      {clip.ball ? <BallSection clip={clip} ball={clip.ball} /> : null}
+
       <div className="grid gap-5 lg:grid-cols-2">
         {clip.teams.map((t) => (
           <TeamShape key={t.team} team={t} fields={clip.teamFields} />
@@ -200,9 +205,7 @@ function VideoPitch({
   const m = 5; // SVG units per metre
   const W = clip.pitchLength * m;
   const H = clip.pitchWidth * m;
-  const line = { stroke: "#334155", strokeWidth: 2, fill: "none" };
   const peak = Math.max(1, ...grid.flat());
-  const boxTop = (H - 40.32 * m) / 2;
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Pitch with heatmap and average positions">
@@ -222,11 +225,7 @@ function VideoPitch({
           ) : null,
         ),
       )}
-      <rect x={1} y={1} width={W - 2} height={H - 2} {...line} />
-      <line x1={W / 2} y1={0} x2={W / 2} y2={H} {...line} />
-      <circle cx={W / 2} cy={H / 2} r={9.15 * m} {...line} />
-      <rect x={1} y={boxTop} width={16.5 * m} height={40.32 * m} {...line} />
-      <rect x={W - 1 - 16.5 * m} y={boxTop} width={16.5 * m} height={40.32 * m} {...line} />
+      <PitchLines W={W} H={H} m={m} />
       {clip.players.map((p) => {
         const on = p.track === selected;
         return (
@@ -257,6 +256,225 @@ function VideoPitch({
         );
       })}
     </svg>
+  );
+}
+
+function PitchLines({ W, H, m }: { W: number; H: number; m: number }) {
+  const line = { stroke: "#334155", strokeWidth: 2, fill: "none" };
+  const boxTop = (H - 40.32 * m) / 2;
+  return (
+    <g>
+      <rect x={1} y={1} width={W - 2} height={H - 2} {...line} />
+      <line x1={W / 2} y1={0} x2={W / 2} y2={H} {...line} />
+      <circle cx={W / 2} cy={H / 2} r={9.15 * m} {...line} />
+      <rect x={1} y={boxTop} width={16.5 * m} height={40.32 * m} {...line} />
+      <rect x={W - 1 - 16.5 * m} y={boxTop} width={16.5 * m} height={40.32 * m} {...line} />
+    </g>
+  );
+}
+
+/* ------------------------------------------------------------------ ball */
+
+const TRAIL_SECONDS = 5;
+
+function BallSection({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
+  const a = ball.accuracy;
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  const complete = ball.passes.filter((p) => p.complete).length;
+  const share = (team: number) => ball.possession.find((p) => p.team === team)?.share ?? 0;
+  return (
+    <Card>
+      <SectionTitle>The ball</SectionTitle>
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <Stat
+          label="Ball found"
+          value={pct(ball.seenFrames / Math.max(1, ball.searchedFrames))}
+          hint={`of the ${ball.searchedFrames} frames searched; it is lost in crowds and in the air`}
+        />
+        <div className="flex flex-col gap-1 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+          <span className="text-xs font-medium uppercase tracking-wide text-slate-400">Possession</span>
+          {ball.possession.length ? (
+            <>
+              <div className="mt-2 flex h-3 overflow-hidden rounded-full" aria-hidden>
+                {clip.teams.map((t) => (
+                  <div key={t.team} style={{ width: pct(share(t.team)), background: TEAM_COLOURS[t.team % 2] }} />
+                ))}
+              </div>
+              <div className="flex justify-between text-sm tabular-nums text-slate-200">
+                {clip.teams.map((t) => (
+                  <span key={t.team}>
+                    {teamName(t.team)} {pct(share(t.team))}
+                  </span>
+                ))}
+              </div>
+              <span className="text-xs text-slate-500">share of the time the ball was at a team&apos;s feet</span>
+            </>
+          ) : (
+            <span className="text-sm text-slate-500">The ball was never seen at a player&apos;s feet.</span>
+          )}
+        </div>
+        <Stat
+          label="Passes"
+          value={complete}
+          hint={`from the ball changing feet within a team; it changed team ${ball.passes.length - complete} times, which is not graded`}
+        />
+      </div>
+      <BallReplay clip={clip} ball={ball} />
+      {a ? (
+        <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/40 p-4 text-sm text-slate-300">
+          <div className="mb-2 font-semibold text-slate-100">How far to trust it</div>
+          <p className="mb-2 text-xs text-slate-500">Graded against {a.gradedAgainst}: {a.events} events in this clip.</p>
+          <ul className="flex flex-col gap-1.5">
+            <li>
+              The ball was found at <b>{pct(a.ballSeenAtEvents)}</b> of the real events
+              {a.ballErrorMedianM !== null ? <>, typically <b>{a.ballErrorMedianM.toFixed(1)} m</b> from where it really was</> : null}.
+            </li>
+            {a.possessionTeamRight !== null ? (
+              <li>
+                The team on the ball was right <b>{pct(a.possessionTeamRight)}</b> of the time.
+              </li>
+            ) : null}
+            <li>
+              Passes: <b>{a.matched} of the {a.truePasses}</b> real passes were found, and <b>{a.matched} of the {a.ourPasses}</b> passes
+              shown here are real. Treat a single pass as a hint, not a fact.
+            </li>
+          </ul>
+          <p className="mt-2 text-xs text-slate-500">Ball detector: {ball.model || "not recorded"}.</p>
+        </div>
+      ) : (
+        <div className="mt-4">
+          <Banner tone="warn" title="Ball not graded">
+            This clip has no annotated events, so we cannot say how often the ball, possession and passes are right.
+          </Banner>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function BallReplay({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
+  const m = 5;
+  const W = clip.pitchLength * m;
+  const H = clip.pitchWidth * m;
+  const end = ball.path.length ? ball.path[ball.path.length - 1][0] : 0;
+  const [t, setT] = useState(end);
+  const [playing, setPlaying] = useState(false);
+  const last = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!playing) return;
+    let frame = 0;
+    const tick = (now: number) => {
+      const dt = last.current === null ? 0 : (now - last.current) / 1000;
+      last.current = now;
+      setT((v) => {
+        const next = v + dt;
+        if (next >= end) {
+          setPlaying(false);
+          return end;
+        }
+        return next;
+      });
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      last.current = null;
+    };
+  }, [playing, end]);
+
+  // The path in pieces: a gap of more than a second means the ball was lost, so no line is drawn across it.
+  const pieces = useMemo(() => {
+    const out: [number, number, number][][] = [];
+    for (const p of ball.path) {
+      const cur = out[out.length - 1];
+      if (cur && p[0] - cur[cur.length - 1][0] <= 1) cur.push(p);
+      else out.push([p]);
+    }
+    return out;
+  }, [ball.path]);
+  const whole = !playing && t >= end;
+  const from = whole ? -Infinity : t - TRAIL_SECONDS;
+  const trail = pieces.map((piece) => piece.filter((p) => p[0] >= from && p[0] <= t)).filter((p) => p.length > 1);
+  const now = [...ball.path].reverse().find((p) => p[0] <= t);
+  const seen = now && t - now[0] <= 1;
+  // The whole clip shows passes only (turnovers would bury them); the replay shows both.
+  const passes = ball.passes.filter((p) => p.t >= from && p.t <= t && (p.complete || !whole));
+  const pts = (piece: [number, number, number][]) => piece.map((p) => `${p[1] * m},${p[2] * m}`).join(" ");
+
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Pitch with the ball's path and passes">
+        <defs>
+          {[0, 1].map((k) => (
+            <marker key={k} id={`arrow-${k}`} viewBox="0 0 10 10" refX={9} refY={5} markerWidth={6} markerHeight={6} orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill={TEAM_COLOURS[k]} />
+            </marker>
+          ))}
+        </defs>
+        <rect x={0} y={0} width={W} height={H} fill="#0b1f17" />
+        <PitchLines W={W} H={H} m={m} />
+        {!whole
+          ? pieces.map((piece, i) => (
+              <polyline key={`all-${i}`} points={pts(piece)} fill="none" stroke="#475569" strokeWidth={1} strokeOpacity={0.5} />
+            ))
+          : null}
+        {trail.map((piece, i) => (
+          <polyline key={`trail-${i}`} points={pts(piece)} fill="none" stroke="#f8fafc" strokeWidth={whole ? 1.5 : 2.5} strokeOpacity={whole ? 0.55 : 0.9} />
+        ))}
+        {passes.map((p, i) => (
+          <line
+            key={`pass-${i}`}
+            x1={p.fromXy[0] * m}
+            y1={p.fromXy[1] * m}
+            x2={p.toXy[0] * m}
+            y2={p.toXy[1] * m}
+            stroke={TEAM_COLOURS[p.team % 2]}
+            strokeWidth={2.5}
+            strokeDasharray={p.complete ? undefined : "6 5"}
+            markerEnd={`url(#arrow-${p.team % 2})`}
+          >
+            <title>{`${p.complete ? "Pass" : "Turnover"} by ${teamName(p.team)} at ${p.t.toFixed(1)} s`}</title>
+          </line>
+        ))}
+        {!whole && now && seen ? <circle cx={now[1] * m} cy={now[2] * m} r={7} fill="#f8fafc" stroke="#0f172a" strokeWidth={2} /> : null}
+      </svg>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          className="min-h-11 rounded-lg border border-slate-700 px-4 text-sm text-slate-200 hover:border-slate-500"
+          onClick={() => {
+            if (!playing && t >= end) setT(0);
+            setPlaying((v) => !v);
+          }}
+        >
+          {playing ? "Pause" : t >= end ? "Replay" : "Play"}
+        </button>
+        <input
+          type="range"
+          min={0}
+          max={end}
+          step={0.2}
+          value={t}
+          onChange={(e) => {
+            setPlaying(false);
+            setT(Number(e.target.value));
+          }}
+          className="min-w-40 flex-1 accent-sky-400"
+          aria-label="Time in the clip"
+        />
+        <span className="w-28 text-end text-sm tabular-nums text-slate-400">
+          {t.toFixed(1)} s{!whole && !seen ? ", ball lost" : ""}
+        </span>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">
+        {whole
+          ? "The whole clip: every place the ball was seen, and every pass. Press Play to see turnovers (dashed) as well."
+          : `The last ${TRAIL_SECONDS} seconds: the ball's trail, and passes (solid) and turnovers (dashed) in that time.`}{" "}
+        Arrows are in the colour of the team that played the ball. Where the ball was lost, no line is drawn.
+      </p>
+    </div>
   );
 }
 

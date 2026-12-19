@@ -48,6 +48,32 @@ def problems(report: dict) -> list[str]:
             found.append(f"track {p.get('track')}: team {p.get('team')} is not in the report")
     for t in report.get("teams", []):
         found += [f"team {t.get('team')}: {msg}" for msg in sports.validate(t.get("metrics", {}), TEAM_SCHEMA)]
+    found += ball_problems(report)
+    return found
+
+
+def ball_problems(report: dict) -> list[str]:
+    """The optional ball block (ml/vision/stats.py --ball): shares are shares, teams exist, times
+    and positions are numbers in range. A pitch is 105 by 68 m; a ball can be a little off it."""
+    ball = report.get("ball")
+    if ball is None:
+        return []
+    found: list[str] = []
+    teams = {t.get("team") for t in report.get("teams", [])}
+    shares = [p.get("share") for p in ball.get("possession", [])]
+    if any(not isinstance(s, (int, float)) or not 0 <= s <= 1 for s in shares):
+        found.append("ball: a possession share is not between 0 and 1")
+    if shares and abs(sum(shares) - 1) > 0.01:
+        found.append("ball: possession shares do not add up to 1")
+    for p in [*ball.get("possession", []), *ball.get("passes", [])]:
+        if p.get("team") not in teams:
+            found.append(f"ball: team {p.get('team')} is not in the report")
+    for t, x, y in ball.get("path", []):
+        if not (t >= 0 and -10 <= x <= 115 and -10 <= y <= 78):
+            found.append(f"ball: point at {t} s is off the pitch ({x}, {y})")
+            break
+    if not 0 <= ball.get("seen_frames", -1) <= ball.get("searched_frames", -1):
+        found.append("ball: seen frames is not between 0 and the frames searched")
     return found
 
 

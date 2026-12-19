@@ -43,18 +43,23 @@ def window_events(events: dict, half: int, start: int, frames: int) -> list[dict
 
 
 def team_sides(rows: list[dict]) -> dict[str, int]:
-    """'left' and 'right' to our team numbers: the team whose players stand nearer the left
-    goal on average defends it, so it is 'left'."""
-    xs: dict[int, list[float]] = {}
+    """'left' and 'right' to our team numbers: in each frame with at least 3 outfield players of
+    each team, the team whose median player stands further left votes 'left'; most votes win.
+    An average over the whole clip was fooled on 128057, where stray boxes in one team pulled
+    its average across; the frame vote matches the answer key on all 10 SoccerTrack clips."""
+    frames: dict[int, dict[int, list[float]]] = {}
     for r in rows:
         team = int(r["team"])
-        if team >= 0 and r["role"] != "official":
-            xs.setdefault(team, []).append((float(r["x1"]) + float(r["x2"])) / 2)
-    if len(xs) < 2:
+        if team >= 0 and r["role"] == "player":
+            frames.setdefault(int(r["frame"]), {}).setdefault(team, []).append((float(r["x1"]) + float(r["x2"])) / 2)
+    votes = {0: 0, 1: 0}
+    for teams in frames.values():
+        if len(teams.get(0, [])) >= 3 and len(teams.get(1, [])) >= 3:
+            votes[0 if np.median(teams[0]) < np.median(teams[1]) else 1] += 1
+    if not any(votes.values()):
         return {}
-    left = min(xs, key=lambda t: float(np.mean(xs[t])))
-    right = max(xs, key=lambda t: float(np.mean(xs[t])))
-    return {"left": left, "right": right}
+    left = max(votes, key=lambda t: votes[t])
+    return {"left": left, "right": 1 - left}
 
 
 def grade(report: dict, rows: list[dict], events: list[dict], ball_track: dict[int, tuple[float, float]],

@@ -258,7 +258,20 @@ Blank cells were not measured. "All three" pools the passes (20 of 45 matched fo
   against round 7's 0.48 (18 against 20 passes matched, within noise but not better). So about 25
   marked balls per camera are enough to teach a new camera; these are the same two matches, later
   minutes, not a camera it has never seen.
-- Still not shown on any screen: 4 passes in 10 are found.
+- On the match video screen (2026-12-19): the ball's path, possession share and passes, each clip
+  with its own grade next to it (for example 7 of 18 real passes found on 132877, 7 of the 12
+  shown are real).
+- Seven more whole clips (2026-12-19), all on disk already, nothing downloaded. With round 7 and
+  the current rules, on clips nothing was tuned on (128057, 128058 whole, plus the three first
+  minutes; 138 real passes) pooled pass F1 is **0.47**. Tried and not adopted: a learned "who has
+  the ball" model trained on the other 250 passes (0.41; only 144 labelled owner moments), one
+  team per track for the whole clip (no change), players at 25 fps instead of 5 (0.34). The two
+  new cameras stay near 0.16. The weak step is still who has the ball; next try is spotting
+  passes from ball direction changes and player positions.
+- Grader fix: `team_sides` used each team's average position over the clip and had the sides
+  flipped on 128057 (stray boxes pulled one team's average across). It now takes a vote over
+  frames and matches the answer key on all 10 clips. The mapping on 118577, 118578 and 132877 is
+  unchanged, so the numbers above do not move.
 - TODO: the fine-tuning scripts are not in the repo yet; only the trained model is published.
 
 ## Speed
