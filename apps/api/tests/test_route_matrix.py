@@ -233,7 +233,7 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "coach_a": "allow",
         "scout": "allow",
         "federation": "allow",
-        "player_self": "allow",
+        "player_self": "forbidden",
         "admin": "allow",
     },
     # Match events
