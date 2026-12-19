@@ -78,3 +78,24 @@ def test_an_ungraded_clip_says_so_and_an_unknown_id_is_404(client, auth, clip, d
     db.flush()
     assert client.get(f"/video/{clip.id}", headers=auth("scout")).json()["accuracy"] is None
     assert client.get(f"/video/{uuid.uuid4()}", headers=auth("scout")).status_code == 404
+
+
+def test_the_ball_block_comes_through_with_its_grade(client, auth, clip, db):
+    clip.report = {**_report(), "ball": {
+        "model": "fab_r7.onnx", "searched_frames": 300, "seen_frames": 200,
+        "path": [[0.0, 50.0, 30.0], [0.2, 51.0, 30.5]],
+        "possession": [{"team": 0, "share": 1.0}],
+        "passes": [{"t": 3.0, "team": 0, "complete": True, "from_xy": [50.0, 30.0], "to_xy": [60.0, 31.0]}],
+        "accuracy": {"graded_against": "annotated events", "events": 40, "ball_seen_at_events": 0.69,
+                     "ball_error_median_m": 2.79, "possession_team_right": 0.7, "true_passes": 13,
+                     "our_passes": 11, "matched": 7, "precision": 0.636, "recall": 0.538},
+    }}
+    db.flush()
+    ball = client.get(f"/video/{clip.id}", headers=auth("scout")).json()["ball"]
+    assert ball["path"][1] == [0.2, 51.0, 30.5]
+    assert ball["passes"][0]["fromXy"] == [50.0, 30.0] and ball["passes"][0]["complete"] is True
+    assert ball["accuracy"]["matched"] == 7 and ball["accuracy"]["truePasses"] == 13
+
+
+def test_a_clip_without_a_ball_block_has_none(client, auth, clip):
+    assert client.get(f"/video/{clip.id}", headers=auth("scout")).json()["ball"] is None

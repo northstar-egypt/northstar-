@@ -1,7 +1,8 @@
 """Match video analysis: what one fixed camera measured (ml/vision, loaded by data/pipelines/video).
 
 GET /video lists the analysed clips; GET /video/{id} is one clip's report, with the sport
-module's names and units for every number so the screen draws from config. Coaches (who film
+module's names and units for every number so the screen draws from config, and the ball's path,
+possession and passes when the clip has them (with how they graded, when they were graded). Coaches (who film
 their matches), scouts and federation staff may read them; player accounts may not.
 """
 
@@ -93,6 +94,42 @@ class AccuracyOut(CamelModel):
     line_height_error_median_m: float
 
 
+class PossessionOut(CamelModel):
+    team: int
+    share: float
+
+
+class PassOut(CamelModel):
+    t: float
+    team: int
+    complete: bool
+    from_xy: list[float]
+    to_xy: list[float]
+
+
+class BallAccuracyOut(CamelModel):
+    graded_against: str
+    events: int
+    ball_seen_at_events: float
+    ball_error_median_m: float | None = None
+    possession_team_right: float | None = None
+    true_passes: int
+    our_passes: int
+    matched: int
+    precision: float
+    recall: float
+
+
+class BallOut(CamelModel):
+    model: str
+    searched_frames: int
+    seen_frames: int
+    path: list[list[float]]  # [seconds, x metres, y metres]
+    possession: list[PossessionOut]
+    passes: list[PassOut]
+    accuracy: BallAccuracyOut | None = None
+
+
 class VideoDetailOut(CamelModel):
     id: str
     title: str
@@ -108,6 +145,7 @@ class VideoDetailOut(CamelModel):
     players: list[VideoPlayerOut]
     teams: list[VideoTeamOut]
     accuracy: AccuracyOut | None = None
+    ball: BallOut | None = None
 
 
 def _fields(schema_ref: str) -> list[FieldOut]:
@@ -148,4 +186,5 @@ def get_video(video_id: uuid.UUID, db: Session = Depends(get_db),
         players=[VideoPlayerOut(**p) for p in r.get("players", [])],
         teams=[VideoTeamOut(**t) for t in r.get("teams", [])],
         accuracy=AccuracyOut(**r["accuracy"]) if r.get("accuracy") else None,
+        ball=BallOut(**r["ball"]) if r.get("ball") else None,
     )

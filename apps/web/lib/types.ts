@@ -1383,4 +1383,43 @@ export interface VideoDetail {
   players: VideoPlayer[];
   teams: VideoTeam[];
   accuracy: VideoAccuracy | null;
+  /** The ball, when the clip was run through the ball detector (ml/vision/ball.py). */
+  ball: VideoBall | null;
+}
+
+export interface VideoPass {
+  /** Seconds from the clip's start, when the passer last had the ball. */
+  t: number;
+  team: number;
+  /** False: the other team got it next (a turnover). */
+  complete: boolean;
+  fromXy: [number, number];
+  toXy: [number, number];
+}
+
+/** Graded against the events annotated for the match (ml/vision/evaluate_ball.py). */
+export interface VideoBallAccuracy {
+  gradedAgainst: string;
+  events: number;
+  ballSeenAtEvents: number;
+  ballErrorMedianM: number | null;
+  possessionTeamRight: number | null;
+  truePasses: number;
+  ourPasses: number;
+  matched: number;
+  precision: number;
+  recall: number;
+}
+
+export interface VideoBall {
+  /** The ball detector's model file. */
+  model: string;
+  searchedFrames: number;
+  seenFrames: number;
+  /** [seconds, x metres, y metres] wherever the ball was seen. */
+  path: [number, number, number][];
+  /** Share of the time the ball was at a team's feet. */
+  possession: { team: number; share: number }[];
+  passes: VideoPass[];
+  accuracy: VideoBallAccuracy | null;
 }
