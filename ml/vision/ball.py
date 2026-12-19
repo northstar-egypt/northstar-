@@ -17,6 +17,8 @@ ball" candidates) and its player tracks. Four steps, each simple enough to check
    because a ball in the air is projected to the wrong place on the pitch.
 4. Passes. Possession moving from one player to another of the same team is a pass; moving to
    the other team is a turnover. A player keeps the ball through short gaps when it is not seen.
+   With `--sure` (what the match video screen uses) possession is taken as spells of one team
+   (team_spells) and only the passes we are fairly sure of are kept (sure_passes).
 
 What it cannot do yet: tell a pass from a dribble that loses the ball, see a pass that goes
 out of play, or know who touched the ball when it is never seen near them. Graded against
@@ -255,8 +257,67 @@ def passes(stretches: list[Touch], ball: list[BallPoint], fps: float, max_flight
     return out
 
 
+def team_spells(ball: list[BallPoint], players: dict[int, list[dict]], reach: float = 0.6,
+                switch_cost: float = 8.0, dead_s: float = 6.0) -> list[tuple[int, int, int]]:
+    """Possession as spells of one team: like possession(), but the team in possession may only
+    change when the nearest-player evidence says so for a while. Between gaps longer than
+    `dead_s` (the ball out of play or lost) the team at each moment is chosen by dynamic
+    programming, a change of team costing `switch_cost` disagreeing moments. A moment whose
+    nearest player is on the other team is dropped, so a defender standing close to the ball
+    carrier for an instant does not make a turnover and a pass."""
+    owned = possession(ball, players, reach=reach)
+    out: list[tuple[int, int, int]] = []
+    runs: list[list[tuple[int, int, int]]] = []
+    for o in owned:
+        if runs and (o[0] - runs[-1][-1][0]) / 25.0 <= dead_s:
+            runs[-1].append(o)
+        else:
+            runs.append([o])
+    for run_ in runs:
+        teams = [o[2] for o in run_]
+        cost = np.zeros((len(teams), 2))
+        back = np.zeros((len(teams), 2), dtype=int)
+        cost[0] = [teams[0] != 0, teams[0] != 1]
+        for i in range(1, len(teams)):
+            for s in (0, 1):
+                stay, switch = cost[i - 1, s], cost[i - 1, 1 - s] + switch_cost
+                cost[i, s] = min(stay, switch) + (teams[i] != s)
+                back[i, s] = s if stay <= switch else 1 - s
+        state = int(np.argmin(cost[-1]))
+        path = [state]
+        for i in range(len(teams) - 1, 0, -1):
+            state = int(back[i, state])
+            path.append(state)
+        out += [o for o, team in zip(run_, reversed(path)) if o[2] == team]
+    return out
+
+
+def sure_passes(found: list[Pass], stretches: list[Touch], owned: list[tuple[int, int, int]],
+                min_receiver_moments: int = 2, min_metres: float = 5.0,
+                flight_s: tuple[float, float] = (0.6, 2.0), fps: float = 25.0) -> list[Pass]:
+    """Only the passes we are fairly sure of: completed within a team, the receiver had the ball
+    for at least `min_receiver_moments` moments, the ball moved at least `min_metres`, and it
+    took between `flight_s` seconds (shorter is two players near the ball trading the label,
+    longer is a loose ball). Chosen on training clips only; on clips nothing was tuned on, about
+    two in three shown are real and about a third of real passes are shown
+    (ml/vision/README.md)."""
+    moments: dict[tuple[int, int], int] = {}
+    for t in stretches:
+        moments[(t.track, t.first_frame)] = sum(1 for o in owned if o[1] == t.track and t.first_frame <= o[0] <= t.last_frame)
+    starts = {t.first_frame: t for t in stretches}
+    out = []
+    for p in found:
+        receiver = starts.get(p.received_frame)
+        flight = (p.received_frame - p.frame) / fps
+        metres = float(np.hypot(p.from_xy[0] - p.to_xy[0], p.from_xy[1] - p.to_xy[1]))
+        if (p.complete and receiver is not None and moments[(receiver.track, receiver.first_frame)] >= min_receiver_moments
+                and metres >= min_metres and flight_s[0] <= flight <= flight_s[1]):
+            out.append(p)
+    return out
+
+
 def run(cache_path: Path, tracks_path: Path, pitch_path: Path, outline_path: Path, fps: float = 25.0,
-        floor: float = 0.1) -> dict:
+        floor: float = 0.1, sure: bool = False) -> dict:
     cache = dict(np.load(cache_path))
     with tracks_path.open(encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
@@ -268,9 +329,14 @@ def run(cache_path: Path, tracks_path: Path, pitch_path: Path, outline_path: Pat
     outline = np.array(json.loads(outline_path.read_text(encoding="utf-8")), dtype=float)
     cands = drop_on_bodies(drop_bystanders(drop_spares(candidates(cache, frames)), cache, outline), cache)
     ball = ball_path(cands, pitch, fps, floor=floor)
-    stretches = touches(possession(ball, players), fps)
-    found = passes(stretches, ball, fps)
-    return {"frames": len(frames), "ball_seen": len(ball),
+    if sure:
+        owned = team_spells(ball, players)
+        stretches = touches(owned, fps)
+        found = sure_passes(passes(stretches, ball, fps), stretches, owned, fps=fps)
+    else:
+        stretches = touches(possession(ball, players), fps)
+        found = passes(stretches, ball, fps)
+    return {"frames": len(frames), "ball_seen": len(ball), "sure_passes_only": sure,
             "ball": [asdict(b) for b in ball], "touches": [asdict(t) for t in stretches],
             "passes": [asdict(p) for p in found]}
 
@@ -284,8 +350,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--floor", type=float, default=0.1,
                         help="weakest candidate worth following: 0.1 for YOLOX, 0.3 for ballnet.py")
+    parser.add_argument("--sure", action="store_true",
+                        help="team spells and only the passes we are sure of (what the screen shows)")
     args = parser.parse_args(argv)
-    out = run(args.cache, args.tracks, args.pitch_map, args.pitch, floor=args.floor)
+    out = run(args.cache, args.tracks, args.pitch_map, args.pitch, floor=args.floor, sure=args.sure)
     args.out.write_text(json.dumps(out), encoding="utf-8")
     done = sum(p["complete"] for p in out["passes"])
     print(f"ball seen in {out['ball_seen']} of {out['frames']} frames, {len(out['touches'])} touches, "

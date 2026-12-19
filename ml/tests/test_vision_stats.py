@@ -75,3 +75,4 @@ def test_ball_block_shares_possession_by_time_held() -> None:
     assert block["path"][1] == [0.2, 50.0, 30.0]
     assert block["passes"] == [{"t": 3.8, "team": 0, "complete": False, "from_xy": [50.0, 30.0], "to_xy": [60.0, 30.0]}]
     assert block["seen_frames"] == 50 and block["searched_frames"] == 60
+    assert block["sure_passes_only"] is False  # older ball.py output has no flag

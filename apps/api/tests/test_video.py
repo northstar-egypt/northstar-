@@ -82,7 +82,7 @@ def test_an_ungraded_clip_says_so_and_an_unknown_id_is_404(client, auth, clip, d
 
 def test_the_ball_block_comes_through_with_its_grade(client, auth, clip, db):
     clip.report = {**_report(), "ball": {
-        "model": "fab_r7.onnx", "searched_frames": 300, "seen_frames": 200,
+        "model": "fab_r7.onnx", "sure_passes_only": True, "searched_frames": 300, "seen_frames": 200,
         "path": [[0.0, 50.0, 30.0], [0.2, 51.0, 30.5]],
         "possession": [{"team": 0, "share": 1.0}],
         "passes": [{"t": 3.0, "team": 0, "complete": True, "from_xy": [50.0, 30.0], "to_xy": [60.0, 31.0]}],
@@ -95,6 +95,7 @@ def test_the_ball_block_comes_through_with_its_grade(client, auth, clip, db):
     assert ball["path"][1] == [0.2, 51.0, 30.5]
     assert ball["passes"][0]["fromXy"] == [50.0, 30.0] and ball["passes"][0]["complete"] is True
     assert ball["accuracy"]["matched"] == 7 and ball["accuracy"]["truePasses"] == 13
+    assert ball["surePassesOnly"] is True
 
 
 def test_a_clip_without_a_ball_block_has_none(client, auth, clip):
