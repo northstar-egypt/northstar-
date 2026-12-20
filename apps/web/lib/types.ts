@@ -830,7 +830,8 @@ export interface AssistantAnswer {
   reading: {
     intent:
       | "leaders" | "player" | "similar" | "compare" | "breakouts" | "late_bloomers"
-      | "pro_leaders" | "unsupported";
+      | "pro_leaders" | "unsupported"
+      | "team" | "team_matches" | "team_table" | "team_matchup";
     sport: string | null;
     gender: string | null;
     positionGroup: string | null;
@@ -845,6 +846,14 @@ export interface AssistantAnswer {
     egyptEligible: boolean;
     /** The one governorate the question named (ISO 3166-2:EG), read by rule. */
     region: string | null;
+    /** Teams and matches only (apps/api/app/services/team_reader.py), read by rule. */
+    teams: string[];
+    aspect: string | null;
+    result: "win" | "draw" | "loss" | null;
+    againstXg: boolean;
+    order: "best" | "worst" | null;
+    /** Why an unsupported team question cannot be answered: player_events, team_events, off_pitch. */
+    missing: string | null;
   };
   /** The reading in words, for "How this was read". */
   chips: string[];
