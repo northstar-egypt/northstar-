@@ -129,52 +129,7 @@ vulnerabilities:
   - id: GHSA-78g4-xqwv-q3g8
     purls: ["pkg:pypi/pillow@11.3.0"]
     statement: pillow-via-fastembed (see docs/threat-model.md)
-  # Web image: packages inside the npm that ships with the node:20-slim base image, not the app's.
-  - id: CVE-2026-102276
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-102278
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-13149
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-14257
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-69152
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2024-21538
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-137197
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-137199
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2025-64756
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-69192
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-26996
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-27903
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-27904
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-9496
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-48815
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
+  # Web image: tar inside the npm program in the image (npm 11, see apps/web/Dockerfile), not the app's packages.
   - id: CVE-2026-140118
     paths: ["usr/local/lib/node_modules/npm/**"]
     statement: npm-in-node-image (see docs/threat-model.md)
@@ -193,6 +148,9 @@ vulnerabilities:
   - id: CVE-2026-140234
     paths: ["usr/local/lib/node_modules/npm/**"]
     statement: npm-in-node-image (see docs/threat-model.md)
+  - id: CVE-2026-140235
+    paths: ["usr/local/lib/node_modules/npm/**"]
+    statement: npm-in-node-image (see docs/threat-model.md)
   - id: CVE-2026-140236
     paths: ["usr/local/lib/node_modules/npm/**"]
     statement: npm-in-node-image (see docs/threat-model.md)
@@ -205,7 +163,16 @@ vulnerabilities:
   - id: CVE-2026-140240
     paths: ["usr/local/lib/node_modules/npm/**"]
     statement: npm-in-node-image (see docs/threat-model.md)
+  - id: CVE-2026-140241
+    paths: ["usr/local/lib/node_modules/npm/**"]
+    statement: npm-in-node-image (see docs/threat-model.md)
+  - id: CVE-2026-140242
+    paths: ["usr/local/lib/node_modules/npm/**"]
+    statement: npm-in-node-image (see docs/threat-model.md)
   - id: CVE-2026-140244
+    paths: ["usr/local/lib/node_modules/npm/**"]
+    statement: npm-in-node-image (see docs/threat-model.md)
+  - id: CVE-2026-140245
     paths: ["usr/local/lib/node_modules/npm/**"]
     statement: npm-in-node-image (see docs/threat-model.md)
   - id: CVE-2026-140246
@@ -214,30 +181,18 @@ vulnerabilities:
   - id: CVE-2026-140247
     paths: ["usr/local/lib/node_modules/npm/**"]
     statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-23745
+  - id: CVE-2026-140248
     paths: ["usr/local/lib/node_modules/npm/**"]
     statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-23950
+  - id: CVE-2026-140249
     paths: ["usr/local/lib/node_modules/npm/**"]
     statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-24842
+  - id: CVE-2026-140250
     paths: ["usr/local/lib/node_modules/npm/**"]
     statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-26960
+  - id: CVE-2026-140251
     paths: ["usr/local/lib/node_modules/npm/**"]
     statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-29786
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-31802
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-59873
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-59874
-    paths: ["usr/local/lib/node_modules/npm/**"]
-    statement: npm-in-node-image (see docs/threat-model.md)
-  - id: CVE-2026-73566
+  - id: CVE-2026-140252
     paths: ["usr/local/lib/node_modules/npm/**"]
     statement: npm-in-node-image (see docs/threat-model.md)
