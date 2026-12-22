@@ -224,8 +224,13 @@ def _run(args: argparse.Namespace) -> int:
 
         # Overlooked talent. One case per player: the claim is about the player, not about an
         # event, so the fingerprint is empty and a rerun recognises the same case. It is a
-        # ranking, so players who have dropped out of it since the last run are taken off.
-        found = overlooked.detect(features)
+        # ranking, so players who have dropped out of it since the last run are taken off. A
+        # record in doubt is left out too: flags from earlier runs, and the rows this run reads
+        # that cannot be true.
+        doubted = {str(pid) for pid in session.execute(flag_service.doubted_players()).scalars()}
+        doubted |= fraud.detect_impossible_metrics(features).keys()
+        doubted |= fraud.detect_result_contradictions(features).keys()
+        found = overlooked.detect(features, doubted=frozenset(doubted))
         for f in found:
             raise_flag(
                 f.player_id,

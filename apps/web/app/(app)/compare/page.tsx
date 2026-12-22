@@ -17,6 +17,7 @@ import { OverlaidGrowth, RADAR_COLOURS, Radar } from "@/components/charts";
 import {
   Avatar,
   Banner,
+  Button,
   Card,
   Chip,
   Empty,
@@ -27,9 +28,11 @@ import {
   Th,
 } from "@/components/ui";
 import { useRouter, useSearchParams } from "next/navigation";
-import { getComparison, getRadar, search } from "@/lib/api";
+import { PlayerLine } from "@/components/player-line";
+import { getComparison, getRadar, getScoutHome, search } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { cx, num, ordinal } from "@/lib/format";
-import type { Comparison, ComparisonSeasons, PlayerRadar, SearchResult } from "@/lib/types";
+import type { Comparison, ComparisonSeasons, PlayerRadar, ScoutHome, SearchResult } from "@/lib/types";
 
 /** The API compares two to four players (routers/comparison.py, MAX_PLAYERS). */
 const MAX_PLAYERS = 4;
@@ -98,6 +101,7 @@ export default function ComparePage() {
             </button>
           </Card>
         ) : null}
+        <FromShortlist exclude={playerIds} onPick={(id) => setPlayers([...playerIds, id])} />
         <PlayerPicker exclude={playerIds} onPick={(id) => setPlayers([...playerIds, id])} />
       </div>
     );
@@ -523,6 +527,42 @@ function PlayerPicker({
           ))}
         </ul>
       )}
+    </Card>
+  );
+}
+
+/** A scout's saved players, to open or to add. An extra, so if it cannot load it is left out. */
+function FromShortlist({ exclude, onPick }: { exclude: string[]; onPick: (id: string) => void }) {
+  const { user } = useAuth();
+  const isScout = user?.role === "scout";
+  const [saved, setSaved] = useState<ScoutHome["shortlist"]>([]);
+
+  useEffect(() => {
+    if (!isScout) return;
+    let alive = true;
+    getScoutHome()
+      .then((d) => alive && setSaved(d.shortlist))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [isScout]);
+
+  const left = saved.filter((s) => !exclude.includes(s.playerId));
+  if (!left.length) return null;
+  return (
+    <Card>
+      <h2 className="mb-3 font-semibold">From your shortlist</h2>
+      <ul className="flex flex-col divide-y divide-slate-800">
+        {left.map((p) => (
+          <li key={p.playerId} className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
+            <PlayerLine player={p} />
+            <Button size="sm" onClick={() => onPick(p.playerId)} aria-label={`Add ${p.fullName} to the comparison`}>
+              Add
+            </Button>
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }

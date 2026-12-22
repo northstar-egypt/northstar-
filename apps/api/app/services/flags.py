@@ -26,7 +26,7 @@ import uuid
 from datetime import date, datetime, timezone
 
 from sqlalchemy import and_, case, func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.models.audit_log import AuditLog
 from app.models.enums import ConsentPurpose, FlagAction, FlagStatus, FlagType, PlayerStatus
@@ -50,10 +50,23 @@ TALENT_TYPES = (FlagType.OVERLOOKED.value, FlagType.LATE_BLOOMER.value, FlagType
 RETIRED_TYPES = (FlagType.LATE_BLOOMER.value,)
 
 
+def doubted_players():
+    """Player ids whose record is in doubt: a fraud flag nobody has settled, or a confirmed one."""
+    doubt = aliased(Flag)
+    return select(doubt.player_id).where(
+        doubt.type == FlagType.FRAUD.value,
+        doubt.status.in_([*LIVE_STATUSES, FlagStatus.CONFIRMED.value]),
+    )
+
+
 def shown_flags():
-    """The condition every read of a player's live flags applies (see TALENT_TYPES)."""
+    """The condition every read of a player's live flags applies (see TALENT_TYPES).
+
+    Overlooked talent is hidden while the record is in doubt: an older boy under a younger birth
+    date, or a statistic that cannot be true, looks exactly like a standout."""
     return and_(
         Flag.type.not_in(RETIRED_TYPES),
+        or_(Flag.type != FlagType.OVERLOOKED.value, Flag.player_id.not_in(doubted_players())),
         or_(
             Flag.type.not_in(TALENT_TYPES),
             Flag.player_id.in_(consent_subquery(ConsentPurpose.ANALYTICS.value)),

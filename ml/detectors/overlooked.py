@@ -69,13 +69,17 @@ def _explain(r: pm.Row, rs: list[pm.Row]) -> tuple[str, list[str]]:
     return reason, points
 
 
-def detect(features: FeatureSet, model: pm.Frozen | None = None) -> list[Found]:
-    """The top tenth, best first, without the players whose recorded age is in doubt."""
+def detect(
+    features: FeatureSet, model: pm.Frozen | None = None, doubted: frozenset[str] = frozenset()
+) -> list[Found]:
+    """The top tenth, best first, without the players whose recorded age is in doubt. `doubted`
+    names more to leave out: the application's players with a fraud flag not settled in their
+    favour. The evaluation passes none."""
     rs = pm.rows(features)
     if len(rs) < MIN_POOL:
         return []
     scores = (model or pm.load()).scores(rs)
-    suspected = fraud.detect_age_misrepresentation(features)
+    suspected = fraud.detect_age_misrepresentation(features).keys() | doubted
     ranked = sorted((r for r in rs if r.player_id not in suspected),
                     key=lambda r: (-scores[r.player_id], r.player_id))
     return [Found(r.player_id, rank, len(rs), *_explain(r, rs))

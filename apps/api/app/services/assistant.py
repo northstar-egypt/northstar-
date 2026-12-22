@@ -1179,7 +1179,7 @@ def _answer_compare(db: Session, caller: Caller, reading: Reading, ar: bool = Fa
 
 
 def _answer_breakouts(db: Session, caller: Caller, reading: Reading, ar: bool = False) -> dict:
-    found, season = scout_home._breakouts(db, caller, date.today())
+    found, season = scout_home.breakouts(db, caller, date.today())
     link = {"label": _say(ar, "Open the scout home", "افتح صفحة الكشاف"), "href": "/scout"}
     if not found:
         return _result(_say(ar, "No breakouts this season among the players you may open.",

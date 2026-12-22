@@ -426,6 +426,39 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "player_self": "forbidden",
         "admin": "forbidden",
     },
+    # Scout cases
+    ("GET", "/cases"): {
+        "signed_out": "unauth",
+        "coach_a": "forbidden",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/players/{player_id}/case"): {
+        "signed_out": "unauth",
+        "coach_a": "forbidden",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("POST", "/players/{player_id}/case/reports"): {
+        "signed_out": "unauth",
+        "coach_a": "forbidden",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("POST", "/players/{player_id}/case/decisions"): {
+        "signed_out": "unauth",
+        "coach_a": "forbidden",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
     # Integrity board and merges
     ("GET", "/integrity/counts"): {
         "signed_out": "unauth",
@@ -611,6 +644,11 @@ def _records_for(method: str, path: str, client, auth, db, world) -> dict[str, s
     from tests.test_submissions import _payload
 
     adult = world["players"]["adult_a"]
+    if "/case" in path:
+        # A case belongs to an organisation, so writing in one needs an account that has one.
+        for who in ("scout", "federation"):
+            world["users"][who].organization_id = world["orgs"]["a"].id
+        db.flush()
     ids = {"player_id": str(adult.id), "sport": "football", "key": "finishing"}
 
     if "{event_id}" in path:
@@ -742,6 +780,10 @@ def _request_kwargs(method: str, path: str, world: dict[str, Any]) -> dict[str, 
         return {"params": {"need": ["strikers:npxg_per_90"]}}
     if key == ("PUT", "/shortlist/{player_id}"):
         return {"json": {"note": "Route matrix."}}
+    if key == ("POST", "/players/{player_id}/case/reports"):
+        return {"json": {"watchedOn": TODAY.isoformat(), "rating": 4, "body": "Route matrix."}}
+    if key == ("POST", "/players/{player_id}/case/decisions"):
+        return {"json": {"verdict": "watch", "reason": "Route matrix."}}
     if key in {("POST", "/results/import/preview"), ("POST", "/results/import")}:
         played = (TODAY - timedelta(days=5)).isoformat()
         return {"json": {"csv": (

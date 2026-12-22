@@ -401,6 +401,7 @@ Youth data often describes children under 18 (`Player.is_minor` derived from `da
    - A scout cannot open a minor's profile unless `scouting_visibility` consent is in effect. Refused requests return **404** (not 403) so the caller cannot confirm the minor exists.
    - In `POST /search`, minors without `scouting_visibility` consent come back as redacted `withheld` cards without identifying fields.
    - In table tennis match rows (`opponent_details` in `apps/api/app/services/views.py`), `may_view` decides whether the opponent's name and profile link are shown or the row says `"a registered player"`, and players viewing their own record see no opponent names.
+   - A scout case (`apps/api/app/services/cases.py`) is read by the caller's own organisation and only while `may_view` allows the player. Paths name the player, never the case, so there is no case id to guess.
 4. **Analytics exclusion (`apps/api/app/services/cohort.py`, `apps/api/app/services/concept_filter.py`, `apps/api/app/services/views.py`, `apps/api/app/services/rating.py`, `apps/api/app/services/flags.py`, `apps/api/app/routers/players.py`, tested in `apps/api/tests/test_analytics_consent.py`)**: Withdrawing `analytics` consent removes the minor's readings from cohort percentiles (`cohort.py` and `views.py`) and search statistics (`concept_filter.py`), hides talent flags (`overlooked`, `breakout` in `flags.py`) while keeping integrity flags (`fraud`, `duplicate`, `anomaly`), excludes their matches from ratings (`rating.py`), and blocks the LLM profile summary (`players.py`).
 5. **Known retention and erasure gap**: Withdrawing `data_storage` is currently rejected because full record erasure is not implemented yet.
 
@@ -417,6 +418,7 @@ Youth data often describes children under 18 (`Player.is_minor` derived from `da
 | `results.import` | `apps/api/app/services/results_import.py` | `apps/api/tests/test_results_import.py` |
 | `match_event.create`, `match_event.delete`, `match_event.details` | `apps/api/app/services/events.py` | `apps/api/tests/test_events.py`, `apps/api/tests/test_event_analysis.py` |
 | `flag.dismissed`, `flag.confirmed`, `flag.needs_info` | `apps/api/app/services/flags.py` | `apps/api/tests/test_flags.py`, `apps/api/tests/test_audit_coverage.py` |
+| `case.open`, `case.report`, `case.decision` | `apps/api/app/services/cases.py` | `apps/api/tests/test_cases.py` |
 | `player.merge`, `player.unmerge` | `apps/api/app/services/merge.py` | `apps/api/tests/test_merge.py` |
 | `submission.create`, `submission.approve`, `submission.update`, `submission.consent`, `submission.reject`, `submission.needs_info`, `organization.create` | `apps/api/app/services/submissions.py` | `apps/api/tests/test_submissions.py`, `apps/api/tests/test_audit_coverage.py` |
 
@@ -425,7 +427,7 @@ Youth data often describes children under 18 (`Player.is_minor` derived from `da
 - **Player profile updates**: There is currently no player edit or update endpoint or service function in `apps/api/app/services/writes.py` or `apps/api/app/routers/players.py`. When player editing is added, it must write an `audit_log` entry (for example `player.update`) with before/after metadata.
 - **Read access to minors' profiles**: `GET /players/{player_id}/profile` and `GET /players/{player_id}/summary` in `apps/api/app/routers/players.py` do not write an audit row when a minor's record is viewed.
 - **Search and assistant queries**: `POST /search` (`apps/api/app/routers/search.py`) and `POST /assistant` (`apps/api/app/routers/assistant.py`) do not log `search.run` events yet.
-- **Shortlist mutations**: `PUT /shortlist/{player_id}` and `DELETE /shortlist/{player_id}` in `apps/api/app/routers/scout.py` do not write `audit_log` rows.
+- **Shortlist mutations**: `PUT /shortlist/{player_id}` writes `case.open` when it opens a case. The private note, and `DELETE /shortlist/{player_id}`, write no `audit_log` row.
 
 ### Append-only integrity guarantees
 

@@ -1,60 +1,44 @@
 "use client";
 
 /**
- * The scout's home (apps/api/app/services/scout_home.py). A scout opens NorthStar to find out
- * what is new, so it opens with their own shortlist and the players who stepped up, rather than
- * an empty search box.
+ * The scout's home (apps/api/app/services/scout_home.py): the four steps with how many cases wait
+ * at each, their own shortlist, and who is new: the players who stepped up and the overlooked.
  *
- * Everything on it comes from something already evaluated: the breakout detector (ml/README.md,
- * "Pro tier") and the overlooked-talent list ("Overlooked talent"). Each reason is the detector's own sentence. A saved
- * player the scout can no longer see is counted, never named.
+ * Both lists come from something already evaluated: the breakout detector (ml/README.md, "Pro
+ * tier") and "Overlooked talent". Each reason is the detector's own sentence. A saved player the
+ * scout can no longer see is counted, never named.
  */
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Avatar, Banner, Button, Card, Chip, Skeleton, inputClass } from "@/components/ui";
-import { getScoutHome, removeFromShortlist, saveToShortlist } from "@/lib/api";
+import { PlayerLine } from "@/components/player-line";
+import { Banner, Button, Card, Chip, Skeleton } from "@/components/ui";
+import { getCases, getScoutHome, saveToShortlist } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cx } from "@/lib/format";
 import { ROLE_IDENTITY } from "@/lib/roles";
-import type { PlayerCard, ScoutHome } from "@/lib/types";
+import { SCOUT_STEPS } from "@/lib/scout-steps";
+import type { CaseListItem, ScoutHome } from "@/lib/types";
 
 const scout = ROLE_IDENTITY.scout;
 
-const QUICK = [
-  { href: "/search", label: "Search players", hint: "Describe who you are looking for" },
-  { href: "/gaps", label: "Team gaps", hint: "Where a club is weak, and who fits" },
-  { href: "/insights", label: "Match insights", hint: "Where a team beats or misses expectations" },
-  { href: "/explore/finishing", label: "Finishing", hint: "How shots become goals" },
-  { href: "/compare", label: "Compare", hint: "Players side by side" },
-];
-
-function Who({ player }: { player: PlayerCard }) {
-  return (
-    <div className="flex min-w-0 items-center gap-3">
-      <Avatar size={40} name={player.fullName} />
-      <div className="min-w-0">
-        <Link href={`/players/${player.playerId}`} className="block truncate font-semibold text-slate-100 hover:underline">
-          <bdi>{player.fullName}</bdi>
-        </Link>
-        <p className="truncate text-xs text-slate-500">
-          {[player.position, player.ageLabel, player.club, player.tier ? `${player.tier} tier` : null]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-      </div>
-    </div>
-  );
-}
+/** How much of the shortlist and the breakouts the home shows. All notes are on /shortlist. */
+const PREVIEW = 3;
 
 export default function ScoutHomePage() {
   const { user } = useAuth();
   const [data, setData] = useState<ScoutHome | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
+  const [allBreakouts, setAllBreakouts] = useState(false);
+  const [cases, setCases] = useState<CaseListItem[] | null>(null);
 
   useEffect(() => {
     let alive = true;
+    // The counts on the step cards. Without them the cards still open their steps.
+    getCases()
+      .then((d) => alive && setCases(d.cases))
+      .catch(() => alive && setCases(null));
     getScoutHome()
       .then((d) => alive && setData(d))
       .catch((e) => alive && setError(e.message));
@@ -75,7 +59,7 @@ export default function ScoutHomePage() {
       </div>
 
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {QUICK.map((q) => (
+        {SCOUT_STEPS.map((q) => (
           <Link
             key={q.href}
             href={q.href}
@@ -84,7 +68,14 @@ export default function ScoutHomePage() {
               scout.border,
             )}
           >
-            <span className="block font-semibold text-slate-100">{q.label}</span>
+            <span className="flex items-baseline justify-between gap-2 font-semibold text-slate-100">
+              {q.label}
+              {q.waiting && cases ? (
+                <span className={cx("text-2xl font-bold leading-none tabular-nums", scout.text)}>
+                  {cases.filter((c) => c.step === q.waiting).length}
+                </span>
+              ) : null}
+            </span>
             <span className="block text-xs text-slate-500">{q.hint}</span>
           </Link>
         ))}
@@ -95,58 +86,7 @@ export default function ScoutHomePage() {
 
       {data ? (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
-          <Card className={cx("self-start border-l-4", scout.border)}>
-            <h2 className="mb-3 flex items-baseline justify-between gap-2">
-              <span className="text-lg font-semibold">Your shortlist</span>
-              <span className="text-sm text-slate-500">{data.shortlist.length} saved</span>
-            </h2>
-            {data.shortlist.length === 0 ? (
-              <p className="text-sm text-slate-400">
-                Nothing saved yet. Open any player and press <span className="font-semibold">Save to shortlist</span>,
-                or save a breakout from the list here.
-              </p>
-            ) : (
-              <ul className="flex flex-col divide-y divide-slate-800">
-                {data.shortlist.map((item) => (
-                  <ShortlistRow key={item.playerId} item={item} onChange={refresh} />
-                ))}
-              </ul>
-            )}
-            {data.withheld > 0 ? (
-              <p className="mt-3 text-xs text-slate-500">
-                {data.withheld} saved {data.withheld === 1 ? "player is" : "players are"} no longer visible to you,
-                for example because consent was withdrawn, so not shown here.
-              </p>
-            ) : null}
-          </Card>
-
-          <div className="flex flex-col gap-5">
-            <Card>
-              <h2 className="mb-1 text-lg font-semibold">
-                Stepped up{data.breakoutSeason ? ` in ${data.breakoutSeason}` : ""}
-              </h2>
-              <p className="mb-3 text-xs text-slate-500">
-                Players aged 18 to 23 whose share of their team&apos;s chances clearly rose on the season before. A
-                claim to check, not a verdict.
-              </p>
-              {data.breakouts.length === 0 ? (
-                <p className="text-sm text-slate-400">No breakouts this season among the players you can see.</p>
-              ) : (
-                <ul className="flex flex-col gap-3">
-                  {data.breakouts.map((b) => (
-                    <li key={b.playerId} className={cx("rounded-md border-l-2 bg-slate-900/50 py-2 pl-3 pr-2", scout.border)}>
-                      <div className="flex items-start justify-between gap-2">
-                        <Who player={b} />
-                        <SaveButton playerId={b.playerId} saved={saved.has(b.playerId)} onChange={refresh} />
-                      </div>
-                      <p className="mt-1 text-xs text-slate-400">{b.reason}.</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-
-            <Card>
+            <Card className={cx("self-start border-l-4", scout.border)}>
               <h2 className="mb-1 text-lg font-semibold">Overlooked talent</h2>
               <p className="mb-3 text-xs text-slate-500">
                 Academy players who stand out on match statistics for their age and position, and are on nobody&apos;s
@@ -159,7 +99,7 @@ export default function ScoutHomePage() {
                   {data.overlooked.map((l) => (
                     <li key={l.playerId} className="flex flex-col gap-1">
                       <div className="flex items-start justify-between gap-2">
-                        <Who player={l} />
+                        <PlayerLine player={l} />
                         <div className="flex shrink-0 items-center gap-1.5">
                           {l.status === "confirmed" ? <Chip tone="good">confirmed</Chip> : null}
                           <SaveButton playerId={l.playerId} saved={saved.has(l.playerId)} onChange={refresh} />
@@ -170,6 +110,68 @@ export default function ScoutHomePage() {
                   ))}
                 </ul>
               )}
+            </Card>
+          <div className="flex flex-col gap-5">
+          <Card>
+            <h2 className="mb-3 flex items-baseline justify-between gap-2">
+              <span className="text-lg font-semibold">Your shortlist</span>
+              <span className="text-sm text-slate-500">{data.shortlist.length} saved</span>
+            </h2>
+            {data.shortlist.length === 0 ? (
+              <p className="text-sm text-slate-400">
+                Nothing saved yet. Open any player and press <span className="font-semibold">Save to shortlist</span>,
+                or save a breakout from the list here.
+              </p>
+            ) : (
+              <ul className="flex flex-col divide-y divide-slate-800">
+                {data.shortlist.slice(0, PREVIEW).map((item) => (
+                  <li key={item.playerId} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0">
+                    <PlayerLine player={item} />
+                    {item.note ? <p className="text-sm text-slate-300">{item.note}</p> : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {data.shortlist.length > 0 ? (
+              <Link href="/shortlist" className="mt-3 inline-block text-sm text-sky-300 hover:underline">
+                {data.shortlist.length > PREVIEW ? `See all ${data.shortlist.length}, with your notes` : "Open your shortlist and notes"}
+              </Link>
+            ) : null}
+            {data.withheld > 0 ? (
+              <p className="mt-3 text-xs text-slate-500">
+                {data.withheld} saved {data.withheld === 1 ? "player is" : "players are"} no longer visible to you,
+                for example because consent was withdrawn, so not shown here.
+              </p>
+            ) : null}
+          </Card>
+            <Card>
+              <h2 className="mb-1 text-lg font-semibold">
+                Stepped up{data.breakoutSeason ? ` in ${data.breakoutSeason}` : ""}
+              </h2>
+              <p className="mb-3 text-xs text-slate-500">
+                Players aged 18 to 23 whose share of their team&apos;s chances clearly rose on the season before. A
+                claim to check, not a verdict.
+              </p>
+              {data.breakouts.length === 0 ? (
+                <p className="text-sm text-slate-400">No breakouts this season among the players you can see.</p>
+              ) : (
+                <ul className="flex flex-col gap-3">
+                  {data.breakouts.slice(0, allBreakouts ? undefined : PREVIEW).map((b) => (
+                    <li key={b.playerId} className={cx("rounded-md border-l-2 bg-slate-900/50 py-2 pl-3 pr-2", scout.border)}>
+                      <div className="flex items-start justify-between gap-2">
+                        <PlayerLine player={b} />
+                        <SaveButton playerId={b.playerId} saved={saved.has(b.playerId)} onChange={refresh} />
+                      </div>
+                      <p className="mt-1 text-xs text-slate-400">{b.reason}.</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {data.breakouts.length > PREVIEW && !allBreakouts ? (
+                <Button size="sm" variant="ghost" className="mt-3" onClick={() => setAllBreakouts(true)}>
+                  Show all {data.breakouts.length}
+                </Button>
+              ) : null}
             </Card>
           </div>
         </div>
@@ -197,81 +199,5 @@ function SaveButton({ playerId, saved, onChange }: { playerId: string; saved: bo
     >
       Save
     </Button>
-  );
-}
-
-function ShortlistRow({ item, onChange }: { item: ScoutHome["shortlist"][number]; onChange: () => void }) {
-  const [editing, setEditing] = useState(false);
-  const [note, setNote] = useState(item.note);
-  const [busy, setBusy] = useState(false);
-
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
-    try {
-      await action();
-      onChange();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <li className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
-      <div className="flex items-start justify-between gap-2">
-        <Who player={item} />
-        <span className="shrink-0 text-xs text-slate-500">saved {item.savedAt}</span>
-      </div>
-      {editing ? (
-        <div className="flex flex-col gap-2">
-          <textarea
-            className={cx(inputClass, "min-h-[4rem]")}
-            value={note}
-            maxLength={1000}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Why this player, and what to watch for"
-            aria-label={`Note on ${item.fullName}`}
-          />
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  await saveToShortlist(item.playerId, note);
-                  setEditing(false);
-                })
-              }
-            >
-              Save note
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setNote(item.note);
-                setEditing(false);
-              }}
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex items-start justify-between gap-2">
-          <p className={cx("text-sm", item.note ? "text-slate-300" : "italic text-slate-500")}>
-            {item.note || "No note yet."}
-          </p>
-          <div className="flex shrink-0 gap-1">
-            <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
-              {item.note ? "Edit note" : "Add note"}
-            </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => removeFromShortlist(item.playerId))}>
-              Remove
-            </Button>
-          </div>
-        </div>
-      )}
-    </li>
   );
 }

@@ -159,3 +159,22 @@ class ConsentPurpose(StrEnum):
     DATA_STORAGE = "data_storage"
     ANALYTICS = "analytics"
     SCOUTING_VISIBILITY = "scouting_visibility"
+
+
+class CaseSource(StrEnum):
+    """What put a player in front of the scout who opened the case."""
+
+    OVERLOOKED = "overlooked"
+    BREAKOUT = "breakout"
+    SCOUT = "scout"
+
+
+class CaseEntryKind(StrEnum):
+    REPORT = "report"
+    DECISION = "decision"
+
+
+class CaseVerdict(StrEnum):
+    SIGN = "sign"
+    WATCH = "watch"
+    DROP = "drop"

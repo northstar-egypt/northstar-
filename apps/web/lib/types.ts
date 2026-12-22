@@ -1066,6 +1066,59 @@ export interface ScoutHome {
   overlooked: (PlayerCard & { reason: string; status: string })[];
 }
 
+/** Which of the four steps a case is at, worked out by the API (services/cases.py). */
+export type CaseStep = "watch" | "check" | "decide" | "decided";
+export type CaseVerdict = "sign" | "watch" | "drop";
+
+/** A question about the player's record. "unknown": nobody can answer it yet. */
+export interface CaseCheck {
+  key: string;
+  label: string;
+  state: "ok" | "open" | "unknown";
+  detail: string;
+}
+
+export interface CaseEntry {
+  id: string;
+  kind: "report" | "decision";
+  author: string | null;
+  mine: boolean;
+  writtenOn: string;
+  body: string;
+  watchedOn: string | null;
+  matchLabel: string | null;
+  rating: number | null;
+  verdict: CaseVerdict | null;
+}
+
+/** An organisation's file on one player. */
+export interface ScoutCase {
+  step: CaseStep;
+  reportsWanted: number;
+  openedBy: string | null;
+  openedOn: string;
+  foundVia: "overlooked" | "breakout" | "scout";
+  foundReason: string;
+  checks: CaseCheck[];
+  entries: CaseEntry[];
+}
+
+/** GET /players/{id}/case */
+export interface PlayerCase {
+  organization: string | null;
+  canOpen: boolean;
+  case: ScoutCase | null;
+}
+
+export type CaseListItem = PlayerCard & ScoutCase;
+
+/** GET /cases */
+export interface CaseList {
+  organization: string | null;
+  cases: CaseListItem[];
+  withheld: number;
+}
+
 /** One statistic on a scouting report. */
 export interface ReportEvidence {
   key: string;

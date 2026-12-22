@@ -56,7 +56,10 @@ on the synthetic league (see "What to do next").
 
 - A home screen per role (coach, scout, player, federation), the "ones we'd have let go" story
   screen and a landing page.
-- Player profile, add player, log a measurement, import, scout search, compare, the scatter
+- The scout's four steps, Find, Watch, Check and Decide: one shared case per player and
+  organisation, with match reports, open questions about the record, and decisions with reasons
+  (decision 0016).
+- Player profile in four tabs, add player, log a measurement, import, scout search, compare, the scatter
   explorer and position leaders, team gaps, match tagging, federation oversight with a map of
   Egypt, the integrity board (confirming a duplicate merges the records, and a merge can be
   undone).
