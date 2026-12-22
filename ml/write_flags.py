@@ -29,7 +29,7 @@ them, so they are never checked. It is the detector run the demo uses (docs/demo
 
 Consent
 -------
-Late-bloomer and breakout flags are analytics about a child, so they are written only for
+Overlooked-talent and breakout flags are analytics about a child, so they are written only for
 players whose analytics consent is in effect on the day of the run, by the same rule the API
 applies when it reads them (`flags.TALENT_TYPES`, `access.consent_subquery`). Integrity flags
 (fraud, duplicate) are written regardless: withdrawing analytics consent must not hide a
@@ -70,7 +70,9 @@ DEFAULT_DATABASE_URL = "postgresql+psycopg://northstar:northstar@localhost:5432/
 
 # Bumped when a detector's behaviour changes. Stored on every flag, because a score computed
 # six months from now has to be able to say which model produced the flags it is scoring.
-DETECTOR_VERSION = "v2"  # v2: the identity engine raises duplicate cases too
+# v2: the identity engine raises duplicate cases too. v3: overlooked talent in place of late
+# bloomers.
+DETECTOR_VERSION = "v3"
 
 
 def _bootstrap_api_path() -> None:
@@ -163,14 +165,14 @@ def _run(args: argparse.Namespace) -> int:
     from app.services import flags as flag_service
     from app.services.access import consent_subquery
 
-    from ml.detectors import duplicate, fraud, late_bloomer
+    from ml.detectors import duplicate, fraud, overlooked
     from ml.detectors.features import FeatureSet
     from ml.identity import engine as identity
 
     features = FeatureSet(args.data_dir)
 
     engine = create_engine(args.database_url, future=True)
-    written = {"created": 0, "existing": 0, "skipped": 0, "withheld": 0, "identity": 0}
+    written = {"created": 0, "existing": 0, "skipped": 0, "withheld": 0, "identity": 0, "withdrawn": 0}
 
     with Session(engine) as session:
         known = {
@@ -220,24 +222,20 @@ def _run(args: argparse.Namespace) -> int:
             )
             written["created" if created else "existing"] += 1
 
-        # Late bloomer. One case per player: the claim is about the player, not about an
-        # event, so the fingerprint is empty and a rerun recognises the same case.
-        for player_id, reason in late_bloomer.detect(features).items():
-            pf = features.players[player_id]
+        # Overlooked talent. One case per player: the claim is about the player, not about an
+        # event, so the fingerprint is empty and a rerun recognises the same case. It is a
+        # ranking, so players who have dropped out of it since the last run are taken off.
+        found = overlooked.detect(features)
+        for f in found:
             raise_flag(
-                player_id,
-                flag_type=FlagType.LATE_BLOOMER.value,
-                reason=reason,
-                evidence={
-                    "points": [
-                        f"Height {pf.height_z_mean:+.2f} SD from the median for age "
-                        f"{pf.stated_age:.0f}",
-                        f"Growing {pf.recent_velocity:.1f} cm/year over the last year",
-                        f"{len(pf.heights)} height measurements on record",
-                    ]
-                },
-                detector_name="late_bloomer",
+                f.player_id,
+                flag_type=FlagType.OVERLOOKED.value,
+                reason=f.reason,
+                evidence={"rank": f.rank, "pool": f.pool, "points": f.points},
+                detector_name="overlooked",
             )
+        written["withdrawn"] = flag_service.withdraw_unlisted(
+            session, FlagType.OVERLOOKED.value, {f.player_id for f in found})
 
         # Fraud. The two rules are separate cases with separate evidence, because one is a
         # statistical claim and the other is arithmetic, and a reviewer treats them
@@ -385,7 +383,8 @@ def _run(args: argparse.Namespace) -> int:
         f"flags raised {written['created']}, already present {written['existing']}, "
         f"skipped (not in database) {written['skipped']}, "
         f"withheld (no analytics consent) {written['withheld']}, "
-        f"closed against merged records {dropped}; "
+        f"closed against merged records {dropped}, "
+        f"overlooked talent no longer on the list {written['withdrawn']}; "
         f"duplicate cases from the identity engine {written['identity']}"
     )
     return 0

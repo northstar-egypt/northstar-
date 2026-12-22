@@ -1,7 +1,6 @@
 """The squad's height-readings nudge (app/services/views.py height_readings_needed).
 
-The late-bloomer check cannot fire on a player with fewer than three height readings, and the
-backtest found it flagged none of the late bloomers it had measured fewer times. The nudge
+The age check cannot fire on a player with fewer than three height readings. The nudge
 tells the coach which players those are. The rule must be the detector's own, so these tests
 read the detector's parameters rather than restating the numbers.
 """
@@ -10,11 +9,11 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from app.services.views import LATE_BLOOMER, height_readings_needed
+from app.services.views import AGE_CHECK, height_readings_needed
 
 TODAY = date(2026, 10, 16)
-FEW = LATE_BLOOMER.min_measurements - 1
-ENOUGH = LATE_BLOOMER.min_measurements
+FEW = AGE_CHECK.min_measurements - 1
+ENOUGH = AGE_CHECK.min_measurements
 
 
 def born(age: float) -> date:
@@ -22,19 +21,19 @@ def born(age: float) -> date:
 
 
 def test_the_rule_is_the_detectors():
-    middle = (LATE_BLOOMER.min_age + LATE_BLOOMER.max_age) / 2
+    middle = (AGE_CHECK.min_age + AGE_CHECK.max_age) / 2
     assert height_readings_needed(born(middle), FEW, True, TODAY) == 1
     assert height_readings_needed(born(middle), 0, True, TODAY) == ENOUGH
     assert height_readings_needed(born(middle), ENOUGH, True, TODAY) == 0
     assert height_readings_needed(born(middle), ENOUGH + 4, True, TODAY) == 0
     # Outside the ages the check looks at, more readings would not make it run.
-    assert height_readings_needed(born(LATE_BLOOMER.min_age - 0.2), 0, True, TODAY) == 0
-    assert height_readings_needed(born(LATE_BLOOMER.max_age + 0.2), 0, True, TODAY) == 0
-    assert height_readings_needed(born(LATE_BLOOMER.min_age + 0.01), 0, True, TODAY) == ENOUGH
+    assert height_readings_needed(born(AGE_CHECK.min_age - 0.2), 0, True, TODAY) == 0
+    assert height_readings_needed(born(AGE_CHECK.max_age + 0.2), 0, True, TODAY) == 0
+    assert height_readings_needed(born(AGE_CHECK.min_age + 0.01), 0, True, TODAY) == ENOUGH
 
 
 def test_no_nudge_without_analytics_consent_or_a_date_of_birth():
-    middle = (LATE_BLOOMER.min_age + LATE_BLOOMER.max_age) / 2
+    middle = (AGE_CHECK.min_age + AGE_CHECK.max_age) / 2
     assert height_readings_needed(born(middle), FEW, False, TODAY) == 0
     assert height_readings_needed(None, FEW, True, TODAY) == 0
 

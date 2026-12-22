@@ -109,11 +109,11 @@ def test_number_words_are_checked_like_digits():
 
 def test_a_flag_not_on_the_sheet_is_caught():
     """A caller without flag access gets no flag facts, and the reply may not supply one."""
-    assert summary.unsupported("The player may be a late bloomer.", SHEET) == [
-        "flag: late_bloomer"
+    assert summary.unsupported("The player may be overlooked.", SHEET) == [
+        "flag: overlooked"
     ]
-    with_flag = [*SHEET, "Open flags: late bloomer."]
-    assert summary.unsupported("The player is flagged as a late bloomer.", with_flag) == []
+    with_flag = [*SHEET, "Open flags: overlooked talent."]
+    assert summary.unsupported("The player is flagged as overlooked talent.", with_flag) == []
 
 
 def test_a_comparison_in_words_is_caught():
@@ -211,12 +211,12 @@ def test_any_number_that_gets_through_is_on_the_sheet():
 # ---------------------------------------------------------------------------
 
 
-def _late_bloomer_flag(db, world):
+def _overlooked_flag(db, world):
     flag_service.upsert(
         db,
         player_id=world["players"]["adult_a"].id,
-        flag_type=FlagType.LATE_BLOOMER.value,
-        reason="Short for their age group and still growing.",
+        flag_type=FlagType.OVERLOOKED.value,
+        reason="Stands out on the pitch.",
         evidence={"points": ["one"]},
         detector_name="test_detector",
         detector_version="v1",
@@ -224,19 +224,19 @@ def _late_bloomer_flag(db, world):
 
 
 def test_a_caller_who_may_see_flags_gets_them_on_the_sheet(client, auth, world, db, model):
-    _late_bloomer_flag(db, world)
+    _overlooked_flag(db, world)
     client.get(f"/players/{world['players']['adult_a'].id}/summary", headers=auth("coach_a"))
-    assert any("late bloomer" in line for line in model.seen[-1])
+    assert any("overlooked talent" in line for line in model.seen[-1])
 
 
 def test_a_player_reading_their_own_summary_gets_no_flags(client, auth, world, db, model):
     """The profile withholds flags from the player themselves, so the summary must too."""
-    _late_bloomer_flag(db, world)
-    model.reply = "The player is a late bloomer."
+    _overlooked_flag(db, world)
+    model.reply = "The player is overlooked."
     body = client.get(
         f"/players/{world['players']['adult_a'].id}/summary", headers=auth("player_self")
     ).json()
-    assert not any("late bloomer" in line or "flag" in line.lower() for line in model.seen[-1])
+    assert not any("overlooked talent" in line or "flag" in line.lower() for line in model.seen[-1])
     assert body["summary"] is None
     assert "not shown" in body["note"]
 

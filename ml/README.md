@@ -41,7 +41,7 @@ Published numbers must not move silently. `ml/run_results_check.py` re-runs each
 file publishes, with the command this file gives, reads the published number from this file and
 today's number from the evaluation's output, and prints every one that differs; the exit code is
 1 if any does. Today's value is rounded half up to the number of decimals written here before
-comparing (0.285 matches 0.29). It covers **455 numbers from 27 evaluations**, the headline
+comparing (0.285 matches 0.29). It covers **470 numbers from 28 evaluations**, the headline
 numbers of every section that runs on synthetic data. It only knows where each number is: the
 published values are read from this file, so a number edited here is checked as edited. Its
 tests (`ml/tests/test_results_check.py`) check in seconds that every one of those places still
@@ -401,7 +401,7 @@ minutes played and age. Not height. Logistic regression, C = 1, classes weighted
 Trained on 20 datasets never reported anywhere; goalkeepers are left out (no goalkeeping data).
 
 **Results, the 20 reported seeds** (academy outfield players with 270+ minutes; a "shortlist" is
-each dataset's top tenth, 178 future professionals in all, 104 of them shorter than the median
+each dataset's top tenth, 178 places in all, for 189 future professionals, 104 of them shorter than the median
 for their age):
 
 | method | AUC | future pros in the shortlist | smaller-than-median pros shortlisted |
@@ -442,6 +442,31 @@ The model against the football baselines, 95% intervals resampling datasets:
 - The scores are for ranking (classes are weighted), not chances. Before the app shows a "chance of
   turning professional", the scores need calibrating against the answer key; that is the next step,
   with the app card.
+
+## Overlooked talent (2026-12-22)
+
+```bash
+python -m ml.run_overlooked_eval                # about 25 seconds
+python -m ml.run_pathway_eval --save-weights    # refit the saved weights (ml/pathway/weights.json)
+```
+
+The list on the scout's home, in place of the late-bloomer flags (decision 0015): the top tenth of
+academy outfield players by the pathway model, without players the age rule suspects
+(`ml/detectors/overlooked.py`). 20 reported seeds, 1,770 players, 189 (11%) future professionals:
+
+| list | players listed | future pros | right | of all future pros | false age |
+| --- | --- | --- | --- | --- | --- |
+| **overlooked talent** | 178 | **68** | **38%** | **36%** | 24 |
+| the same without the age check | 178 | 63 | 35% | 33% | 79 |
+| late-bloomer rule (old) | 151 | 17 | 11% | 9% | 1 |
+
+- **The age check matters most.** A boy recorded younger than he is outplays his recorded age
+  group: without the check, 79 of the 178 listed had a false age. 24 still get through.
+- Whether a suspected player's place is refilled was chosen on seeds 101, 202 and 303.
+- The old rule was built to find late growth, not future professionals, and height decides nothing
+  in this generator, so its 11% is chance by construction. Its own score is under "Results, v1".
+- Synthetic data: the skills behind the statistics also decide the outcome ("Talent pathway").
+  Goalkeepers are left out.
 
 ## Where scouts should go (2026-12-02)
 

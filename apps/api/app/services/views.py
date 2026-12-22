@@ -42,12 +42,12 @@ from app.services.access import (
 
 # `forecast` above puts ml/ on the path. The detector's own parameters, so the squad's
 # "needs height readings" rule cannot drift from the rule the detector applies.
-from ml.detectors.late_bloomer import LateBloomerParams  # noqa: E402
+from ml.detectors.fraud import FraudParams  # noqa: E402
 
 # How many recent height readings the squad sparkline shows.
 TREND_POINTS = 6
 
-LATE_BLOOMER = LateBloomerParams()
+AGE_CHECK = FraudParams()
 
 # A squad row is "stale" past this. The oversight screen counts them.
 STALE_AFTER_DAYS = 90
@@ -115,12 +115,12 @@ def latest_value(series: list[tuple[date, float]] | None) -> float | None:
 def height_readings_needed(
     date_of_birth: date | None, readings: int, analytics: bool, today: date
 ) -> int:
-    """How many more height readings the late-bloomer check is waiting on for this player.
+    """How many more height readings the age check is waiting on for this player.
 
     The check needs `min_measurements` readings to see a growth rate, and only looks at ages
-    `min_age` to `max_age`. The backtest found it flagged none of the late bloomers it had
-    measured fewer times, and more than half of them were (ml/README.md). So a player of that
-    age with too few readings is one the coach can help by measuring, which is the nudge.
+    `min_age` to `max_age` (ml/detectors/fraud.py). It is also what keeps a player recorded
+    younger than he is off the overlooked-talent list. So a player of that age with too few
+    readings is one the coach can help by measuring, which is the nudge.
 
     Not for a player whose analytics consent is not in effect: the check does not run on them,
     so measuring them for it would be asking for data the platform will not use.
@@ -128,9 +128,9 @@ def height_readings_needed(
     if date_of_birth is None or not analytics:
         return 0
     age = (today - date_of_birth).days / 365.25
-    if not LATE_BLOOMER.min_age <= age <= LATE_BLOOMER.max_age:
+    if not AGE_CHECK.min_age <= age <= AGE_CHECK.max_age:
         return 0
-    return max(0, LATE_BLOOMER.min_measurements - readings)
+    return max(0, AGE_CHECK.min_measurements - readings)
 
 
 # A growth rate needs two readings far enough apart that half a centimetre of measuring error

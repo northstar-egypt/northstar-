@@ -8,7 +8,7 @@ covers the rest:
 
 - the profile's percentile bars (none, and the screen says why),
 - the cohorts everyone else's percentiles are computed against,
-- talent flags (late bloomer, breakout), while integrity flags stay visible,
+- talent flags (overlooked talent, breakout), while integrity flags stay visible,
 - every search concept, and the statistics table the stat concepts rank against.
 
 There is no withdrawal endpoint yet, so the tests flip the consent row the way one would.
@@ -137,15 +137,15 @@ def _raise(db, player, flag_type: str, reason: str, confidence: float):
 
 
 def test_talent_flags_are_hidden_and_integrity_flags_stay(client, auth, db, world):
-    """A late-bloomer flag is talent analytics, so it goes. A fraud flag protects the platform
+    """An overlooked-talent flag is talent analytics, so it goes. A fraud flag protects the platform
     and other children, and withdrawing analytics consent must not hide it from review."""
     player = world["players"]["minor_ok_a"]
-    _raise(db, player, FlagType.LATE_BLOOMER.value, "Growing late, catching up fast.", 0.9)
+    _raise(db, player, FlagType.OVERLOOKED.value, "Stands out on the pitch.", 0.9)
     _raise(db, player, FlagType.FRAUD.value, "Body and recorded age disagree.", 0.6)
 
     before = _profile(client, auth, player)
-    assert {f["type"] for f in before["flags"]} == {"late_bloomer", "fraud"}
-    assert before["flagReason"] == "Growing late, catching up fast."
+    assert {f["type"] for f in before["flags"]} == {"overlooked", "fraud"}
+    assert before["flagReason"] == "Stands out on the pitch."
 
     withdraw_analytics(db, player)
     after = _profile(client, auth, player)
@@ -167,10 +167,10 @@ def test_a_hidden_talent_flag_is_kept_not_deleted(db, world):
     from app.models.flag import Flag
 
     player = world["players"]["minor_ok_a"]
-    _raise(db, player, FlagType.LATE_BLOOMER.value, "Growing late, catching up fast.", 0.9)
+    _raise(db, player, FlagType.OVERLOOKED.value, "Stands out on the pitch.", 0.9)
     withdraw_analytics(db, player)
     assert flag_service.flags_for_player(db, player.id) == []
-    assert db.query(Flag).filter_by(player_id=player.id, type="late_bloomer").count() == 1
+    assert db.query(Flag).filter_by(player_id=player.id, type="overlooked").count() == 1
 
 
 # ---------------------------------------------------------------------------
@@ -185,12 +185,12 @@ def test_a_body_concept_stops_matching_a_withdrawn_player(client, auth, db, coho
     assert tallest not in _search_ids(client, auth, "tall for his age")
 
 
-def test_a_late_bloomer_search_stops_matching_a_withdrawn_player(client, auth, db, world):
+def test_an_overlooked_search_stops_matching_a_withdrawn_player(client, auth, db, world):
     player = world["players"]["minor_ok_a"]
-    _raise(db, player, FlagType.LATE_BLOOMER.value, "Growing late, catching up fast.", 0.9)
-    assert str(player.id) in _search_ids(client, auth, "late bloomer")
+    _raise(db, player, FlagType.OVERLOOKED.value, "Stands out on the pitch.", 0.9)
+    assert str(player.id) in _search_ids(client, auth, "hidden gem")
     withdraw_analytics(db, player)
-    assert str(player.id) not in _search_ids(client, auth, "late bloomer")
+    assert str(player.id) not in _search_ids(client, auth, "hidden gem")
 
 
 def test_a_withdrawn_players_matches_leave_the_statistics_table(db):

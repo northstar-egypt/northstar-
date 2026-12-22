@@ -90,3 +90,57 @@ def test_the_home_lists_this_seasons_breakouts(client, auth, world, db):
     assert body["breakoutSeason"] == last.label
     (item,) = [i for i in body["breakouts"] if i["playerId"] == str(rising.id)]
     assert "team's chances" in item["reason"] and item["season"] == last.label
+
+
+def _overlooked(db, player, rank):
+    from app.models.enums import FlagType
+    from app.services import flags
+
+    flags.upsert(db, player_id=player.id, flag_type=FlagType.OVERLOOKED.value,
+                 reason=f"Rank {rank}.", evidence={"rank": rank}, detector_name="test", detector_version="1")
+    db.flush()
+
+
+def test_overlooked_talent_is_best_first_and_leaves_once_any_scout_saves_the_player(client, auth, db, world):
+    second, first = world["players"]["adult_a"], world["players"]["minor_ok_a"]
+    _overlooked(db, second, 2)
+    _overlooked(db, first, 1)
+    ids = [p["playerId"] for p in _home(client, auth).json()["overlooked"]]
+    assert [i for i in ids if i in (str(first.id), str(second.id))] == [str(first.id), str(second.id)]
+
+    # Saved by federation staff, so the scout no longer finds the player overlooked.
+    assert _save(client, auth, first, who="federation").status_code == 204
+    home = _home(client, auth).json()
+    assert str(first.id) not in [p["playerId"] for p in home["overlooked"]]
+    assert str(first.id) not in [p["playerId"] for p in home["shortlist"]]
+
+
+def test_a_retired_late_bloomer_flag_is_shown_nowhere(client, auth, db, world):
+    from app.models.enums import FlagType
+    from app.services import flags
+
+    player = world["players"]["adult_a"]
+    flags.upsert(db, player_id=player.id, flag_type=FlagType.LATE_BLOOMER.value, reason="Short.",
+                 evidence={}, detector_name="test", detector_version="1")
+    assert "late_bloomer" not in [f["type"] for f in flags.flags_for_player(db, player.id)]
+    assert str(player.id) not in [p["playerId"] for p in _home(client, auth).json()["overlooked"]]
+
+
+def test_a_rerun_withdraws_players_off_the_list_but_keeps_decided_flags(db, world):
+    from sqlalchemy import select
+
+    from app.models.enums import FlagAction, FlagType
+    from app.models.flag import Flag, FlagEvent
+    from app.services import flags
+
+    kept, gone, noted = (world["players"][k] for k in ("adult_a", "adult_b", "minor_ok_a"))
+    for rank, player in enumerate((kept, gone, noted), start=1):
+        _overlooked(db, player, rank)
+    flag = db.execute(select(Flag).where(Flag.player_id == noted.id)
+                      .where(Flag.type == FlagType.OVERLOOKED.value)).scalar_one()
+    db.add(FlagEvent(flag_id=flag.id, actor_user_id=world["users"]["federation"].id,
+                     action=FlagAction.COMMENTED.value, reason="Seen twice."))
+    db.flush()
+    flags.withdraw_unlisted(db, FlagType.OVERLOOKED.value, {str(kept.id)})
+    left = set(db.execute(select(Flag.player_id).where(Flag.type == FlagType.OVERLOOKED.value)).scalars())
+    assert kept.id in left and noted.id in left and gone.id not in left

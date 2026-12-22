@@ -136,7 +136,7 @@ export interface SquadRow {
 }
 
 export interface FlagSummary {
-  type: "late_bloomer" | "breakout" | "fraud" | "duplicate" | "anomaly" | "consent";
+  type: "overlooked" | "breakout" | "fraud" | "duplicate" | "anomaly" | "consent";
   label: string;
   confidence?: number | null;
 }
@@ -829,7 +829,7 @@ export interface AssistantAnswer {
   question: string;
   reading: {
     intent:
-      | "leaders" | "player" | "similar" | "compare" | "breakouts" | "late_bloomers"
+      | "leaders" | "player" | "similar" | "compare" | "breakouts" | "overlooked"
       | "pro_leaders" | "unsupported";
     sport: string | null;
     gender: string | null;
@@ -1063,7 +1063,7 @@ export interface ScoutHome {
   withheld: number;
   breakouts: (PlayerCard & { season: string; reason: string; minutesBefore: number; minutesAfter: number })[];
   breakoutSeason: string | null;
-  lateBloomers: (PlayerCard & { reason: string; status: string })[];
+  overlooked: (PlayerCard & { reason: string; status: string })[];
 }
 
 /** One statistic on a scouting report. */

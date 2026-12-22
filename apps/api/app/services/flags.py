@@ -35,7 +35,7 @@ from app.models.measurement import Measurement
 from app.models.player import Player
 from app.services.access import consent_subquery
 
-# Flag types the integrity board reviews. `late_bloomer` and `breakout` are not integrity
+# Flag types the integrity board reviews. `overlooked` and `breakout` are not integrity
 # concerns; they surface on the player profile and would only add noise to a review queue.
 INTEGRITY_TYPES = (FlagType.FRAUD.value, FlagType.DUPLICATE.value, FlagType.ANOMALY.value)
 
@@ -44,19 +44,26 @@ INTEGRITY_TYPES = (FlagType.FRAUD.value, FlagType.DUPLICATE.value, FlagType.ANOM
 # duplicate, anomaly) and consent flags stay visible after a withdrawal: they protect the
 # platform and other children, and withdrawing analytics consent must not hide a falsified
 # record from review.
-TALENT_TYPES = (FlagType.LATE_BLOOMER.value, FlagType.BREAKOUT.value)
+TALENT_TYPES = (FlagType.OVERLOOKED.value, FlagType.LATE_BLOOMER.value, FlagType.BREAKOUT.value)
+
+# Raised by a detector the application no longer runs (docs/decisions/0015). Never shown.
+RETIRED_TYPES = (FlagType.LATE_BLOOMER.value,)
 
 
 def shown_flags():
     """The condition every read of a player's live flags applies (see TALENT_TYPES)."""
-    return or_(
-        Flag.type.not_in(TALENT_TYPES),
-        Flag.player_id.in_(consent_subquery(ConsentPurpose.ANALYTICS.value)),
+    return and_(
+        Flag.type.not_in(RETIRED_TYPES),
+        or_(
+            Flag.type.not_in(TALENT_TYPES),
+            Flag.player_id.in_(consent_subquery(ConsentPurpose.ANALYTICS.value)),
+        ),
     )
 
 
 # Human-readable labels for the chips on the profile and squad screens.
 FLAG_LABELS = {
+    FlagType.OVERLOOKED.value: "overlooked talent",
     FlagType.LATE_BLOOMER.value: "late bloomer",
     FlagType.FRAUD.value: "possible fraud",
     FlagType.DUPLICATE.value: "possible duplicate",
@@ -480,6 +487,25 @@ def upsert(
     )
     db.flush()
     return flag, True
+
+
+def withdraw_unlisted(db: Session, flag_type: str, listed: set[str]) -> int:
+    """Delete the undecided flags of a ranked type whose player is no longer on the list.
+
+    A place in the top tenth is a position on the day of the run, not a case: tomorrow's matches
+    can move someone else into it. A flag a person has decided or commented on is kept.
+    """
+    rows = db.execute(
+        select(Flag)
+        .where(Flag.type == flag_type)
+        .where(Flag.status == FlagStatus.OPEN.value)
+        .where(~Flag.events.any(FlagEvent.actor_user_id.is_not(None)))
+    ).scalars()
+    gone = [flag for flag in rows if str(flag.player_id) not in listed]
+    for flag in gone:
+        db.delete(flag)
+    db.flush()
+    return len(gone)
 
 
 def purge_merged_player_flags(db: Session) -> int:

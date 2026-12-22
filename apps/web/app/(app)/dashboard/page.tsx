@@ -6,7 +6,7 @@
  * Football first. The screen opens with what the coach's players are good at: each player's
  * strongest skill against his own age and position group, the radar's own percentile (app/
  * services/radar.py), so the dashboard and the profile never disagree. Then who the models
- * think is a late bloomer, then the squad, ranked by that strength. Height is not football
+ * think stands out, then the squad, ranked by that strength. Height is not football
  * ability; it is kept for what it is good for, telling an early developer from a late one, and
  * measuring day sits at the bottom as the tool it is.
  *
@@ -179,9 +179,8 @@ export default function DashboardPage() {
           </div>
           {filter === "readings" ? (
             <p className="mt-3 max-w-2xl text-xs text-slate-400">
-              The late-bloomer check needs a growth rate, and a growth rate needs several height
-              readings. In the backtest it could not flag any late bloomer measured fewer times,
-              and more than half of them were. Measure these players now and every few months.
+              The check that a recorded age is right needs a growth rate, and a growth rate needs
+              several height readings. Measure these players now and every few months.
             </p>
           ) : null}
         </Card>
@@ -602,27 +601,27 @@ function Standouts({ rows }: { rows: SquadRow[] }) {
   );
 }
 
-/** Late-bloomer flags on the coach's own players: good news, told as such. */
+/** Overlooked-talent flags on the coach's own players: good news, told as such. */
 function Noticed({ rows }: { rows: SquadRow[] }) {
-  const bloomers = rows.filter((r) => r.flags.some((f) => f.type === "late_bloomer"));
+  const standouts = rows.filter((r) => r.flags.some((f) => f.type === "overlooked"));
   return (
     <Card>
       <h2 className="text-lg font-semibold">What the models noticed</h2>
       <p className="mb-3 text-xs text-slate-500">
-        A late bloomer is short for their age group but still growing well: behind in growth, not in ability. Worth
-        patience. Federation staff review every flag.
+        Players in the top tenth of the academies on match statistics for their age and position. Height plays no
+        part. A claim to check, not a verdict.
       </p>
-      {bloomers.length === 0 ? (
-        <p className="text-sm text-slate-400">No late bloomers flagged in your squad.</p>
+      {standouts.length === 0 ? (
+        <p className="text-sm text-slate-400">Nobody in your squad is in the top tenth right now.</p>
       ) : (
         <ul className="flex flex-col gap-2">
-          {bloomers.map((r) => (
+          {standouts.map((r) => (
             <li key={r.player.id} className="flex items-center justify-between gap-3">
               <Link href={`/players/${r.player.id}`} className="min-w-0 truncate text-slate-200 hover:underline">
                 <bdi>{r.player.fullName}</bdi>
                 <span className="ml-2 text-xs text-slate-500">{r.ageLabel}</span>
               </Link>
-              <Chip tone="good">late bloomer</Chip>
+              <Chip tone="good">overlooked talent</Chip>
             </li>
           ))}
         </ul>

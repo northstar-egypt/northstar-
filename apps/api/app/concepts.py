@@ -12,7 +12,7 @@ The fixed list
 - Body, from the same percentiles the profile shows (services/cohort.py): small for age
   (bottom quarter of height), tall for age (top quarter), fast (best quarter of 10 m sprint),
   each against players of the same age and gender.
-- Late bloomer: an open late-bloomer flag.
+- Overlooked talent: an open overlooked-talent flag.
 - Every derived statistic a sport module marks searchable (packages/shared/sports, the
   `search` block): goals per 90, shot conversion and pass completion for football; matches
   won, service winners per set and unforced errors per set for table tennis. A new sport
@@ -118,17 +118,17 @@ CORE: tuple[Concept, ...] = (
         ("fast", "quick", "pace", "pacey", "speed", "rapid", "سريع", "سرعة"),
     ),
     Concept(
-        "late_bloomer",
-        "flag: late bloomer",
+        "overlooked",
+        "flag: overlooked talent, the top tenth on football for their age and position",
         "flag",
         (
-            "matures later than other children",
-            "his growth spurt has not come yet",
-            "a late developer who will catch up physically",
-            "نموه متأخر عن زملائه",
+            "a talented young player nobody has noticed yet",
+            "a hidden gem who plays better than others his age",
+            "موهبة محدش واخد باله منها",
         ),
-        ("late", "bloomer", "متأخر"),
-        key="late_bloomer",
+        ("overlooked", "unnoticed", "undiscovered", "hidden", "gem", "gems", "under the radar",
+         "attention", "مخفية", "باله"),
+        key="overlooked",
     ),
 )
 
@@ -160,6 +160,12 @@ RATING: tuple[Concept, ...] = (
 NO_DATA: tuple[Concept, ...] = tuple(
     Concept(f"no_data:{cid}", f"{label}: no data", "no_data", describe, keywords)
     for cid, label, describe, keywords in (
+        # Retired with the late-bloomer flag (docs/decisions/0015). Same words as before, so
+        # these phrases are still understood; they change nothing instead of filtering.
+        ("late_growth", "growth timing",
+         ("matures later than other children", "his growth spurt has not come yet",
+          "a late developer who will catch up physically", "نموه متأخر عن زملائه"),
+         ("late", "bloomer", "متأخر")),
         ("preferred_foot", "preferred foot",
          ("which foot he prefers, left footed or right footed", "القدم المفضلة"),
          ("footed", "foot", "lefty", "righty", "بالشمال")),
