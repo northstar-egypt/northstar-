@@ -290,7 +290,7 @@ Scanned on a local copy of main at `379e7b5`. Only the copy was tested.
   `node:22-slim`, and npm 11.21.3, pinned exactly so the image cannot change without a commit, replaces the
   npm 10 that ships with it. That took the findings
   from 39 to 22, all in npm's own copy of `tar` 7.5.22. The fixes are in `tar` 8, and no npm
-  release includes it yet (checked with npm 11.21.3, the latest npm 11). These are inside the
+  release includes it yet (checked with npm 11.21.3, the latest npm 11, and npm 12.2.3, which also bundles `tar` 7.5.22). These are inside the
   npm program, not packages of the web app (the app's own are covered by the `web` job, which
   is clean). npm runs while the image is built and to start the dev server. It never unpacks
   an archive that a user supplies. **Ends when** an npm release ships `tar` 8. Because the version is
