@@ -6,8 +6,10 @@ Three things, each from something already built and evaluated:
 - **Breakouts this season**: the breakout detector (ml/pro/breakout.py, scored in ml/README.md,
   "Pro tier") run on the latest league season, through the profile's own service
   (services/pro.py), so the list and the profile always agree.
-- **Late bloomers**: the late-bloomer flags the detectors raised (ml/write_flags.py) that are
-  still open or confirmed: the youth side of a scout's job.
+- **Overlooked talent**: academy players who stand out on football for their age and position
+  (ml/detectors/overlooked.py, raised by ml/write_flags.py) and are on nobody's shortlist: the
+  youth side of a scout's job. A player leaves the list when any scout saves them. Who saved
+  them is never shown.
 
 Every player on it is read through `access.may_view`, and analytics consent gates the breakout
 list as it gates the profile's league card. A saved player who can no longer be seen is counted
@@ -16,6 +18,7 @@ as withheld, never shown.
 
 from __future__ import annotations
 
+import math
 import uuid
 from datetime import date
 
@@ -30,13 +33,14 @@ from app.services import forecast  # noqa: F401  (puts ml/ on the path)
 from app.services import pro
 from app.services.access import Caller, consent_subquery, may_view
 from app.services.cohort import age_label
+from app.services.flags import shown_flags
 from app.services.views import organization_names
 
 from ml.pro import breakout, seasons  # noqa: E402
 
 NOTE_MAX = 1000
 BREAKOUTS_SHOWN = 8
-LATE_BLOOMERS_SHOWN = 6
+OVERLOOKED_SHOWN = 6
 
 
 class NotVisible(Exception):
@@ -121,20 +125,22 @@ def _breakouts(db: Session, caller: Caller, today: date) -> tuple[list[dict], st
             for a, p in visible], latest_label
 
 
-def _late_bloomers(db: Session, caller: Caller, today: date) -> list[dict]:
+def _overlooked(db: Session, caller: Caller, today: date) -> list[dict]:
     rows = db.execute(
         select(Flag, Player).join(Player, Player.id == Flag.player_id)
-        .where(Flag.type == FlagType.LATE_BLOOMER.value)
+        .where(Flag.type == FlagType.OVERLOOKED.value)
+        .where(shown_flags())
         .where(Flag.status.in_([FlagStatus.OPEN.value, FlagStatus.CONFIRMED.value]))
-        .order_by(Flag.raised_at.desc())
+        .where(Flag.player_id.not_in(select(ShortlistEntry.player_id)))
     ).all()
+    rows = sorted(rows, key=lambda r: (r[0].evidence.get("rank", math.inf), str(r[1].id)))
     seen, shown = set(), []
     for flag, player in rows:
         if player.id in seen or player.merged_into is not None or not may_view(db, caller, player)[0]:
             continue
         seen.add(player.id)
         shown.append((flag, player))
-        if len(shown) == LATE_BLOOMERS_SHOWN:
+        if len(shown) == OVERLOOKED_SHOWN:
             break
     clubs = organization_names(db, [p.id for _, p in shown])
     return [_card(p, clubs, today) | {"reason": f.reason, "status": f.status} for f, p in shown]
@@ -150,5 +156,5 @@ def home(db: Session, caller: Caller, today: date | None = None) -> dict:
         "withheld": withheld,
         "breakouts": breakouts,
         "breakoutSeason": season,
-        "lateBloomers": _late_bloomers(db, caller, today),
+        "overlooked": _overlooked(db, caller, today),
     }

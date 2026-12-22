@@ -29,7 +29,7 @@ import type { AssistantAnswer, AssistantBlock } from "@/lib/types";
 
 const EXAMPLES = [
   "Who broke out this season?",
-  "Show me the late bloomers",
+  "Who is the overlooked talent",
   "Best passers among midfielders under 17",
   "Which girls win the most points in table tennis?",
   "مين أحسن هداف تحت ١٦ سنة",
@@ -95,7 +95,7 @@ const RECOMMENDATION_AR: Record<string, string> = {
 };
 const CONFIDENCE_AR: Record<string, string> = { high: "عالية", medium: "متوسطة", low: "منخفضة" };
 // Tags that mark a model's flag, in either language, and the one that marks a confirmed flag.
-const FLAG_TAGS = new Set(["late bloomer", "breakout", "متأخر في النمو", "طفرة"]);
+const FLAG_TAGS = new Set(["overlooked talent", "breakout", "موهبة لم يلتفت إليها أحد", "طفرة"]);
 const CONFIRMED_TAGS = new Set(["confirmed", "مؤكَّد"]);
 
 export default function AskPage() {

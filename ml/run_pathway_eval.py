@@ -1,6 +1,7 @@
 """Grade the talent pathway model (ml/pathway/model.py) against today's practice.
 
     python -m ml.run_pathway_eval
+    python -m ml.run_pathway_eval --save-weights    # also write the model the application runs
 
 Trains on datasets from seeds 3100 to 3119, never reported anywhere, and scores the 20 reported
 seeds (20260827, 7, 99, 404, 555, 1000 to 1014) once. The answer key is the generator's
@@ -122,6 +123,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"train seed {seed} ...", file=sys.stderr, flush=True)
             training.append(dataset(seed, Path(tmp)))
         model, model_h = pm.fit(training), pm.fit(training, with_height=True)
+        if "--save-weights" in (sys.argv[1:] if argv is None else argv):
+            pm.save(model, f"synthetic seeds {TRAIN[0]} to {TRAIN[-1]}")
         per = []
         rng = random.Random(1)
         for seed in REPORTED:

@@ -89,6 +89,7 @@ _WORD = re.compile(r"\b(" + "|".join(_WORDS) + r")\b", re.IGNORECASE)
 # What the reply may not mention unless the fact sheet does: every kind of flag, so a model
 # cannot tell a caller without flag access that a flag exists.
 _FLAG_TERMS = {
+    "overlooked": ("overlooked",),
     "late_bloomer": ("late bloomer", "late-bloomer", "late developer", "late maturing"),
     "fraud": ("fraud", "misrepresent", "falsif"),
     "duplicate": ("duplicate",),

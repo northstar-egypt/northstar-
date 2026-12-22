@@ -19,7 +19,8 @@ app for coaches, scouts, federations, and players.
 
 - **Track talent over time.** Growth curves, trend charts, and forecasts with uncertainty
   bands, not just a single snapshot.
-- **Find hidden talent.** Late-bloomer detection, maturity-aware comparison, and semantic
+- **Find hidden talent.** A list of academy players who stand out on football, not size,
+  late-bloomer research, maturity-aware comparison, and semantic
   search so a scout can describe what they want in plain language.
 - **Keep the data honest.** Fraud and duplicate detection on self-submitted data, audit
   logging, and privacy safeguards for minors.
@@ -313,6 +314,7 @@ limits, and every earlier value where a number changed):
 
 | What | Result |
 | --- | --- |
+| Overlooked talent: listed players who reach the professional game | **38%**, against 11% of all academy players (20 seeds) |
 | Late-bloomer backtest: flagged at the moment a size-based cut would release them, among players measured 3+ times | late bloomers **41%**, other small players **22%** (5 seeds, 1000 players each) |
 | Late-bloomer detector, F1 | **0.567** (5 reported seeds) |
 | Fraud detector, F1 | **0.744** pooled. By type: implausible self-reported performance 1.000, age misrepresentation 0.400, table tennis result tampering 0.857 (default seed) |

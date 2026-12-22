@@ -358,7 +358,7 @@ export default function PlayerProfilePage() {
                 </p>
                 <p className="text-xs text-slate-500">
                   {data.maturity.offsetYears < -0.5
-                    ? "Behind their age group, which is the late bloomer signal. Short for their age is not the same as short."
+                    ? "Behind their age group in height. Many catch up later, and it says nothing about how they play."
                     : "In line with their age group."}
                 </p>
               </div>

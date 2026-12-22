@@ -9,13 +9,13 @@ from __future__ import annotations
 
 from ml.write_flags import withheld_for_consent
 
-TALENT = ("late_bloomer", "breakout")
+TALENT = ("overlooked", "breakout")
 
 
 def test_a_talent_flag_needs_analytics_consent():
-    assert withheld_for_consent("late_bloomer", "p1", analytics=set(), talent_types=TALENT)
+    assert withheld_for_consent("overlooked", "p1", analytics=set(), talent_types=TALENT)
     assert withheld_for_consent("breakout", "p1", analytics={"p2"}, talent_types=TALENT)
-    assert not withheld_for_consent("late_bloomer", "p1", analytics={"p1"}, talent_types=TALENT)
+    assert not withheld_for_consent("overlooked", "p1", analytics={"p1"}, talent_types=TALENT)
 
 
 def test_an_integrity_flag_is_written_without_it():

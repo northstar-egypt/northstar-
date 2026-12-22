@@ -29,10 +29,12 @@ Goalkeepers are left out: no goalkeeping statistic is recorded or generated.
 
 from __future__ import annotations
 
+import json
 import math
 import statistics as st
 from collections import defaultdict
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
@@ -44,6 +46,9 @@ GROUPS = {"CB": "defender", "LB": "defender", "RB": "defender",
           "LW": "forward", "RW": "forward", "ST": "forward"}
 MIN_MINUTES = 270
 MIN_COHORT = 8
+# The fitted model the application runs (ml/detectors/overlooked.py), so nothing retrains to
+# raise a flag. Written by `python -m ml.run_pathway_eval --save-weights`.
+WEIGHTS = Path(__file__).with_name("weights.json")
 FEATURES = tuple(f"{s}_z" for s in STATS) + ("pass_completion_z", "log_minutes", "age")
 
 
@@ -150,3 +155,42 @@ def weights(pathway: Pathway) -> list[tuple[str, float]]:
     names = list(FEATURES) + (["height_z"] if pathway.with_height else [])
     coefs = pathway.estimator[-1].coef_[0]
     return sorted(zip(names, coefs), key=lambda t: -abs(t[1]))
+
+
+@dataclass
+class Frozen:
+    """The fitted model as numbers: the same scores as the Pathway it was saved from."""
+
+    mean: list[float]
+    scale: list[float]
+    coef: list[float]
+    intercept: float
+
+    def scores(self, rs: list[Row]) -> dict[str, float]:
+        out = {}
+        for r in rs:
+            t = self.intercept + sum(
+                c * (v - m) / s for v, m, s, c in zip(vector(r), self.mean, self.scale, self.coef))
+            out[r.player_id] = 1 / (1 + math.exp(-t))
+        return out
+
+
+def save(pathway: Pathway, trained_on: str, path: Path = WEIGHTS) -> None:
+    if pathway.with_height:
+        raise ValueError("the application's model does not read height")
+    scaler, regression = pathway.estimator[0], pathway.estimator[-1]
+    path.write_text(json.dumps({
+        "trained_on": trained_on,
+        "features": list(FEATURES),
+        "mean": scaler.mean_.tolist(),
+        "scale": scaler.scale_.tolist(),
+        "coef": regression.coef_[0].tolist(),
+        "intercept": float(regression.intercept_[0]),
+    }, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+
+def load(path: Path = WEIGHTS) -> Frozen:
+    d = json.loads(path.read_text(encoding="utf-8"))
+    if tuple(d["features"]) != FEATURES:
+        raise ValueError(f"{path.name} was fitted on other inputs; run ml.run_pathway_eval --save-weights")
+    return Frozen(d["mean"], d["scale"], d["coef"], d["intercept"])

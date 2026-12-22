@@ -6,7 +6,7 @@
  * an empty search box.
  *
  * Everything on it comes from something already evaluated: the breakout detector (ml/README.md,
- * "Pro tier") and the late-bloomer flags. Each reason is the detector's own sentence. A saved
+ * "Pro tier") and the overlooked-talent list ("Overlooked talent"). Each reason is the detector's own sentence. A saved
  * player the scout can no longer see is counted, never named.
  */
 
@@ -147,16 +147,16 @@ export default function ScoutHomePage() {
             </Card>
 
             <Card>
-              <h2 className="mb-1 text-lg font-semibold">Late bloomers</h2>
+              <h2 className="mb-1 text-lg font-semibold">Overlooked talent</h2>
               <p className="mb-3 text-xs text-slate-500">
-                Young players the models think are behind their age group in growth, not in ability. Federation staff
-                review each one.
+                Academy players who stand out on match statistics for their age and position, and are on nobody&apos;s
+                shortlist. Height plays no part. A claim to check, not a verdict.
               </p>
-              {data.lateBloomers.length === 0 ? (
-                <p className="text-sm text-slate-400">None flagged among the players you can see.</p>
+              {data.overlooked.length === 0 ? (
+                <p className="text-sm text-slate-400">Nobody new among the players you can see.</p>
               ) : (
                 <ul className="flex flex-col gap-3">
-                  {data.lateBloomers.map((l) => (
+                  {data.overlooked.map((l) => (
                     <li key={l.playerId} className="flex flex-col gap-1">
                       <div className="flex items-start justify-between gap-2">
                         <Who player={l} />

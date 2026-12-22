@@ -233,13 +233,13 @@ def test_dismissed_flags_do_not_show_on_the_profile(client, auth, world, raise_f
 
 
 def test_flags_appear_on_the_squad_table(client, auth, world, raise_flag):
-    raise_flag("minor_ok_a", flag_type=FlagType.LATE_BLOOMER.value)
+    raise_flag("minor_ok_a", flag_type=FlagType.OVERLOOKED.value)
     rows = {
         row["player"]["fullName"]: row
         for row in client.get("/players", headers=auth("coach_a")).json()
     }
-    assert [flag["type"] for flag in rows["Minor Consented A"]["flags"]] == ["late_bloomer"]
-    assert rows["Minor Consented A"]["flags"][0]["label"] == "late bloomer"
+    assert [flag["type"] for flag in rows["Minor Consented A"]["flags"]] == ["overlooked"]
+    assert rows["Minor Consented A"]["flags"][0]["label"] == "overlooked talent"
     assert rows["Adult A"]["flags"] == []
 
 
@@ -297,14 +297,14 @@ def test_a_non_reviewer_is_refused_before_their_body_is_validated(client, auth, 
     assert response.status_code == 403
 
 
-def test_the_board_carries_late_bloomers_nowhere_near_it(client, auth, raise_flag):
-    """A late bloomer is not an integrity concern and would only be noise in a review queue."""
-    raise_flag("adult_a", flag_type=FlagType.LATE_BLOOMER.value)
+def test_the_board_carries_overlooked_talent_nowhere_near_it(client, auth, raise_flag):
+    """Overlooked talent is not an integrity concern and would only be noise in a review queue."""
+    raise_flag("adult_a", flag_type=FlagType.OVERLOOKED.value)
     raise_flag("adult_b", flag_type=FlagType.FRAUD.value)
     types = {
         row["type"] for row in client.get("/integrity/flags", headers=auth("federation")).json()
     }
-    assert "late_bloomer" not in types
+    assert "overlooked" not in types
     assert "fraud" in types
 
 
@@ -404,7 +404,7 @@ def test_the_counts_come_from_the_table_not_the_page(client, auth, raise_flag):
     raise_flag("adult_a", flag_type=FlagType.FRAUD.value)
     raise_flag("adult_a", flag_type=FlagType.DUPLICATE.value, related="adult_b", fingerprint="p1")
     raise_flag("adult_b", flag_type=FlagType.DUPLICATE.value, related="minor_ok_a", fingerprint="p2")
-    raise_flag("adult_b", flag_type=FlagType.LATE_BLOOMER.value)
+    raise_flag("adult_b", flag_type=FlagType.OVERLOOKED.value)
     assert len(client.get("/integrity/flags?limit=1", headers=auth("federation")).json()) == 1
     counts = client.get("/integrity/counts", headers=auth("federation")).json()
     assert counts == {"fraud": 1, "duplicate": 2, "anomaly": 0}
@@ -520,7 +520,7 @@ def test_open_flags_reach_the_oversight_summary(client, auth, raise_flag):
     raise_flag("adult_a", flag_type=FlagType.FRAUD.value)
     raise_flag("adult_b", flag_type=FlagType.DUPLICATE.value, related="adult_a")
     # Not an integrity concern, so it must not inflate the number.
-    raise_flag("minor_ok_a", flag_type=FlagType.LATE_BLOOMER.value)
+    raise_flag("minor_ok_a", flag_type=FlagType.OVERLOOKED.value)
     body = client.get("/oversight", headers=auth("federation")).json()
     assert body["openFlags"] == 2
 

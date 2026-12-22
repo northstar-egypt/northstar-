@@ -8,7 +8,7 @@ never claims something the profile would not show:
   bottom quarter of height, tall the top quarter, fast the quickest quarter of 10 m sprint
   times. A player whose cohort is too small for the profile to quote a percentile is never
   matched: the search does not know, so it does not say.
-- Late bloomer: a live late-bloomer flag (open or awaiting information), the same ones the
+- Overlooked talent: a live overlooked-talent flag (open or awaiting information), the same ones the
   profile lists.
 - Strong against other players: a table tennis rating the profile would show (its range
   narrow enough), in the top quarter of shown ratings of the same gender. Boys and girls never

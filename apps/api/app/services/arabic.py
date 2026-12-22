@@ -10,7 +10,7 @@ Two kinds of text reach an answer:
 - **Text the assistant writes** (headlines, column names, notes, follow-up questions): written
   in both languages in `app/services/assistant.py`, with the words from here.
 - **Text another service wrote** (a population such as "forwards, boys aged 15: 30 with enough
-  on record", a late-bloomer or breakout reason): matched against the fixed pattern that wrote
+  on record", an overlooked-talent or breakout reason): matched against the fixed pattern that wrote
   it and rewritten with the same numbers (`population`, `reason`). A sentence that matches no
   known pattern is left as it was written, in English, rather than guessed at.
 
@@ -80,7 +80,7 @@ _WHO = {
     "men": "الرجال", "women": "السيدات", "players": "اللاعبين", "adults": "البالغين",
 }
 TAGS = {
-    "late bloomer": "متأخر في النمو", "breakout": "طفرة", "confirmed": "مؤكَّد",
+    "overlooked talent": "موهبة لم يلتفت إليها أحد", "breakout": "طفرة", "confirmed": "مؤكَّد",
     "possible fraud": "احتمال تلاعب", "possible duplicate": "احتمال تكرار", "anomaly": "قيمة شاذة",
     "consent": "الموافقة",
 }
@@ -219,11 +219,16 @@ def population(text: str | None) -> str | None:
     return f"{people} {span}: {players(int(count))} لهم بيانات كافية"
 
 
-_LATE_BLOOMER = re.compile(
-    r"^Tracking ([\d.]+) standard deviations below the median height for age (\d+), but still "
-    r"growing at ([\d.]+) cm/year\. Short for their age group and still climbing, which is the "
-    r"late-maturing pattern rather than a low ceiling\.$"
+_OVERLOOKED = re.compile(
+    r"^Stands out on the pitch: among (\d+) academy (defender|midfielder|forward)s "
+    r"(?:aged (\d+)|of all ages), number (\d+) for ([a-z ]+) and number (\d+) for ([a-z ]+) "
+    r"per 90 minutes\.$"
 )
+_OVERLOOKED_GROUPS = {"defender": "مدافعي", "midfielder": "لاعبي وسط", "forward": "مهاجمي"}
+_OVERLOOKED_STATS = {
+    "goals": "الأهداف", "assists": "التمريرات الحاسمة", "shots": "التسديدات",
+    "key passes": "التمريرات المفتاحية", "passes": "التمريرات", "tackles": "الالتحامات",
+}
 _BREAKOUT = re.compile(
     r"^accounted for ([\d.]+%) of the team's chances \(npxG \+ xA\) per 90 minutes played the "
     r"season before and ([\d.]+%) this season, a rise of ([\d.]+%)$"
@@ -235,14 +240,15 @@ _BREAKOUT_FROM_NONE = re.compile(
 
 
 def reason(text: str | None) -> str | None:
-    """A late-bloomer or breakout reason (ml/detectors/late_bloomer.py, ml/pro/breakout.py) in
+    """An overlooked-talent or breakout reason (ml/detectors/overlooked.py, ml/pro/breakout.py) in
     Arabic with the same numbers; any other reason exactly as the detector wrote it."""
     if not text:
         return text
-    if m := _LATE_BLOOMER.match(text):
-        sd, age, rate = m.groups()
-        return (f"أقصر من متوسط سنه ({age}) بمقدار {sd} انحراف معياري، لكنه ما زال يطول بمعدل {rate} سم "
-                "في السنة. قصير بالنسبة لسنه وما زال ينمو: هذا نمط النضج المتأخر، لا سقف منخفض.")
+    if m := _OVERLOOKED.match(text):
+        count, group, age, place, stat, place_2, stat_2 = m.groups()
+        ages_ = f"في سن {age}" if age else "من كل الأعمار"
+        return (f"متميز في الملعب: بين {count} من {_OVERLOOKED_GROUPS[group]} الأكاديميات {ages_}، ترتيبه "
+                f"{place} في {_OVERLOOKED_STATS[stat]} و{place_2} في {_OVERLOOKED_STATS[stat_2]} لكل 90 دقيقة.")
     if m := _BREAKOUT.match(text):
         before, after, rise = m.groups()
         return (f"كان نصيبه {before} من فرص فريقه (npxG + xA) لكل 90 دقيقة في الموسم السابق، و{after} "

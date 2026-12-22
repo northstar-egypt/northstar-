@@ -50,7 +50,7 @@ class BreakoutItemOut(PlayerCardOut):
     minutes_after: int
 
 
-class LateBloomerItemOut(PlayerCardOut):
+class OverlookedItemOut(PlayerCardOut):
     reason: str
     status: str
 
@@ -63,7 +63,7 @@ class ScoutHomeOut(CamelModel):
     breakouts: list[BreakoutItemOut]
     # The league season the breakouts are from; null when there are no league seasons.
     breakout_season: str | None = None
-    late_bloomers: list[LateBloomerItemOut]
+    overlooked: list[OverlookedItemOut]
 
 
 class ShortlistNoteIn(CamelModel):
@@ -76,7 +76,7 @@ class ShortlistIdsOut(CamelModel):
 
 @router.get("/home/scout", response_model=ScoutHomeOut)
 def scout_home_page(db: Session = Depends(get_db), caller: Caller = Depends(require_scouting)) -> ScoutHomeOut:
-    """What is new for this scout: their shortlist, this season's breakouts, late bloomers."""
+    """What is new for this scout: their shortlist, this season's breakouts, overlooked talent."""
     return ScoutHomeOut.model_validate(scout_home.home(db, caller))
 
 

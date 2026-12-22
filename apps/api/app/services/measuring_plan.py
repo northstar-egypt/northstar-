@@ -7,7 +7,7 @@ halved the share who reached that moment with too few readings. This file only g
 squad and applies it.
 
 - The squad is the coach's own (`visible_players`), players whose analytics consent is in
-  effect: the late-bloomer check does not run on the others, so measuring them for it would be
+  effect: the age check does not run on the others, so measuring them for it would be
   asking for data the platform will not use. They are counted, not planned.
 - How many the coach can measure today is the coach's to say. The suggestion is enough for
   everyone to be measured about every SUGGESTED_EVERY_DAYS days, the backtest's advice.
@@ -29,7 +29,7 @@ from app.models.measurement import Measurement
 from app.models.player import Player
 from app.services import cohort, forecast  # noqa: F401  (forecast puts ml/ on the path)
 from app.services.access import Caller, consent_subquery, visible_players
-from app.services.views import LATE_BLOOMER, measurement_series
+from app.services.views import AGE_CHECK, measurement_series
 
 from ml.decisions import measurement as planner  # noqa: E402
 
@@ -54,10 +54,10 @@ def reasons(p: planner.Player, today: date, z: float | None) -> list[str]:
     age = p.age(today)
     last = p.last_reading()
     recent = sum(1 for d, _ in p.readings if (today - d).days <= 365)
-    in_check = age is not None and LATE_BLOOMER.min_age <= age <= LATE_BLOOMER.max_age
-    if in_check and recent < LATE_BLOOMER.min_measurements:
-        more = LATE_BLOOMER.min_measurements - recent
-        out.append(f"{more} more {'reading' if more == 1 else 'readings'} this year before the late-bloomer "
+    in_check = age is not None and AGE_CHECK.min_age <= age <= AGE_CHECK.max_age
+    if in_check and recent < AGE_CHECK.min_measurements:
+        more = AGE_CHECK.min_measurements - recent
+        out.append(f"{more} more {'reading' if more == 1 else 'readings'} this year before the age "
                    "check can see a growth rate")
     if z is not None and z <= SMALL_Z and age is not None and planner.AGE_WINDOW[0] <= age <= planner.AGE_WINDOW[1]:
         out.append("shorter than most of their age group, at the age academies make cuts")

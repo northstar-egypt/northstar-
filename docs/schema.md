@@ -410,7 +410,7 @@ decisions, so it belongs in the shared core rather than inside any one workstrea
 | ----------------- | ------------- | ------------------------------------------------------------ |
 | id                | UUID PK       |                                                              |
 | player_id         | UUID FK       | To Player. Cascades on delete.                               |
-| type              | text          | `late_bloomer` / `fraud` / `duplicate` / `anomaly` / `breakout` / `consent`. |
+| type              | text          | `overlooked` / `fraud` / `duplicate` / `anomaly` / `breakout` / `consent`. `late_bloomer` is retired (decision 0015) and never shown. |
 | status            | text          | `open` / `confirmed` / `dismissed` / `needs_info`.           |
 | confidence        | float, null   | 0 to 1. Null when the detector is a rule with no calibrated probability, which is currently all of them. |
 | reason            | text          | The sentence shown to a reviewer, written for a coach to read. Not optional. |
@@ -421,8 +421,8 @@ decisions, so it belongs in the shared core rather than inside any one workstrea
 | raised_at         | timestamptz   |                                                              |
 | related_player_id | UUID FK, null | The other record in a suspected duplicate pair. Null otherwise. |
 
-Only three types reach the integrity board: `fraud`, `duplicate` and `anomaly`. A late bloomer
-is not an integrity concern and surfaces on the player profile instead.
+Only three types reach the integrity board: `fraud`, `duplicate` and `anomaly`. Overlooked
+talent is not an integrity concern and surfaces on the player profile and the scout's home instead.
 
 **`dedupe_key` and reruns.** A detector that runs nightly finds the same case every night.
 Without a stable identity for a case, a reviewer who dismisses a false positive is handed it
