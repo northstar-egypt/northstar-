@@ -285,7 +285,9 @@ Scanned on a local copy of main at `379e7b5`. Only the copy was tested.
   no API code opens an image. No route takes an uploaded image, so an attacker has no way to
   hand Pillow a crafted file. **Ends when** fastembed is upgraded (0.9 allows Pillow 13). That
   needs a decision first, and a check that the search embeddings, and so the published search
-  scores, do not move.
+  scores, do not move. A 60th advisory, CVE-2026-137940 (a crash in `ImageMath` integer division
+  on a crafted TIFF, no fixed version yet), was published after the first scan and is accepted
+  for the same reason: no NorthStar code imports Pillow at all, so `ImageMath` is never called.
 - **`npm-in-node-image`**. Node 20 reached end of life in April 2026, so the image moved to
   `node:22-slim`, and npm 11.21.3, pinned exactly so the image cannot change without a commit,
   replaces the npm 10 that ships with it. That took the findings from 39 to 22, all in npm's own
