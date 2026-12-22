@@ -1379,7 +1379,14 @@ export interface VideoListItem {
   teams: { team: number; metrics: Record<string, number> }[];
 }
 
-/** One track: a player as the camera followed them. Not a named person. */
+/** Who a coach said a track is. The id and name are null when the caller may not open that file. */
+export interface TrackName {
+  playerId: string | null;
+  fullName: string | null;
+  removable: boolean;
+}
+
+/** One track: a player as the camera followed them, and their name once a coach gave it. */
 export interface VideoPlayer {
   track: number;
   team: number;
@@ -1389,6 +1396,7 @@ export interface VideoPlayer {
   meanXy: [number, number];
   /** Samples per 5 m cell, rows across the pitch, columns along it. */
   heatmap: number[][];
+  name: TrackName | null;
 }
 
 export interface VideoShapePoint {
@@ -1438,6 +1446,26 @@ export interface VideoDetail {
   accuracy: VideoAccuracy | null;
   /** The ball, when the clip was run through the ball detector (ml/vision/ball.py). */
   ball: VideoBall | null;
+  sport: string;
+  /** The day of the match, once known. */
+  playedOn: string | null;
+  /** Whether the caller may say who a tracked player is. */
+  canName: boolean;
+}
+
+/** One player's part of one clip, in their file (GET /players/{id}/video). */
+export interface PlayerClip {
+  videoId: string;
+  title: string;
+  source: string;
+  playedOn: string;
+  durationSeconds: number;
+  pitchLength: number;
+  pitchWidth: number;
+  cell: number;
+  fields: VideoField[];
+  player: VideoPlayer;
+  accuracy: VideoAccuracy | null;
 }
 
 export interface VideoPass {

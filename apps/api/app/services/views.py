@@ -318,10 +318,14 @@ def build_profile(db: Session, caller: Caller, player: Player) -> dict:
 
     test_day = _test_day(db, player, reference, age, analysed=percentiles_note is None)
 
+    # Records a screen of their own draws (a touch map, a video clip) must not use up the fifty.
+    drawn = [ref for module in sports.registry().values()
+             for ref, period in (module.periods | module.video_periods).items() if not period.show_on_profile]
     performance = list(
         db.execute(
             select(PerformanceEntry)
             .where(PerformanceEntry.player_id == player.id)
+            .where(PerformanceEntry.schema_ref.not_in(drawn))
             .order_by(PerformanceEntry.period_start.desc())
             .limit(50)
         ).scalars()

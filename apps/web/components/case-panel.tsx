@@ -6,12 +6,13 @@
  * (apps/api/app/services/cases.py). Shown only when the API gives the caller's role cases.
  */
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Banner, Button, Card, Chip, Field, inputClass } from "@/components/ui";
-import { addCaseDecision, addCaseReport, getPlayerCase, saveToShortlist } from "@/lib/api";
+import { addCaseDecision, addCaseReport, getPlayerCase, getPlayerClips, saveToShortlist } from "@/lib/api";
 import { VERDICT, count, foundLine, nextLine, reportsOf } from "@/lib/cases";
 import { cx } from "@/lib/format";
-import type { CaseCheck, CaseEntry, CaseStep, CaseVerdict, PlayerCase, ScoutCase } from "@/lib/types";
+import type { CaseCheck, CaseEntry, CaseStep, CaseVerdict, PlayerCase, PlayerClip, ScoutCase } from "@/lib/types";
 
 const ORDER: CaseStep[] = ["watch", "check", "decide", "decided"];
 
@@ -154,7 +155,7 @@ export function CasePanel({ playerId, version, onOpened }: {
 
       {error ? <div role="alert" className="mt-4"><Banner tone="bad" title="Not saved">{error}</Banner></div> : null}
       {writing === "report" ? (
-        <ReportForm busy={busy} onCancel={() => setWriting(null)} onSave={(r) => run(() => addCaseReport(playerId, r))} />
+        <ReportForm playerId={playerId} busy={busy} onCancel={() => setWriting(null)} onSave={(r) => run(() => addCaseReport(playerId, r))} />
       ) : null}
       {writing === "decision" ? (
         <DecisionForm
@@ -228,7 +229,8 @@ const RATINGS = [
   { value: 5, label: "5, stood out" },
 ];
 
-function ReportForm({ busy, onSave, onCancel }: {
+function ReportForm({ playerId, busy, onSave, onCancel }: {
+  playerId: string;
   busy: boolean;
   onSave: (r: { watchedOn: string; matchLabel: string | null; rating: number; body: string }) => void;
   onCancel: () => void;
@@ -237,6 +239,17 @@ function ReportForm({ busy, onSave, onCancel }: {
   const [matchLabel, setMatchLabel] = useState("");
   const [rating, setRating] = useState("");
   const [body, setBody] = useState("");
+  const [clips, setClips] = useState<PlayerClip[]>([]);
+
+  // The clips only save typing, so a report can still be written when they do not load.
+  useEffect(() => {
+    let alive = true;
+    getPlayerClips(playerId).then((rows) => alive && setClips(rows)).catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [playerId]);
+
   return (
     <form
       className="mt-4 flex flex-col gap-3 rounded-lg border border-slate-700 p-4"
@@ -245,6 +258,29 @@ function ReportForm({ busy, onSave, onCancel }: {
         onSave({ watchedOn, matchLabel: matchLabel.trim() || null, rating: Number(rating), body });
       }}
     >
+      {clips.length ? (
+        <div>
+          <p className="mb-1 text-sm text-slate-300">They were tracked on video in this match. See where they went and how they ran.</p>
+          <ul className="flex flex-col gap-2">
+            {clips.map((k) => (
+              <li key={`${k.videoId}-${k.player.track}`} className="flex flex-wrap items-center gap-3 text-sm">
+                <Link href={`/video?clip=${k.videoId}&track=${k.player.track}`} target="_blank" className="text-sky-300 hover:underline">
+                  <bdi>{k.title}</bdi>, {k.playedOn}<span className="sr-only"> (opens in a new tab)</span>
+                </Link>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setWatchedOn(k.playedOn);
+                    setMatchLabel(k.title.slice(0, 200));
+                  }}
+                >
+                  Use this match
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Day of the match">
           <input type="date" required max={today()} value={watchedOn} onChange={(e) => setWatchedOn(e.target.value)} className={inputClass} />

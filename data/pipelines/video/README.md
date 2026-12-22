@@ -27,3 +27,7 @@ a track, not a named person: identity can switch when players cross, so nothing 
 
 SoccerTrack reports are real footage (anonymised, CC BY 4.0) and stay on your machine and in
 your local database. Never commit them.
+
+Coaches say who a tracked player is in the app, never in the file: a report that arrives with a
+`named` block is refused. Loading a clip again replaces it and removes the names given on it, with
+the numbers they put on players' records, because a new analysis numbers its tracks differently.
