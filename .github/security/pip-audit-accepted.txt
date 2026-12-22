@@ -5,7 +5,7 @@
 # pip-audit as --ignore-vuln; any other advisory fails the check.
 # The ids match the version listed. Once the package is upgraded, delete its lines.
 
-# pillow 11.3.0: 59 advisories
+# pillow 11.3.0: 60 advisories
 CVE-2026-112390  pillow==11.3.0  pillow-via-fastembed
 CVE-2026-112391  pillow==11.3.0  pillow-via-fastembed
 CVE-2026-112393  pillow==11.3.0  pillow-via-fastembed
@@ -65,6 +65,7 @@ PYSEC-2026-4341  pillow==11.3.0  pillow-via-fastembed
 PYSEC-2026-4342  pillow==11.3.0  pillow-via-fastembed
 PYSEC-2026-4343  pillow==11.3.0  pillow-via-fastembed
 PYSEC-2026-4363  pillow==11.3.0  pillow-via-fastembed
+CVE-2026-137940  pillow==11.3.0  pillow-via-fastembed
 
 # pytest 8.3.5: 1 advisories
 PYSEC-2026-1845  pytest==8.3.5  pytest-tmpdir
