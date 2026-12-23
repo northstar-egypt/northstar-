@@ -144,3 +144,20 @@ def test_a_rerun_withdraws_players_off_the_list_but_keeps_decided_flags(db, worl
     flags.withdraw_unlisted(db, FlagType.OVERLOOKED.value, {str(kept.id)})
     left = set(db.execute(select(Flag.player_id).where(Flag.type == FlagType.OVERLOOKED.value)).scalars())
     assert kept.id in left and noted.id in left and gone.id not in left
+
+
+def test_a_player_whose_record_is_in_doubt_is_not_called_overlooked(client, auth, db, world):
+    from app.models.enums import FlagStatus, FlagType
+    from app.services import flags
+
+    player = world["players"]["adult_a"]
+    _overlooked(db, player, 1)
+    fraud, _ = flags.upsert(db, player_id=player.id, flag_type=FlagType.FRAUD.value, reason="Big for 12.",
+                            evidence={}, detector_name="test", detector_version="1")
+    for status, listed in ((FlagStatus.OPEN, False), (FlagStatus.NEEDS_INFO, False),
+                           (FlagStatus.CONFIRMED, False), (FlagStatus.DISMISSED, True)):
+        fraud.status = status.value
+        db.flush()
+        ids = [p["playerId"] for p in _home(client, auth).json()["overlooked"]]
+        assert (str(player.id) in ids) is listed, status
+        assert ("overlooked" in [f["type"] for f in flags.flags_for_player(db, player.id)]) is listed, status

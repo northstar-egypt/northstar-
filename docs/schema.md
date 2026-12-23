@@ -316,7 +316,7 @@ Role is the anchor of the access-control workstream. Draft role intent:
 ## ShortlistEntry
 
 A player a scout or federation staff member saved, with their own note. The scout's home page
-opens with it. Private to the user: nobody else sees another user's shortlist. Saving a player
+opens with it, and `/shortlist` lists it in full with the notes. Private to the user: nobody else sees another user's shortlist. Saving a player
 grants no access: the list is read through the same visibility rule as every other screen, so a
 player whose consent is withdrawn after being saved is counted as withheld, not shown.
 
@@ -330,6 +330,39 @@ player whose consent is withdrawn after being saved is counted as withheld, not 
 | updated_at | timestamp | When the note last changed.                              |
 
 One row per user and player (`uq_shortlist_entry_user_player`). Migration 0009.
+
+## ScoutCase
+
+One organisation's file on one player, from found to decided (decision 0016). Read only by scouts
+and federation staff of that organisation. The step it is at (watch, check, decide, decided) is
+worked out from its entries and the player's record, never stored. Migration 0013.
+
+| Column            | Type      | Notes                                                         |
+|-------------------|-----------|---------------------------------------------------------------|
+| id                | UUID PK   |                                                               |
+| organization_id   | UUID FK   | To Organization. One case per organisation and player.        |
+| player_id         | UUID FK   | To Player.                                                    |
+| opened_by_user_id | UUID FK   | To User. Null when the account is gone.                       |
+| found_via         | text      | `overlooked` / `breakout` / `scout`.                          |
+| found_reason      | text      | The list's own sentence that day. Empty when a scout found them. |
+
+### ScoutCaseEntry
+
+Added, never changed. A check constraint keeps each kind to its own columns.
+
+| Column         | Type     | Notes                                                       |
+|----------------|----------|-------------------------------------------------------------|
+| id             | UUID PK  |                                                             |
+| case_id        | UUID FK  | To ScoutCase.                                               |
+| author_user_id | UUID FK  | To User. Null when the account is gone.                     |
+| kind           | text     | `report` / `decision`.                                      |
+| body           | text     | What the scout saw, or the reason for the decision.         |
+| watched_on     | date     | Reports only. The day of the match.                         |
+| match_label    | text     | Reports only, optional.                                     |
+| rating         | smallint | Reports only. How well they played, 1 to 5.                 |
+| verdict        | text     | Decisions only. `sign` / `watch` / `drop`.                  |
+
+Both tables have `created_at` and `updated_at`.
 
 ## PlayerSubmission
 

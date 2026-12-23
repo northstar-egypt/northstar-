@@ -137,28 +137,29 @@ def _raise(db, player, flag_type: str, reason: str, confidence: float):
 
 
 def test_talent_flags_are_hidden_and_integrity_flags_stay(client, auth, db, world):
-    """An overlooked-talent flag is talent analytics, so it goes. A fraud flag protects the platform
-    and other children, and withdrawing analytics consent must not hide it from review."""
+    """An overlooked-talent flag is talent analytics, so it goes. An integrity flag protects the platform
+    and other children, and withdrawing analytics consent must not hide it from review. (A
+    fraud flag would hide the talent flag by itself: test_scout_home.py.)"""
     player = world["players"]["minor_ok_a"]
     _raise(db, player, FlagType.OVERLOOKED.value, "Stands out on the pitch.", 0.9)
-    _raise(db, player, FlagType.FRAUD.value, "Body and recorded age disagree.", 0.6)
+    _raise(db, player, FlagType.ANOMALY.value, "One reading does not fit the others.", 0.6)
 
     before = _profile(client, auth, player)
-    assert {f["type"] for f in before["flags"]} == {"overlooked", "fraud"}
+    assert {f["type"] for f in before["flags"]} == {"overlooked", "anomaly"}
     assert before["flagReason"] == "Stands out on the pitch."
 
     withdraw_analytics(db, player)
     after = _profile(client, auth, player)
-    assert [f["type"] for f in after["flags"]] == ["fraud"]
+    assert [f["type"] for f in after["flags"]] == ["anomaly"]
     # The banner's sentence comes from the highest-confidence flag still shown, not from the
     # hidden one.
-    assert after["flagReason"] == "Body and recorded age disagree."
+    assert after["flagReason"] == "One reading does not fit the others."
 
     squad = {
         row["player"]["fullName"]: row
         for row in client.get("/players", headers=auth("coach_a")).json()
     }
-    assert [f["type"] for f in squad["Minor Consented A"]["flags"]] == ["fraud"]
+    assert [f["type"] for f in squad["Minor Consented A"]["flags"]] == ["anomaly"]
 
 
 def test_a_hidden_talent_flag_is_kept_not_deleted(db, world):

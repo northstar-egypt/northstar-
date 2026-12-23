@@ -20,6 +20,7 @@ from app.models.performance_entry import PerformanceEntry
 from app.models.player import Player
 from app.models.player_organization import PlayerOrganization
 from app.models.player_submission import PlayerSubmission
+from app.models.scout_case import CaseEntry, ScoutCase
 from app.models.shortlist_entry import ShortlistEntry
 from app.models.team_season_stat import TeamSeasonStat
 from app.models.user import User
@@ -28,6 +29,7 @@ from app.models.video_analysis import VideoAnalysis
 __all__ = [
     "Base",
     "AuditLog",
+    "CaseEntry",
     "Consent",
     "Flag",
     "FlagEvent",
@@ -39,6 +41,7 @@ __all__ = [
     "Player",
     "PlayerOrganization",
     "PlayerSubmission",
+    "ScoutCase",
     "ShortlistEntry",
     "TeamSeasonStat",
     "User",

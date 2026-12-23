@@ -130,7 +130,7 @@ the LLM. All read and write policy lives here, not in the frontend.
 ### Web app (`apps/web`, Next.js)
 Responsive, mobile-first for coach logging. Role-based screens: login, coach dashboard,
 add/edit player, the player profile page (the crown jewel: growth curves, trend charts,
-forecast with uncertainty band, percentile bars, flags, AI summary), scout search with
+forecast with uncertainty band, percentile bars, flags, AI summary), the scout's shared case on a player, scout search with
 semantic query plus filters, comparison view, federation oversight, and an integrity board.
 
 ## Request flow: coach logs a measurement

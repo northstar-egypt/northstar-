@@ -18,6 +18,7 @@ from app.routers import (
     auth,
     gaps,
     insights,
+    cases,
     comparison,
     explore,
     dev,
@@ -79,6 +80,7 @@ app.include_router(gaps.router)
 app.include_router(insights.router)
 app.include_router(video.router)
 app.include_router(scout.router)
+app.include_router(cases.router)
 app.include_router(results.router)
 app.include_router(oversight.router)
 app.include_router(integrity.router)

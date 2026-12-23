@@ -22,6 +22,9 @@
  */
 
 import type {
+  CaseList,
+  CaseVerdict,
+  PlayerCase,
   VideoDetail,
   VideoListItem,
   AssistantAnswer,
@@ -244,6 +247,38 @@ export async function getSummary(playerId: string): Promise<ProfileSummary | nul
 /** Percentiles of a player's match statistics among comparable players. Null on 404. */
 export async function getScoutHome(): Promise<ScoutHome> {
   return request<ScoutHome>("/home/scout");
+}
+
+/** Every case of the caller's organisation. */
+export async function getCases(): Promise<CaseList> {
+  return request<CaseList>("/cases");
+}
+
+/** The organisation's case on one player; null when the caller's role keeps no cases. */
+export async function getPlayerCase(playerId: string): Promise<PlayerCase | null> {
+  try {
+    return await request<PlayerCase>(`/players/${encodeURIComponent(playerId)}/case`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) return null;
+    throw error;
+  }
+}
+
+export async function addCaseReport(
+  playerId: string,
+  report: { watchedOn: string; matchLabel: string | null; rating: number; body: string },
+): Promise<PlayerCase> {
+  return request<PlayerCase>(`/players/${encodeURIComponent(playerId)}/case/reports`, {
+    method: "POST",
+    body: JSON.stringify(report),
+  });
+}
+
+export async function addCaseDecision(playerId: string, verdict: CaseVerdict, reason: string): Promise<PlayerCase> {
+  return request<PlayerCase>(`/players/${encodeURIComponent(playerId)}/case/decisions`, {
+    method: "POST",
+    body: JSON.stringify({ verdict, reason }),
+  });
 }
 
 /** The ids on the caller's shortlist; null when the caller has no shortlist (not a scout). */

@@ -113,6 +113,7 @@ def _flagged(db: Session, ids: set[uuid.UUID], flag_type: str) -> set[uuid.UUID]
             .where(Flag.player_id.in_(ids))
             .where(Flag.type == flag_type)
             .where(Flag.status.in_(flags.LIVE_STATUSES))
+            .where(flags.shown_flags())
         ).scalars()
     )
 

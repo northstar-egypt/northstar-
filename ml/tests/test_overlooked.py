@@ -36,6 +36,12 @@ def test_a_player_whose_age_is_suspected_is_never_listed(features, monkeypatch):
     assert first not in {f.player_id for f in overlooked.detect(features)}
 
 
+def test_a_player_the_application_doubts_is_left_out_and_the_next_takes_the_place(features):
+    first, *rest = [f.player_id for f in overlooked.detect(features)]
+    without = [f.player_id for f in overlooked.detect(features, doubted=frozenset({first}))]
+    assert without[: len(rest)] == rest and len(without) == len(rest) + 1
+
+
 def test_height_changes_nothing(features):
     """The point of the detector: it ranks football. (The age check does read the body.)"""
     rows = pm.rows(features)

@@ -110,7 +110,8 @@ for real through `POST /auth/login`, which sets an HttpOnly session cookie.
 | Sign in as | Lands on | Worth looking at |
 | ---------- | -------- | ---------------- |
 | Coach      | Dashboard | the squad scoped to that coach's academy, with growth sparklines and how long since each player was measured |
-| Coach      | a player  | growth curve against the population band, percentiles, consent and provenance |
+| Coach      | a player  | how they play first, then tabs for similar players, body and tests (growth curve, percentiles) and the record (consent, provenance) |
+| Scout      | Home      | the four steps with how many players wait at each. Save an overlooked player to start the case their organisation shares: match reports, open questions, and a decision with its reason (decision 0016) |
 | Scout      | Search    | try `under 16 striker`. The chips show how the query was read. Minors are visible because their guardians signed consent at sign-up |
 | Scout      | Explore, Finishing | how often shots become goals, by where in the goal, technique, one-on-ones and the keeper's distance; table tennis points by stroke. From coaches' tags (decision 0007); on seeded data the screen says the rates come from the generator |
 | Federation | Oversight | national coverage, staleness, flag counts |

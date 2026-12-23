@@ -5,11 +5,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { ROUTE_ROLES, homeFor, useAuth } from "@/lib/auth";
 import { cx } from "@/lib/format";
 import { ROLE_IDENTITY } from "@/lib/roles";
+import { SCOUT_STEPS, scoutStepFor } from "@/lib/scout-steps";
 import type { UserRole } from "@/lib/types";
 import { LayoutDirection } from "@/components/layout-direction";
 
 const LINKS: { href: string; label: string }[] = [
-  { href: "/scout", label: "Home" },
   { href: "/me", label: "Home" },
   { href: "/dashboard", label: "Home" },
   { href: "/oversight", label: "Home" },
@@ -34,10 +34,15 @@ export function Nav() {
   if (!user) return null;
   const identity = ROLE_IDENTITY[user.role];
 
-  const visible = LINKS.filter((l) => {
-    const allowed = ROUTE_ROLES[l.href];
-    return !allowed || allowed.includes(user.role);
-  });
+  // A scout's menu is their four steps; the pages inside each are tabs (ScoutStepTabs).
+  const scoutHref = user.role === "scout" ? scoutStepFor(pathname)?.step.href : undefined;
+  const visible: { href: string; label: string }[] =
+    user.role === "scout"
+      ? [{ href: "/scout", label: "Home" }, ...SCOUT_STEPS]
+      : LINKS.filter((l) => {
+          const allowed = ROUTE_ROLES[l.href];
+          return !allowed || allowed.includes(user.role);
+        });
 
   return (
     <header className="app-navigation sticky top-0 z-20 border-b border-slate-700 bg-slate-950/95 backdrop-blur lg:fixed lg:inset-y-0 lg:start-0 lg:w-60 lg:overflow-y-auto lg:border-b-0 lg:border-e">
@@ -50,12 +55,12 @@ export function Nav() {
 
         <nav className="order-last flex w-full gap-1 overflow-x-auto pb-1 lg:order-none lg:flex-col lg:overflow-visible" aria-label="Main">
           {visible.map((l) => {
-            const active = pathname === l.href || pathname.startsWith(`${l.href}/`);
+            const active = scoutHref ? l.href === scoutHref : pathname === l.href || pathname.startsWith(`${l.href}/`);
             return (
               <Link
                 key={l.href}
                 href={l.href}
-                aria-current={active ? "page" : undefined}
+                aria-current={active ? (pathname === l.href ? "page" : "true") : undefined}
                 className={cx(
                   "flex min-h-11 shrink-0 items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium transition",
                   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400",

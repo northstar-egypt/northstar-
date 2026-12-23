@@ -14,6 +14,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { ApiStatus } from "@/components/api-status";
 import { Nav } from "@/components/nav";
+import { ScoutStepTabs } from "@/components/scout-step-tabs";
 import { canAccess, homeFor, useAuth } from "@/lib/auth";
 import { Skeleton } from "@/components/ui";
 
@@ -59,7 +60,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <span className="text-amber-200">Prototype · Youth records are synthetic · Pro sources: FootyStats / StatsBomb</span>
         </div>
       </div>
-      <main id="main-content" tabIndex={-1} className="workspace-main mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-7 sm:px-8 sm:py-10">{children}</main>
+      <main id="main-content" tabIndex={-1} className="workspace-main mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-7 sm:px-8 sm:py-10">
+        <ScoutStepTabs />
+        {children}
+      </main>
       <footer className="app-footer border-t border-slate-800 px-4 py-4 sm:px-8">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
           <ApiStatus />
