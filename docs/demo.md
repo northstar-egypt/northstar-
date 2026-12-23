@@ -62,6 +62,11 @@ when they are there.
 5. Open Firefox at http://localhost:3000. Use a private window per account if you want to
    switch without signing out.
 
+Names are recorded in Arabic and shown in English letters, so منير حجازي appears on screen as
+Mounir Hegazy and منير عصام فارس حجازي as Mounir Essam Fares Hegazy. Type either spelling: search
+reads both. The words are in `apps/web/lib/english-names.json`. The Arabic layout button shows the
+names as recorded.
+
 The player below is the first one the check offers, منير عصام فارس حجازي. If a rehearsal left
 him registered a second time (it stopped before the merge, or the merge was undone), the check
 offers the next one; use the name, date and position it prints, and everything below is the

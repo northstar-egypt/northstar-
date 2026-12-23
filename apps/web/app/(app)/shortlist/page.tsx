@@ -32,7 +32,7 @@ export default function ShortlistPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Your shortlist</h1>
+        <h1>Your shortlist</h1>
         <p className="text-sm text-slate-400">The players you saved, with your private notes. Your colleagues see the player&apos;s case, not these notes.</p>
       </div>
       {error ? <Banner tone="warn" title="Could not load your shortlist">{error}</Banner> : null}
@@ -41,7 +41,7 @@ export default function ShortlistPage() {
         <Card>
           {data.shortlist.length === 0 ? (
             <p className="text-sm text-slate-400">
-              Nothing saved yet. <Link href="/search" className="text-sky-300 hover:underline">Find a player</Link>, open
+              Nothing saved yet. <Link href="/search" className="text-brand-300 hover:underline">Find a player</Link>, open
               their file and press <span className="font-semibold">Save to shortlist</span>.
             </p>
           ) : (

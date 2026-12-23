@@ -31,7 +31,7 @@ export default function InsightsPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Match insights</h1>
+        <h1>Match insights</h1>
         <p className="text-sm text-slate-400">
           After every match: where a team is clearly better or worse than expected, and how sure we are.
         </p>
@@ -173,7 +173,7 @@ function InsightCardView({ card }: { card: InsightCard }) {
         </Chip>
         <span className="text-xs text-slate-500">{card.window === "season" ? "This season" : card.window}</span>
       </div>
-      <h3 className="text-base font-semibold text-slate-100">{card.headline}</h3>
+      <h3>{card.headline}</h3>
       <ActualExpected card={card} />
       <p className="text-sm text-slate-300">{card.body}</p>
       <p className={cx("text-xs", card.pastOnly ? "text-amber-300" : "text-slate-400")}>{card.record}</p>
@@ -187,18 +187,18 @@ function ActualExpected({ card }: { card: InsightCard }) {
   const unit = card.key === "points" ? "points" : card.key === "late_goals" || card.key === "finishing" || card.key === "goals_against" ? "goals" : "xG";
   const expectedUnit = card.key === "finishing" || card.key === "goals_against" ? "xG" : unit;
   const rows = [
-    { label: "Actual", value: card.actual, unit, colour: card.verdict === "better" ? "#34d399" : "#fb7185" },
-    { label: "Expected", value: card.expected, unit: expectedUnit, colour: "#64748b" },
+    { label: "Actual", value: card.actual, unit, colour: card.verdict === "better" ? "#1f9e78" : "#fb7185" },
+    { label: "Expected", value: card.expected, unit: expectedUnit, colour: "#98989f" },
   ];
   return (
     <svg viewBox="0 0 300 44" width="300" height="44" className="max-w-full" role="img" aria-label={`Actual ${card.actual}, expected ${card.expected}`}>
       {rows.map((r, i) => (
         <g key={r.label} transform={`translate(0 ${i * 22})`}>
-          <text x="0" y="13" fill="#94a3b8" fontSize="11">
+          <text x="0" y="13" fill="#b9b9be" fontSize="11">
             {r.label}
           </text>
           <rect x="62" y="3" width={(r.value / max) * 170} height="13" rx="3" fill={r.colour} />
-          <text x={68 + (r.value / max) * 170} y="13" fill="#e2e8f0" fontSize="11">
+          <text x={68 + (r.value / max) * 170} y="13" fill="#e7e7ea" fontSize="11">
             {Number.isInteger(r.value) ? r.value : r.value.toFixed(1)} {r.unit}
           </text>
         </g>
@@ -262,9 +262,9 @@ function Gap({ actual, expected, scale, higherIsBetter }: { actual: number; expe
   return (
     <span className="flex items-center gap-2">
       <svg width={w} height="14" aria-hidden="true">
-        <rect x="0" y="3" width={w} height="8" rx="2" fill="#1e293b" />
-        <rect x="0" y="3" width={(actual / scale) * w} height="8" rx="2" fill={good ? "#34d399" : "#fb7185"} />
-        <rect x={(expected / scale) * w - 1} y="0" width="2" height="14" fill="#e2e8f0" />
+        <rect x="0" y="3" width={w} height="8" rx="2" fill="#232327" />
+        <rect x="0" y="3" width={(actual / scale) * w} height="8" rx="2" fill={good ? "#1f9e78" : "#fb7185"} />
+        <rect x={(expected / scale) * w - 1} y="0" width="2" height="14" fill="#e7e7ea" />
       </svg>
       <span className="tabular-nums text-xs text-slate-300">
         {actual.toFixed(2)} <span className="text-slate-500">/ {expected.toFixed(2)}</span>

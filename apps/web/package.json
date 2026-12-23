@@ -9,6 +9,9 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@fontsource-variable/cairo": "^5.3.1",
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
     "next": "15.5.29",
     "react": "18.3.1",
     "react-dom": "18.3.1"

@@ -105,7 +105,7 @@ export default function ImportPlayersPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-xl font-bold tracking-tight">Import players</h1>
+        <h1>Import players</h1>
         <p className="text-sm text-slate-500">
           From a spreadsheet saved as CSV. Nothing is saved until you press Import.
         </p>
@@ -173,7 +173,7 @@ export default function ImportPlayersPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="w-14 text-xs tabular-nums text-slate-500">line {row.line}</span>
                   {row.playerId ? (
-                    <Link href={`/players/${row.playerId}`} className="font-semibold text-slate-100 hover:text-sky-300">
+                    <Link href={`/players/${row.playerId}`} className="font-semibold text-slate-100 hover:text-brand-300">
                       {row.name || "(no name)"}
                     </Link>
                   ) : (
@@ -220,7 +220,7 @@ export default function ImportPlayersPage() {
             </div>
           ) : (
             <p className="mt-3 text-xs text-slate-500">
-              Rows that were not imported are listed above with the reason. <Link href="/dashboard" className="text-sky-300">Back to the squad</Link>
+              Rows that were not imported are listed above with the reason. <Link href="/dashboard" className="text-brand-300">Back to the squad</Link>
             </p>
           )}
         </Card>

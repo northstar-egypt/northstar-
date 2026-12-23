@@ -1,23 +1,17 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Sans, IBM_Plex_Sans_Arabic } from "next/font/google";
+// Barlow for reading and its condensed italic for headlines, the lettering of number plates and
+// match graphics. Cairo supplies the Arabic, heavy enough to stand beside it. All three come from
+// npm packages, so neither a visitor nor a build has to reach Google.
+import "@fontsource-variable/cairo";
+import "@fontsource/barlow/400.css";
+import "@fontsource/barlow/500.css";
+import "@fontsource/barlow/600.css";
+import "@fontsource/barlow/700.css";
+import "@fontsource/barlow-condensed/600.css";
+import "@fontsource/barlow-condensed/700-italic.css";
+import "@fontsource/barlow-condensed/800-italic.css";
 import { AuthProvider } from "@/lib/auth";
 import "./globals.css";
-
-// One design family for both scripts, so a page of Arabic player names and English labels reads
-// as one voice. Latin first in the stack: the Arabic face only supplies the Arabic glyphs. Served
-// from the app itself (next/font downloads them at build time), not fetched by the visitor.
-const plex = IBM_Plex_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-plex",
-  display: "swap",
-});
-const plexArabic = IBM_Plex_Sans_Arabic({
-  subsets: ["arabic"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-plex-arabic",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "NorthStar",
@@ -31,7 +25,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${plex.variable} ${plexArabic.variable}`}>
+    <html lang="en">
       <body className="font-sans">
         <AuthProvider>{children}</AuthProvider>
       </body>

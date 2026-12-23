@@ -225,7 +225,12 @@ def test_the_scout_menu_is_the_four_steps(sign_in, page):
     """Each step opens on its first page, its pages are tabs, and the menu marks where you are."""
     sign_in("Scout", "/scout")
     menu = page.get_by_role("navigation", name="Main")
-    assert menu.get_by_role("link").all_inner_texts() == ["Home", "Find", "Watch", "Check", "Decide"]
+
+    def words(locator):
+        """The words without the step number, and not in the capitals that CSS sets them in."""
+        return [t.split()[-1].capitalize() for t in locator.all_inner_texts()]
+
+    assert words(menu.get_by_role("link")) == ["Home", "Find", "Watch", "Check", "Decide"]
     for step, path, tabs in (
         ("Find", "/search", ["Search", "Ask", "Explore", "Team gaps", "Players abroad", "Your shortlist"]),
         ("Watch", "/watch", ["To watch", "Match video", "Match insights"]),
@@ -234,14 +239,14 @@ def test_the_scout_menu_is_the_four_steps(sign_in, page):
     ):
         menu.get_by_role("link", name=step, exact=True).click()
         page.wait_for_url(f"**{path}", timeout=30000)
-        assert menu.locator("[aria-current]").all_inner_texts() == [step]
+        assert words(menu.locator("[aria-current]")) == [step]
         shown = page.get_by_role("navigation", name=f"{step} pages").get_by_role("link")
         assert shown.all_inner_texts() == tabs
     page.get_by_role("heading", name="To decide").wait_for(timeout=30000)
     # /explore is Find and /explore/finishing is Check: the longer address decides.
     page.goto(f"{WEB_URL}/explore/finishing", wait_until="load")
     page.get_by_role("navigation", name="Check pages").wait_for(timeout=30000)
-    assert menu.locator("[aria-current]").all_inner_texts() == ["Check"]
+    assert words(menu.locator("[aria-current]")) == ["Check"]
 
 
 # ---------------------------------------------------------------------------

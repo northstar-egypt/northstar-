@@ -69,7 +69,7 @@ function SourceLink({ url }: { url: string }) {
   // The API refuses anything but http(s); this is a second guard against a script address.
   if (!isWebAddress(url)) return <span>{url}</span>;
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-sky-300 hover:underline">
+    <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-brand-300 hover:underline">
       {url}
     </a>
   );
@@ -84,7 +84,7 @@ export default function SubmissionsPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Players abroad</h1>
+        <h1>Players abroad</h1>
         <p className="text-sm text-slate-400">
           Submit an Egypt-eligible player playing abroad. The federation checks every submission before the player is
           added.
@@ -318,7 +318,7 @@ function SubmitForm({
         </div>
       </div>
 
-      <div className="mt-5 rounded-lg border border-slate-800 p-3">
+      <div className="mt-5 border-t border-slate-700 pt-4">
         <label className="flex items-start gap-2 text-sm text-slate-300">
           <input type="checkbox" checked={signed} onChange={(e) => setSigned(e.target.checked)} className="mt-1" />
           <span>
@@ -390,7 +390,7 @@ function Mine({ onEdit }: { onEdit: (s: Submission) => void }) {
             <tr key={s.id}>
               <Td>
                 {s.playerId && s.status === "approved" ? (
-                  <Link href={`/players/${s.playerId}`} className="text-sky-300 hover:underline">
+                  <Link href={`/players/${s.playerId}`} className="text-brand-300 hover:underline">
                     <bdi>{s.fullName}</bdi>
                   </Link>
                 ) : (
@@ -553,7 +553,7 @@ function Review({ submission: s, onDone }: { submission: Submission; onDone: () 
 
       <div className="mt-5 flex flex-col gap-3">
         {s.checks.map((c) => (
-          <div key={c.key} className="rounded-lg border border-slate-800 p-3">
+          <div key={c.key} className="border-t border-slate-700 pt-4">
             <p className="text-sm font-semibold text-slate-200">
               {c.label} <Chip tone={OUTCOME[c.outcome].tone}>{OUTCOME[c.outcome].label}</Chip>
             </p>
@@ -563,7 +563,7 @@ function Review({ submission: s, onDone }: { submission: Submission; onDone: () 
                 {c.matches.map((m) => (
                   <li key={`${c.key}-${m.kind}-${m.id}`} className="text-sm">
                     {m.kind === "player" ? (
-                      <Link href={`/players/${m.id}`} className="text-sky-300 hover:underline"><bdi>{m.fullName}</bdi></Link>
+                      <Link href={`/players/${m.id}`} className="text-brand-300 hover:underline"><bdi>{m.fullName}</bdi></Link>
                     ) : (
                       <span><bdi>{m.fullName}</bdi> (another open submission)</span>
                     )}

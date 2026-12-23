@@ -181,7 +181,7 @@ export default function IntegrityPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight">
+          <h1>
             {total} open {total === 1 ? "flag" : "flags"}
           </h1>
           <p className="text-sm text-slate-500">
@@ -206,9 +206,9 @@ export default function IntegrityPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[15rem_1fr]">
+      <div className="grid items-start gap-4 lg:grid-cols-[20rem_1fr]">
         {/* queue */}
-        <div className="flex flex-col gap-2">
+        <div className="flex max-h-[26rem] flex-col overflow-y-auto border-t-2 border-white lg:sticky lg:top-16 lg:max-h-[calc(100vh-6rem)]">
           {open.length === 0 ? (
             <Empty>Queue is clear.</Empty>
           ) : (
@@ -223,19 +223,19 @@ export default function IntegrityPage() {
                   setKeep(null);
                 }}
                 className={cx(
-                  "rounded-lg border p-3 text-left transition",
-                  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400",
+                  "border-b border-slate-800 px-3 py-3 text-start transition-colors",
+                  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400",
                   f.id === selectedId
-                    ? "border-sky-600 bg-slate-900"
-                    : "border-slate-800 bg-slate-900/40 hover:border-slate-600",
+                    ? "bg-brand-600 text-white [&_p]:text-white [&_span]:text-white"
+                    : "hover:bg-slate-900",
                 )}
               >
                 <div className="mb-1 flex items-center justify-between gap-2">
                   <Chip tone={TONE[f.type]}>{f.type}</Chip>
                   <span className="text-xs tabular-nums text-slate-500">{f.ageDays}d</span>
                 </div>
-                <p className="text-sm font-semibold text-slate-100"><bdi>{f.playerName}</bdi></p>
-                <p className="text-xs text-slate-500">{f.organizationName ?? "self submitted"}</p>
+                <p className="text-lg font-semibold text-slate-100"><bdi>{f.playerName}</bdi></p>
+                <p className="text-xs text-slate-500"><bdi>{f.organizationName ?? "self submitted"}</bdi></p>
               </button>
             ))
           )}
@@ -245,11 +245,11 @@ export default function IntegrityPage() {
         {!selected || resolved[selected.id] ? (
           <Empty>Select a flag from the queue.</Empty>
         ) : (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-10">
             <Card>
               <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-lg font-bold tracking-tight">
+                  <h2>
                     {flagTitle(selected)}
                   </h2>
                   <p className="text-xs text-slate-500">
@@ -272,7 +272,7 @@ export default function IntegrityPage() {
 
               {/* Evidence before verdict. A reviewer must be able to disagree with the model,
                   which means seeing what it matched on rather than a score alone. */}
-              <div className="rounded-md border border-slate-800 bg-slate-900/60 p-3">
+              <div className="bg-slate-900 p-3">
                 <Label>Why this was raised</Label>
                 <p className="mt-1 text-sm text-slate-300">{selected.reason}</p>
                 <ul className="mt-2 flex list-disc flex-col gap-0.5 pl-4 text-xs text-slate-400">
@@ -291,12 +291,12 @@ export default function IntegrityPage() {
                         <Th>Field</Th>
                         {/* Each record opens in a new tab, so the reviewer keeps their place. */}
                         <Th>
-                          <Link href={`/players/${selected.records.playerId}`} target="_blank" className="hover:text-sky-300">
+                          <Link href={`/players/${selected.records.playerId}`} target="_blank" className="hover:text-brand-300">
                             Record A
                           </Link>
                         </Th>
                         <Th>
-                          <Link href={`/players/${selected.records.otherPlayerId}`} target="_blank" className="hover:text-sky-300">
+                          <Link href={`/players/${selected.records.otherPlayerId}`} target="_blank" className="hover:text-brand-300">
                             Record B
                           </Link>
                         </Th>
@@ -323,7 +323,7 @@ export default function IntegrityPage() {
                         <input
                           type="radio"
                           name="keep"
-                          className="accent-sky-500"
+                          className="accent-brand-500"
                           checked={(keep ?? richer(selected.records!.fields) ?? "A") === side}
                           onChange={() => setKeep(side)}
                         />
@@ -380,7 +380,7 @@ export default function IntegrityPage() {
               </div>
             </Card>
 
-            <Card className="bg-slate-900/40">
+            <Card>
               <SectionTitle>History</SectionTitle>
               <Table>
                 <thead>

@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import API_URL, SETTLE_MS, WEB_URL, context_options, text_of
+from conftest import API_URL, SETTLE_MS, WEB_URL, context_options, english, text_of
 
 
 _sessions: dict[str, urllib.request.OpenerDirector] = {}
@@ -69,7 +69,9 @@ def open_profile(page, player_id: str) -> None:
 
 
 def api(path: str, identity: str | None = None, *, body: dict | None = None, timeout: float = 10):
-    """Call the API, signed in as `identity` (an email) when one is given."""
+    """Call the API, signed in as `identity` (an email) when one is given.
+
+    Names come back in English letters, as the screens show them. See conftest.english."""
     request = urllib.request.Request(
         f"{API_URL}{path}",
         data=json.dumps(body).encode() if body is not None else None,
@@ -78,7 +80,7 @@ def api(path: str, identity: str | None = None, *, body: dict | None = None, tim
     )
     opener = _session(identity) if identity else urllib.request.build_opener()
     with opener.open(request, timeout=timeout) as response:
-        return json.load(response)
+        return english(json.load(response))
 
 
 @pytest.fixture(scope="session")
@@ -159,7 +161,7 @@ def test_the_squad_shows_the_players_the_api_scopes_to_this_coach(sign_in, page,
     assert squad, "this coach has no players, so the test proves nothing"
 
     body = text_of(page)
-    assert f"{len(squad)} players" in body
+    assert re.search(rf"in the squad\s+{len(squad)}\b", body), "the squad count on screen is not the API's"
     # Every player the API returned is on the screen, by name.
     for row in squad:
         assert row["player"]["fullName"].lower() in body
@@ -169,7 +171,7 @@ def test_the_squad_reports_staleness_and_consent(sign_in, page):
     """The numbers a coach opens this screen for."""
     sign_in("Coach", "/dashboard")
     body = text_of(page)
-    assert "squad size" in body
+    assert "in the squad" in body
     assert "played in the last 90 days" in body
     assert "consent missing" in body
 
@@ -186,7 +188,7 @@ def test_a_coach_logs_a_height_from_measuring_day(sign_in, page, identities):
     due = [squad[p["player"]["id"]] for p in plan["players"]
            if squad.get(p["player"]["id"], {}).get("heightCm")
            and p["player"]["id"] != first["player"]["id"]
-           and p["player"]["fullName"] not in (ORIGINAL, SECOND_ENTRY)]
+           and p["player"]["fullName"] not in (ORIGINAL_SHOWN, SECOND_SHOWN)]
     if not due:
         pytest.skip("the measuring plan picks nobody with a height in this squad today")
     sign_in("Coach", "/dashboard")
@@ -276,7 +278,7 @@ def test_the_profile_draws_the_forecast_band(sign_in, page, identities):
     assert "today" in body
 
     chart = page.locator("svg[aria-label^='Height over time']")
-    cone = chart.locator("polygon[fill='#38bdf8']").get_attribute("points")
+    cone = chart.locator("polygon[data-forecast-range]").get_attribute("points")
     xs = [float(pair.split(",")[0]) for pair in cone.split()]
     # Out along the top: x rises. Back along the bottom: x falls. Anything else crosses.
     turn = xs.index(max(xs))
@@ -294,7 +296,7 @@ def test_the_story_plays_without_an_account_and_shows_the_graded_numbers(page):
     story = json.loads(
         (Path(__file__).resolve().parents[2] / "apps/web/public/story/late-bloomer.sample.json").read_text("utf-8")
     )
-    page.goto(f"{WEB_URL}/login", wait_until="networkidle")
+    page.goto(f"{WEB_URL}/", wait_until="networkidle")
     page.get_by_role("link", name=re.compile("The ones we.d have let go")).click()
     page.wait_for_url("**/story", timeout=20000)
     page.get_by_role("button", name="Play").click()
@@ -496,7 +498,7 @@ def test_search_reads_a_described_player(sign_in, page):
 
 def test_search_finds_arabic_names_from_a_latin_spelling(sign_in, page):
     """The seeded names are in Arabic; FootyStats will send Latin. A scout typing Mohamed
-    must find محمد, and see that the word was read as a name."""
+    must find محمد, shown in English letters, and see that the word was read as a name."""
     sign_in("Scout", "/scout", then="/search")
     page.get_by_placeholder("left footed").fill("Mohamed")
     page.keyboard.press("Enter")
@@ -504,7 +506,7 @@ def test_search_finds_arabic_names_from_a_latin_spelling(sign_in, page):
 
     body = text_of(page)
     assert "name: mohamed" in body
-    assert "محمد" in body
+    assert body.count("mohamed") > 1, "the name was read, but no player called Mohamed is listed"
     assert "no players match" not in body
 
 
@@ -875,8 +877,8 @@ def test_the_explorer_plots_comparable_players_and_opens_from_a_profile(sign_in,
     page.get_by_text(" shown of ").wait_for(timeout=20000)
     plot = page.locator("svg[role=img][aria-label*='players by']")
     assert plot.count() == 1
-    # The focus player is marked amber and named on the plot.
-    assert plot.locator("circle[fill='#f59e0b']").count() >= 1
+    # The focus player is marked and named on the plot.
+    assert plot.locator("circle[data-marked]").count() >= 1
     assert "with enough on record" in text_of(page)
 
     page.locator("label", has=page.get_by_text("Up", exact=True)).locator("select").select_option("assists")
@@ -987,7 +989,7 @@ def test_a_coach_tags_a_match_and_the_shot_shows_on_the_profile(sign_in, page, i
 
     page.goto(f"{WEB_URL}/players/{player_id}", wait_until="load")
     page.get_by_text("Shot map", exact=True).wait_for(timeout=20000)
-    assert page.locator("svg[aria-label^='Pitch'] circle[fill='#34d399']").count() >= 1
+    assert page.locator("svg[aria-label^='Pitch'] circle[data-kind='goal']").count() >= 1
 
 
 def test_a_coach_tags_table_tennis_points_on_the_table(sign_in, page, identities):
@@ -1117,6 +1119,7 @@ def test_a_scout_picks_players_to_compare_and_changes_the_set(sign_in, page):
 # uses a different seeded player, so rehearsing the suite leaves no clutter on the one shown.
 ORIGINAL = "مروان مصطفى فؤاد"
 SECOND_ENTRY = "مروان فؤاد"
+ORIGINAL_SHOWN, SECOND_SHOWN = english(ORIGINAL), english(SECOND_ENTRY)
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -1139,7 +1142,7 @@ def test_the_demo_flow_on_one_player(sign_in, page, browser, identities):
     merge the review ends in, and its undo."""
     scout, federation = identities["scout"]["email"], identities["federation"]["email"]
     found = api("/search", scout, body={"query": ORIGINAL, "limit": 20})["results"]
-    original = next((r["player"] for r in found if r["player"]["fullName"] == ORIGINAL), None)
+    original = next((r["player"] for r in found if r["player"]["fullName"] == ORIGINAL_SHOWN), None)
     if original is None:
         pytest.skip(f"{ORIGINAL} is not in this database; the flow needs the seeded dataset")
 
@@ -1155,7 +1158,7 @@ def test_the_demo_flow_on_one_player(sign_in, page, browser, identities):
 
     # 2. See the profile: his, saying what one reading cannot show.
     open_profile(page, new_id)
-    assert SECOND_ENTRY in page.locator("h1").first.inner_text()
+    assert SECOND_SHOWN.lower() in page.locator("h1").first.inner_text().lower()
     file_tab(page, "Body and tests")
     assert "at least two height measurements" in text_of(page)
 
@@ -1168,10 +1171,10 @@ def test_the_demo_flow_on_one_player(sign_in, page, browser, identities):
     scout_page.wait_for_timeout(SETTLE_MS)  # typed before the page is live, the query is lost
     scout_page.get_by_placeholder("left footed").fill(SECOND_ENTRY)
     scout_page.keyboard.press("Enter")
-    scout_page.locator("main").get_by_text(ORIGINAL, exact=True).first.wait_for(timeout=20000)
+    scout_page.locator("main").get_by_text(ORIGINAL_SHOWN, exact=True).first.wait_for(timeout=20000)
     scout_page.wait_for_timeout(SETTLE_MS)
     shown = scout_page.locator("main").inner_text()
-    assert ORIGINAL in shown and SECOND_ENTRY in shown
+    assert ORIGINAL_SHOWN in shown and SECOND_SHOWN in shown
     ids = [r["player"]["id"] for r in api("/search", scout, body={"query": SECOND_ENTRY})["results"]]
     assert new_id in ids and original["id"] in ids
     scout_page.context.close()
@@ -1195,7 +1198,7 @@ def test_the_demo_flow_on_one_player(sign_in, page, browser, identities):
     page.locator(f"[data-flag-id='{case['id']}']").click()
     page.get_by_text("Field by field").wait_for(timeout=20000)
     body = text_of(page)
-    assert SECOND_ENTRY in body and ORIGINAL in body
+    assert SECOND_SHOWN.lower() in body.lower() and ORIGINAL_SHOWN.lower() in body.lower()
     assert "has more history" in body
     # The original has years of history, so it is the one kept by default.
     page.get_by_placeholder("Rang the academy").fill("E2E: same boy, registered at two academies.")
@@ -1219,7 +1222,7 @@ def test_the_demo_flow_on_one_player(sign_in, page, browser, identities):
     page.get_by_text("Merged into this record").wait_for(timeout=30000)
 
     # 8. And undone, from the kept record's profile, with a reason: both records are back.
-    row = page.locator("main li").filter(has_text=SECOND_ENTRY)
+    row = page.locator("main li").filter(has_text=SECOND_SHOWN)
     row.get_by_role("button", name="Undo merge").click()
     page.get_by_label("Why undo the merge").fill("E2E: undoing the rehearsal.")
     row.get_by_role("button", name="Undo merge").click()

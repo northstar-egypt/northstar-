@@ -75,7 +75,7 @@ export function Sparkline({
       <polyline
         points={points}
         fill="none"
-        stroke={flat ? "#f59e0b" : "#38bdf8"}
+        stroke={flat ? "#f59e0b" : "#e5333d"}
         strokeWidth="1.5"
         strokeLinejoin="round"
         strokeLinecap="round"
@@ -84,7 +84,7 @@ export function Sparkline({
         cx={width}
         cy={height - ((values[values.length - 1] - min) / span) * height}
         r="2"
-        fill={flat ? "#f59e0b" : "#38bdf8"}
+        fill={flat ? "#f59e0b" : "#e5333d"}
       />
     </svg>
   );
@@ -166,33 +166,33 @@ export function GrowthChart({ series, height = 220 }: { series: GrowthSeries; he
               x2={width - pad.right}
               y1={y(t)}
               y2={y(t)}
-              stroke="#1e293b"
+              stroke="#232327"
               strokeWidth="1"
             />
-            <text x={4} y={y(t) + 3} fill="#64748b" fontSize={AXIS_FONT}>
+            <text x={4} y={y(t) + 3} fill="#98989f" fontSize={AXIS_FONT}>
               {t}
             </text>
           </g>
         ))}
 
-        <polygon points={popBand} fill="#334155" opacity="0.45" />
+        <polygon points={popBand} fill="#3a3a40" opacity="0.45" />
 
         {hasForecast ? (
           <>
-            <polygon points={cone} fill="#38bdf8" opacity="0.16" />
+            <polygon data-forecast-range points={cone} fill="#e5333d" opacity="0.16" />
             <path
               d={line([lastMeasured, ...series.forecast.map((f) => ({ date: f.date, value: f.value }))])}
               fill="none"
-              stroke="#38bdf8"
+              stroke="#e5333d"
               strokeWidth="1.5"
               strokeDasharray="4 3"
             />
           </>
         ) : null}
 
-        <path d={line(series.measured)} fill="none" stroke="#e2e8f0" strokeWidth="2" />
+        <path d={line(series.measured)} fill="none" stroke="#e7e7ea" strokeWidth="2" />
         {series.measured.map((m) => (
-          <circle key={m.date} cx={x(m.date)} cy={y(m.value)} r="2.5" fill="#e2e8f0" />
+          <circle key={m.date} cx={x(m.date)} cy={y(m.value)} r="2.5" fill="#e7e7ea" />
         ))}
 
         {/*
@@ -206,21 +206,21 @@ export function GrowthChart({ series, height = 220 }: { series: GrowthSeries; he
             x2={x(series.forecastFrom)}
             y1={pad.top}
             y2={height - pad.bottom}
-            stroke="#475569"
+            stroke="#77777f"
             strokeWidth="1"
             strokeDasharray="2 3"
           />
         ) : null}
 
-        <text x={pad.left} y={height - 6} fill="#64748b" fontSize={AXIS_FONT}>
+        <text x={pad.left} y={height - 6} fill="#98989f" fontSize={AXIS_FONT}>
           {shortDate(dates[0])}
         </text>
         {hasForecast && series.forecastFrom ? (
-          <text x={x(series.forecastFrom)} y={height - 6} fill="#94a3b8" fontSize={AXIS_FONT} textAnchor="middle">
+          <text x={x(series.forecastFrom)} y={height - 6} fill="#b9b9be" fontSize={AXIS_FONT} textAnchor="middle">
             today
           </text>
         ) : null}
-        <text x={width - pad.right} y={height - 6} fill="#64748b" fontSize={AXIS_FONT} textAnchor="end">
+        <text x={width - pad.right} y={height - 6} fill="#98989f" fontSize={AXIS_FONT} textAnchor="end">
           {shortDate(dates[dates.length - 1])}
         </text>
       </svg>
@@ -231,7 +231,7 @@ export function GrowthChart({ series, height = 220 }: { series: GrowthSeries; he
         </span>
         {hasForecast ? (
           <span className="flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-4 bg-sky-400/20" /> forecast, 80% range
+            <span className="inline-block h-2.5 w-4 bg-brand-400/20" /> forecast, 80% range
           </span>
         ) : null}
         <span className="flex items-center gap-1.5">
@@ -257,11 +257,11 @@ export function PercentileBar({
 
   return (
     <div
-      className="relative h-2 w-full overflow-hidden rounded-full bg-slate-800"
+      className="relative h-2.5 w-full -skew-x-[22deg] overflow-hidden bg-slate-800"
       role="img"
       aria-label={`${ordinal(percentile)} percentile`}
     >
-      <div className={`h-full ${color}`} style={{ width: `${Math.max(2, percentile)}%` }} />
+      <div className={`grow-x h-full ${color}`} style={{ width: `${Math.max(2, percentile)}%` }} />
       <div className="absolute inset-y-0 left-1/2 w-px bg-slate-600" aria-hidden />
     </div>
   );
@@ -287,7 +287,7 @@ export function PercentileRangeBar({
   const tick = strong ? "bg-emerald-400" : weak ? "bg-amber-400" : "bg-slate-300";
   return (
     <div
-      className="relative h-3 w-full rounded-full bg-slate-800"
+      className="relative h-3 w-full bg-slate-800"
       role="img"
       aria-label={`${ordinal(percentile)} percentile, likely between the ${ordinal(low)} and the ${ordinal(high)}`}
     >
@@ -327,18 +327,18 @@ export function ShareRange({
   return (
     <div className="flex flex-col gap-1">
       <div
-        className="relative h-3 w-full rounded-full bg-slate-800"
+        className="relative h-3 w-full bg-slate-800"
         role="img"
         aria-label={`${pct(value)}, range ${pct(low)} to ${pct(high)}`}
       >
         <div className="absolute inset-y-0 left-1/2 w-px bg-slate-600" aria-hidden />
         <div
-          className="absolute inset-y-0 rounded-full bg-sky-500/35"
+          className="absolute inset-y-0 rounded-full bg-brand-500/35"
           style={{ left: at(low), width: `calc(${at(high)} - ${at(low)})` }}
           aria-hidden
         />
         <div
-          className="absolute -inset-y-0.5 w-1 -translate-x-1/2 rounded-full bg-sky-300"
+          className="absolute -inset-y-0.5 w-1 -translate-x-1/2 rounded-full bg-brand-300"
           style={{ left: at(value) }}
           aria-hidden
         />
@@ -384,7 +384,7 @@ export function RatioBars({
               {/* No bar at all for none: a sliver would suggest coverage that is not there. */}
               {r.value > 0 ? (
                 <div
-                  className={thin ? "h-full rounded-sm bg-amber-500/80" : "h-full rounded-sm bg-sky-500/80"}
+                  className={thin ? "h-full rounded-sm bg-amber-500/80" : "h-full rounded-sm bg-brand-500/80"}
                   style={{ width: `${Math.max(1.5, share)}%` }}
                 />
               ) : null}
@@ -430,10 +430,10 @@ export function StackedAges({
                       : `age ${r.age}: ${total} players`
                   }
                 >
-                  <div className="w-full bg-sky-500/80" style={{ height: share(r.youth, total) }} />
-                  <div className="w-full bg-emerald-500/80" style={{ height: share(r.pro, total) }} />
-                  <div className="w-full bg-amber-500/80" style={{ height: share(r.diaspora, total) }} />
-                  <div className="w-full bg-slate-400/80" style={{ height: share(others(r), total) }} />
+                  <div className="w-full bg-brand-500" style={{ height: share(r.youth, total) }} />
+                  <div className="w-full bg-slate-100" style={{ height: share(r.pro, total) }} />
+                  <div className="w-full bg-gold" style={{ height: share(r.diaspora, total) }} />
+                  <div className="w-full bg-slate-600" style={{ height: share(others(r), total) }} />
                 </div>
               </div>
               <span className="text-[0.65rem] tabular-nums text-slate-500">{r.age}</span>
@@ -443,11 +443,11 @@ export function StackedAges({
       </div>
       {anyTier ? (
         <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-500">
-          <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 bg-sky-500/80" /> youth</span>
-          <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 bg-emerald-500/80" /> pro</span>
-          <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 bg-amber-500/80" /> diaspora</span>
+          <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 bg-brand-500" /> youth</span>
+          <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 bg-slate-100" /> pro</span>
+          <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 bg-gold" /> diaspora</span>
           {anyOther ? (
-            <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 bg-slate-400/80" /> no tier</span>
+            <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 bg-slate-600" /> no tier</span>
           ) : null}
         </div>
       ) : null}
@@ -468,7 +468,7 @@ export function OverlaidGrowth({
   const height = 240;
   const pad = { top: 12, right: 14, bottom: 24, left: 34 };
   // One per player; Compare takes up to four.
-  const colors = ["#38bdf8", "#f59e0b", "#a78bfa", "#34d399"];
+  const colors = ["#e5333d", "#3b8fe0", "#1f9e78", "#c98500"];
 
   const all = series.flatMap((s) => s.points.map((p) => p.value));
   const min = Math.floor(Math.min(...all) - 2);
@@ -489,8 +489,8 @@ export function OverlaidGrowth({
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label="Growth curves compared">
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={pad.left} x2={width - pad.right} y1={y(t)} y2={y(t)} stroke="#1e293b" />
-            <text x={4} y={y(t) + 4} fill="#64748b" fontSize={AXIS_FONT}>{t}</text>
+            <line x1={pad.left} x2={width - pad.right} y1={y(t)} y2={y(t)} stroke="#232327" />
+            <text x={4} y={y(t) + 4} fill="#98989f" fontSize={AXIS_FONT}>{t}</text>
           </g>
         ))}
         {series.map((s, i) => (
@@ -509,11 +509,11 @@ export function OverlaidGrowth({
         ))}
         {times.length ? (
           <>
-            <text x={pad.left} y={height - 6} fill="#64748b" fontSize={AXIS_FONT}>
+            <text x={pad.left} y={height - 6} fill="#98989f" fontSize={AXIS_FONT}>
               {shortDate(new Date(t0).toISOString())}
             </text>
             {t1 > t0 ? (
-              <text x={width - pad.right} y={height - 6} fill="#64748b" fontSize={AXIS_FONT} textAnchor="end">
+              <text x={width - pad.right} y={height - 6} fill="#98989f" fontSize={AXIS_FONT} textAnchor="end">
                 {shortDate(new Date(t1).toISOString())}
               </text>
             ) : null}
@@ -539,7 +539,7 @@ export interface RadarSeries {
 }
 
 /** Colours for up to three players on one radar. */
-export const RADAR_COLOURS = ["#38bdf8", "#f59e0b", "#34d399"];
+export const RADAR_COLOURS = ["#e5333d", "#3b8fe0", "#1f9e78"];
 
 /**
  * A percentile radar: one spoke per statistic, 0 at the centre and 100 at the edge, one shape
@@ -587,7 +587,7 @@ export function Radar({
       aria-label={summary}
     >
       {[25, 50, 75, 100].map((v) => (
-        <polygon key={v} points={ring(v)} fill={v === 100 ? "#0f172a" : "none"} stroke="#1e293b" />
+        <polygon key={v} points={ring(v)} fill={v === 100 ? "#151517" : "none"} stroke="#232327" />
       ))}
       {axes.map((a, i) => {
         const [x, y] = at(i, 100);
@@ -595,11 +595,11 @@ export function Radar({
         const missing = series.every((s) => s.values[a.key] == null);
         return (
           <g key={a.key}>
-            <line x1={c} y1={c} x2={x} y2={y} stroke="#1e293b" />
+            <line x1={c} y1={c} x2={x} y2={y} stroke="#232327" />
             <text
               x={lx}
               y={ly}
-              fill={missing ? "#475569" : "#94a3b8"}
+              fill={missing ? "#77777f" : "#b9b9be"}
               fontSize="10"
               textAnchor={Math.abs(lx - c) < 8 ? "middle" : lx > c ? "start" : "end"}
               dominantBaseline="middle"
@@ -663,7 +663,7 @@ function niceTicks(low: number, high: number, count = 5): number[] {
 /**
  * Players on two statistics. Dashed lines are the group's medians, drawn only when the API
  * sends them (enough players for a median to mean something). Each point links to the
- * player's profile; marked points (the focus player, a name search) are drawn amber and named.
+ * player's profile; marked points (the focus player, a name search) are drawn gold and named.
  */
 export function ScatterPlot({
   dots,
@@ -703,33 +703,33 @@ export function ScatterPlot({
     >
       {xTicks.map((t) => (
         <g key={`x${t}`}>
-          <line x1={px(t)} x2={px(t)} y1={pad.top} y2={height - pad.bottom} stroke="#1e293b" />
-          <text x={px(t)} y={height - pad.bottom + 14} fill="#64748b" fontSize="10" textAnchor="middle">
+          <line x1={px(t)} x2={px(t)} y1={pad.top} y2={height - pad.bottom} stroke="#232327" />
+          <text x={px(t)} y={height - pad.bottom + 14} fill="#98989f" fontSize="10" textAnchor="middle">
             {t}
           </text>
         </g>
       ))}
       {yTicks.map((t) => (
         <g key={`y${t}`}>
-          <line x1={pad.left} x2={width - pad.right} y1={py(t)} y2={py(t)} stroke="#1e293b" />
-          <text x={pad.left - 6} y={py(t)} fill="#64748b" fontSize="10" textAnchor="end" dominantBaseline="middle">
+          <line x1={pad.left} x2={width - pad.right} y1={py(t)} y2={py(t)} stroke="#232327" />
+          <text x={pad.left - 6} y={py(t)} fill="#98989f" fontSize="10" textAnchor="end" dominantBaseline="middle">
             {t}
           </text>
         </g>
       ))}
-      <text x={(pad.left + width - pad.right) / 2} y={height - 8} fill="#94a3b8" fontSize="11" textAnchor="middle">
+      <text x={(pad.left + width - pad.right) / 2} y={height - 8} fill="#b9b9be" fontSize="11" textAnchor="middle">
         {xLabel}
       </text>
       <text
         transform={`translate(12 ${(pad.top + height - pad.bottom) / 2}) rotate(-90)`}
-        fill="#94a3b8"
+        fill="#b9b9be"
         fontSize="11"
         textAnchor="middle"
       >
         {yLabel}
       </text>
       {medians ? (
-        <g stroke="#64748b" strokeDasharray="4 4">
+        <g stroke="#98989f" strokeDasharray="4 4">
           <line x1={px(medians.x)} x2={px(medians.x)} y1={pad.top} y2={height - pad.bottom} />
           <line x1={pad.left} x2={width - pad.right} y1={py(medians.y)} y2={py(medians.y)} />
         </g>
@@ -742,9 +742,10 @@ export function ScatterPlot({
               cx={px(d.x)}
               cy={py(d.y)}
               r={on ? 6 : 4}
-              fill={on ? "#f59e0b" : "#38bdf8"}
+              data-marked={on || undefined}
+              fill={on ? "#f0c75e" : "#e5333d"}
               fillOpacity={on ? 1 : 0.6}
-              stroke={on ? "#fde68a" : "none"}
+              stroke={on ? "#f6dc97" : "none"}
             >
               <title>{`${d.name}\n${xLabel}: ${d.x}\n${yLabel}: ${d.y}`}</title>
             </circle>
@@ -752,7 +753,7 @@ export function ScatterPlot({
               <text
                 x={px(d.x) + (px(d.x) > width - 140 ? -9 : 9)}
                 y={py(d.y) - 8}
-                fill="#fde68a"
+                fill="#f6dc97"
                 fontSize="11"
                 textAnchor={px(d.x) > width - 140 ? "end" : "start"}
               >
@@ -779,6 +780,8 @@ export interface PitchMarker {
   label: string;
   /** Drawn larger and outlined, for the one being worked on. */
   selected?: boolean;
+  /** What happened, e.g. "goal". On the mark as data-kind, so a test need not know the colour. */
+  kind?: string;
 }
 
 /**
@@ -802,7 +805,7 @@ export function Pitch({
   const six = { depth: 5.5 * m, top: (H - 18.32 * m) / 2, height: 18.32 * m };
   const goal = { top: (H - 7.32 * m) / 2, height: 7.32 * m };
   const left = half ? W / 2 : 0;
-  const line = { stroke: "#334155", strokeWidth: 2, fill: "none" };
+  const line = { stroke: "#3a3a40", strokeWidth: 2, fill: "none" };
 
   const pick = (e: React.MouseEvent<SVGSVGElement>) => {
     if (!onPick) return;
@@ -822,11 +825,11 @@ export function Pitch({
       aria-label={`Pitch with ${markers.length} marked events`}
       onClick={pick}
     >
-      <rect x={0} y={0} width={W} height={H} fill="#0b1f17" />
+      <rect x={0} y={0} width={W} height={H} fill="#131315" />
       <rect x={2} y={2} width={W - 4} height={H - 4} {...line} />
       <line x1={W / 2} y1={2} x2={W / 2} y2={H - 2} {...line} />
       <circle cx={W / 2} cy={H / 2} r={9.15 * m} {...line} />
-      <circle cx={W / 2} cy={H / 2} r={2} fill="#334155" />
+      <circle cx={W / 2} cy={H / 2} r={2} fill="#3a3a40" />
       {[0, 1].map((side) => {
         // Distance d metres-in-units from this side's goal line.
         const at = (d: number) => (side === 0 ? 2 + d : W - 2 - d);
@@ -834,20 +837,21 @@ export function Pitch({
           <g key={side}>
             <rect x={side === 0 ? 2 : W - 2 - box.depth} y={box.top} width={box.depth} height={box.height} {...line} />
             <rect x={side === 0 ? 2 : W - 2 - six.depth} y={six.top} width={six.depth} height={six.height} {...line} />
-            <circle cx={at(11 * m)} cy={H / 2} r={2} fill="#334155" />
-            <line x1={at(0)} y1={goal.top} x2={at(0)} y2={goal.top + goal.height} stroke="#94a3b8" strokeWidth={4} />
+            <circle cx={at(11 * m)} cy={H / 2} r={2} fill="#3a3a40" />
+            <line x1={at(0)} y1={goal.top} x2={at(0)} y2={goal.top + goal.height} stroke="#b9b9be" strokeWidth={4} />
           </g>
         );
       })}
       {markers.map((mk) => (
         <circle
           key={mk.id}
+          data-kind={mk.kind}
           cx={(mk.x / 100) * W}
           cy={(mk.y / 100) * H}
           r={mk.selected ? 8 : 6}
           fill={mk.colour}
           fillOpacity={0.85}
-          stroke={mk.selected ? "#f8fafc" : "#0f172a"}
+          stroke={mk.selected ? "#ffffff" : "#151517"}
           strokeWidth={mk.selected ? 2.5 : 1}
         >
           <title>{mk.label}</title>
@@ -874,7 +878,7 @@ export function TennisTable({
   const W = 274;
   const H = 152.5;
   const pad = 14;
-  const line = { stroke: "#e2e8f0", strokeWidth: 1.2, fill: "none" };
+  const line = { stroke: "#e7e7ea", strokeWidth: 1.2, fill: "none" };
 
   const pick = (e: React.MouseEvent<SVGSVGElement>) => {
     if (!onPick) return;
@@ -893,26 +897,27 @@ export function TennisTable({
       aria-label={`Table with ${markers.length} marked points`}
       onClick={pick}
     >
-      <rect x={0} y={0} width={W} height={H} fill="#1e3a5f" />
+      <rect x={0} y={0} width={W} height={H} fill="#4c0b16" />
       <rect x={0} y={0} width={W} height={H} {...line} />
       {/* The centre line, for doubles, and the net. */}
-      <line x1={0} y1={H / 2} x2={W} y2={H / 2} stroke="#e2e8f0" strokeWidth={0.6} strokeOpacity={0.6} />
-      <line x1={W / 2} y1={-6} x2={W / 2} y2={H + 6} stroke="#f8fafc" strokeWidth={2.5} />
-      <text x={W / 4} y={H + pad + 4} fill="#94a3b8" fontSize="9" textAnchor="middle">
+      <line x1={0} y1={H / 2} x2={W} y2={H / 2} stroke="#e7e7ea" strokeWidth={0.6} strokeOpacity={0.6} />
+      <line x1={W / 2} y1={-6} x2={W / 2} y2={H + 6} stroke="#ffffff" strokeWidth={2.5} />
+      <text x={W / 4} y={H + pad + 4} fill="#b9b9be" fontSize="9" textAnchor="middle">
         own side
       </text>
-      <text x={(3 * W) / 4} y={H + pad + 4} fill="#94a3b8" fontSize="9" textAnchor="middle">
+      <text x={(3 * W) / 4} y={H + pad + 4} fill="#b9b9be" fontSize="9" textAnchor="middle">
         opponent&apos;s side
       </text>
       {markers.map((mk) => (
         <circle
           key={mk.id}
+          data-kind={mk.kind}
           cx={(mk.x / 100) * W}
           cy={(mk.y / 100) * H}
           r={mk.selected ? 4.5 : 3.2}
           fill={mk.colour}
           fillOpacity={0.85}
-          stroke={mk.selected ? "#f8fafc" : "#0f172a"}
+          stroke={mk.selected ? "#ffffff" : "#151517"}
           strokeWidth={mk.selected ? 1.5 : 0.6}
         >
           <title>{mk.label}</title>
@@ -970,10 +975,10 @@ export function GoalMouth({
               {cell.sub ? <span className="text-[0.7rem] tabular-nums text-slate-400">{cell.sub}</span> : null}
             </>
           );
-          const style = cell.fill != null ? { background: `rgba(56, 189, 248, ${0.08 + cell.fill * 0.5})` } : undefined;
+          const style = cell.fill != null ? { background: `rgba(229, 51, 61, ${0.08 + cell.fill * 0.5})` } : undefined;
           const className = cx(
             "flex min-h-[3.5rem] flex-col items-center justify-center gap-0.5 border border-slate-700/60 p-1 text-center",
-            active && "bg-sky-600/40 ring-2 ring-inset ring-sky-400",
+            active && "bg-brand-600/40 ring-2 ring-inset ring-brand-400",
           );
           return onPick ? (
             <button

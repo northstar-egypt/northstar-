@@ -26,9 +26,9 @@ import { getMatchTags, getSports, getSquad, setEventDetails, tagEvent, untagEven
 import { cx } from "@/lib/format";
 import type { EventType, MatchEvent, MatchTags, SportModule, SquadRow } from "@/lib/types";
 
-const TYPE_COLOURS = ["#f59e0b", "#38bdf8", "#34d399", "#f472b6", "#a78bfa"];
+const TYPE_COLOURS = ["#f59e0b", "#e5333d", "#1f9e78", "#f472b6", "#9085e9"];
 // Where a type's meaning has an obvious colour, it gets it.
-const FIXED_COLOURS: Record<string, string> = { point_won: "#34d399", point_lost: "#f87171" };
+const FIXED_COLOURS: Record<string, string> = { point_won: "#1f9e78", point_lost: "#f87171" };
 
 function clock(seconds: number | null): string {
   if (seconds == null) return "--:--";
@@ -178,10 +178,10 @@ export default function TagMatchPage() {
         id: e.id,
         x: e.x as number,
         y: e.y as number,
-        colour: colourOf[e.eventType] ?? "#94a3b8",
+        colour: colourOf[e.eventType] ?? "#b9b9be",
         label: `${clock(e.videoSeconds)} ${e.playerName ?? ""}: ${e.eventType}, ${e.outcome}`,
       })),
-    ...(point ? [{ id: "new", x: point.x, y: point.y, colour: "#f8fafc", label: "new tag", selected: true }] : []),
+    ...(point ? [{ id: "new", x: point.x, y: point.y, colour: "#ffffff", label: "new tag", selected: true }] : []),
   ];
 
   const onPick = (x: number, y: number) => {
@@ -222,7 +222,7 @@ export default function TagMatchPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-xl font-bold tracking-tight">Tag a match</h1>
+        <h1>Tag a match</h1>
         <p className="text-sm text-slate-400">
           Play the match video, click where something happened, then pick what it was. The video
           stays on your device; only the tags are saved.
@@ -357,7 +357,7 @@ export default function TagMatchPage() {
               {tags.events.map((e) => (
                 <li key={e.id} className="flex items-center justify-between gap-3 py-1.5">
                   <button
-                    className={cx("w-14 shrink-0 text-left tabular-nums", e.videoSeconds != null && video ? "text-sky-300 hover:underline" : "text-slate-500")}
+                    className={cx("w-14 shrink-0 text-left tabular-nums", e.videoSeconds != null && video ? "text-brand-300 hover:underline" : "text-slate-500")}
                     disabled={e.videoSeconds == null || !video}
                     onClick={() => {
                       if (videoRef.current && e.videoSeconds != null) videoRef.current.currentTime = e.videoSeconds;

@@ -45,7 +45,7 @@ export function SubmittedSeasonsCard({ playerId }: { playerId: string }) {
               <span className="block text-xs text-slate-500">
                 Submitted by a {s.submitterRole}, approved {s.approvedAt ? s.approvedAt.slice(0, 10) : ""}. Source:{" "}
                 {/^https?:\/\//i.test(s.sourceUrl) ? (
-                  <a href={s.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-sky-300 hover:underline">
+                  <a href={s.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-brand-300 hover:underline">
                     {s.sourceUrl}
                   </a>
                 ) : (

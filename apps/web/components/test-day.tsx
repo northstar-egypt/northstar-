@@ -40,7 +40,7 @@ function Group({ title, results }: { title: string; results: TestResult[] }) {
   if (!results.length) return null;
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="text-sm font-semibold text-slate-300">{title}</h3>
+      <h3>{title}</h3>
       {results.map((r) => (
         <div key={r.metric} className="flex flex-col gap-1.5">
           <div className="flex items-baseline justify-between gap-2">

@@ -4,8 +4,8 @@
  * "Where the next pros are": the scout allocation result as a map (public, no account).
  *
  * Same scouts, same days, different plans. Every academy is a dot: grey if nobody visits it, a
- * ring if a scout visits and finds no future professional there, green (sized by how many) if a
- * scout visits and sees future professionals, amber if future professionals are there and nobody
+ * ring if a scout visits and finds no future professional there, gold (sized by how many) if a
+ * scout visits and sees future professionals, a red ring if future professionals are there and nobody
  * comes. NorthStar's plan (the pathway model's chances, a knapsack over travel days) is drawn
  * beside a plan the viewer picks; the slider is the season's budget of scout-days. NorthStar has
  * two plans: "every governorate first" (the default: as many governorates as the days allow, then
@@ -26,6 +26,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GOVERNORATE_PATHS } from "@/components/egypt-map-data";
+import { PublicHeader } from "@/components/public-header";
+import { Button, Chip } from "@/components/ui";
+import { bounds, placeAcademies, rings, type Point } from "@/lib/academy-dots";
 
 interface PlanAtBudget {
   seen: number;
@@ -54,90 +57,7 @@ const GREEDY = "NorthStar, most pros";
 const PERFECT = "Perfect knowledge";
 /** The crop: the Delta, the Nile valley down to Aswan, Suez and the edge of Sinai. */
 const ZOOM = { x: 190, y: 0, w: 270, h: 532 };
-const SPACING = 7.5;
 const one = (x: number) => (Math.abs(x - Math.round(x)) < 0.05 ? Math.round(x).toString() : x.toFixed(1));
-
-type Ring = [number, number][];
-
-/** A governorate's outline as rings of points (the paths are straight lines, M ... L ... Z). */
-function rings(d: string): Ring[] {
-  return d
-    .split("M")
-    .filter(Boolean)
-    .map((part) => {
-      const n = part.match(/-?\d+(\.\d+)?/g)?.map(Number) ?? [];
-      const ring: Ring = [];
-      for (let i = 0; i + 1 < n.length; i += 2) ring.push([n[i], n[i + 1]]);
-      return ring;
-    });
-}
-
-function inside(rs: Ring[], x: number, y: number): boolean {
-  let hit = false;
-  for (const r of rs) {
-    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-      const [xi, yi] = r[i];
-      const [xj, yj] = r[j];
-      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
-    }
-  }
-  return hit;
-}
-
-/** The same "random" numbers every time, so the dots never move between visits. */
-function prng(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function bounds(rs: Ring[]) {
-  const xs = rs.flat().map((p) => p[0]);
-  const ys = rs.flat().map((p) => p[1]);
-  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
-}
-
-/** A place for each academy inside its governorate and the crop, spaced apart where there is room. */
-function place(academies: Academy[]): [number, number][] {
-  const out: [number, number][] = new Array(academies.length);
-  const taken: [number, number][] = [];
-  const byGov = new Map<string, number[]>();
-  academies.forEach((a, i) => byGov.set(a.governorate, [...(byGov.get(a.governorate) ?? []), i]));
-  [...byGov.keys()].sort().forEach((code, k) => {
-    const shape = GOVERNORATE_PATHS[code];
-    if (!shape) return;
-    const rs = rings(shape.d);
-    const b = bounds(rs);
-    const x0 = Math.max(b.x0, ZOOM.x + 4);
-    const x1 = Math.min(b.x1, ZOOM.x + ZOOM.w - 4);
-    const rnd = prng(1000 + k);
-    const cx = (b.x0 + b.x1) / 2;
-    const cy = (b.y0 + b.y1) / 2;
-    for (const i of byGov.get(code)!) {
-      let spot: [number, number] | null = null;
-      for (let gap = SPACING; gap > 1 && !spot; gap *= 0.75) {
-        for (let t = 0; t < 400 && !spot; t++) {
-          const x = x0 + rnd() * Math.max(0, x1 - x0);
-          const y = b.y0 + rnd() * (b.y1 - b.y0);
-          if (inside(rs, x, y) && taken.every(([u, v]) => (u - x) ** 2 + (v - y) ** 2 >= gap * gap)) spot = [x, y];
-        }
-      }
-      // A governorate too small to hold its dots (Luxor is a sliver at this scale): a tight cluster.
-      if (!spot) {
-        const n = taken.length;
-        spot = [cx + Math.cos(n) * 3 * Math.sqrt(n % 7), cy + Math.sin(n) * 3 * Math.sqrt(n % 7)];
-      }
-      taken.push(spot);
-      out[i] = spot;
-    }
-  });
-  return out;
-}
 
 export default function MapPage() {
   const [data, setData] = useState<MapData | null>(null);
@@ -176,12 +96,12 @@ export default function MapPage() {
     };
   }, [playing, data]);
 
-  const spots = useMemo(() => (data ? place(data.dots.academies) : []), [data]);
+  const spots = useMemo(() => (data ? placeAcademies(data.dots.academies, ZOOM) : []), [data]);
   const base = useMemo(() => {
     const shape = data && GOVERNORATE_PATHS[data.base];
     if (!shape) return null;
     const b = bounds(rings(shape.d));
-    return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2] as [number, number];
+    return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2] as Point;
   }, [data]);
 
   if (failed) {
@@ -236,8 +156,8 @@ export default function MapPage() {
             <path
               key={code}
               d={shape.d}
-              fill={hover === code ? "#1e293b" : "#0f172a"}
-              stroke="#334155"
+              fill={hover === code ? "#232327" : "#151517"}
+              stroke="#3a3a40"
               strokeWidth={0.7}
               strokeLinejoin="round"
               onMouseEnter={() => setHover(code)}
@@ -256,29 +176,29 @@ export default function MapPage() {
                     cx={x}
                     cy={y}
                     r={2.6 + 1.3 * Math.sqrt(a.pros)}
-                    fill="#34d399"
+                    fill="#f0c75e"
                     filter={`url(#glow-${name.replace(/\W/g, "")})`}
                     style={{ transition: "all 400ms" }}
                   />
                 );
               }
-              if (visited) return <circle key={i} cx={x} cy={y} r={2.6} fill="none" stroke="#38bdf8" strokeWidth={1.2} />;
+              if (visited) return <circle key={i} cx={x} cy={y} r={2.6} fill="none" stroke="#b4b4bb" strokeWidth={1.2} />;
               if (a.pros > 0) {
                 return (
-                  <circle key={i} cx={x} cy={y} r={2.2 + 1.1 * Math.sqrt(a.pros)} fill="#f59e0b33" stroke="#f59e0b" strokeWidth={1} />
+                  <circle key={i} cx={x} cy={y} r={2.2 + 1.1 * Math.sqrt(a.pros)} fill="none" stroke="#ff4252" strokeWidth={1} />
                 );
               }
-              return <circle key={i} cx={x} cy={y} r={1.8} fill="#475569" />;
+              return <circle key={i} cx={x} cy={y} r={1.8} fill="#77777f" />;
             })}
             {base ? (
               <g>
                 <path
                   d={`M${base[0]},${base[1] - 6} L${base[0] + 5},${base[1]} L${base[0]},${base[1] + 6} L${base[0] - 5},${base[1]} Z`}
-                  fill="#fbbf24"
-                  stroke="#020617"
+                  fill="#ffffff"
+                  stroke="#0a0a0b"
                   strokeWidth={1}
                 />
-                <text x={base[0] + 8} y={base[1] - 6} fontSize="9" fill="#fde68a">
+                <text x={base[0] + 8} y={base[1] - 6} fontSize="9" fill="#ffffff">
                   scouts&apos; base
                 </text>
               </g>
@@ -292,21 +212,12 @@ export default function MapPage() {
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 sm:py-14">
-        <header className="flex items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-2 font-bold tracking-tight">
-            <span className="inline-block h-2.5 w-2.5 rotate-45 bg-sky-400" aria-hidden />
-            NorthStar
-          </Link>
-          <Link href="/login" className="text-sm text-sky-300 hover:underline">
-            Sign in
-          </Link>
-        </header>
+        <PublicHeader />
 
         <section className="max-w-3xl">
-          <p className="text-sm font-medium uppercase tracking-widest text-sky-400">Where the next pros are</p>
-          <h1 className="mt-3 text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
+          <h1 className="mt-3">
             Same scouts, same {budget} days. NorthStar sees{" "}
-            <span className={gain >= 0 ? "text-emerald-300" : "text-amber-300"}>
+            <span className={gain >= 0 ? "text-gold" : "text-amber-300"}>
               {gain >= 0 ? `${one(gain)} more` : `${one(-gain)} fewer`}
             </span>{" "}
             future professionals.
@@ -318,15 +229,11 @@ export default function MapPage() {
           </p>
         </section>
 
-        <section className="flex flex-col gap-4 rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-6">
+        <section className="flex flex-col gap-5 border-t-2 border-white pt-6">
           <div className="flex flex-wrap items-center gap-4">
-            <button
-              type="button"
-              onClick={() => setPlaying((p) => !p)}
-              className="rounded-full bg-sky-500 px-5 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400"
-            >
+            <Button variant="primary" onClick={() => setPlaying((p) => !p)}>
               {playing ? "Pause" : "Play the season"}
-            </button>
+            </Button>
             <label className="flex flex-1 items-center gap-3 text-sm text-slate-300">
               <span className="whitespace-nowrap">Scout-days a season</span>
               <input
@@ -339,7 +246,7 @@ export default function MapPage() {
                   setPlaying(false);
                   setBudget(Number(e.target.value));
                 }}
-                className="w-full accent-sky-400"
+                className="w-full accent-brand-400"
                 aria-label="Scout-days a season"
               />
               <span className="w-10 text-right text-lg font-semibold tabular-nums">{budget}</span>
@@ -348,31 +255,17 @@ export default function MapPage() {
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-slate-400">Compare NorthStar with:</span>
             {comparisons.map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setOther(p)}
-                className={`rounded-full border px-3 py-1 ${
-                  p === other ? "border-sky-400 bg-sky-500/15 text-sky-100" : "border-slate-700 text-slate-300 hover:bg-slate-800"
-                }`}
-              >
+              <Chip key={p} active={p === other} onClick={() => setOther(p)}>
                 {p}
-              </button>
+              </Chip>
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-slate-400">NorthStar&apos;s plan:</span>
             {[FAIR, GREEDY].map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setOurs(p)}
-                className={`rounded-full border px-3 py-1 ${
-                  p === OURS ? "border-emerald-400 bg-emerald-500/15 text-emerald-100" : "border-slate-700 text-slate-300 hover:bg-slate-800"
-                }`}
-              >
+              <Chip key={p} active={p === OURS} onClick={() => setOurs(p)}>
                 {p === FAIR ? "Every governorate first" : "Most future pros"}
-              </button>
+              </Chip>
             ))}
             <span className="text-slate-500">
               {OURS === FAIR
@@ -383,24 +276,24 @@ export default function MapPage() {
 
           <div className="grid gap-6 md:grid-cols-2">
             {panel(other, "text-slate-200")}
-            {panel(OURS, "text-emerald-300")}
+            {panel(OURS, "text-gold")}
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-slate-400">
             <Legend>
-              <circle cx="7" cy="7" r="5" fill="#34d399" />
+              <circle cx="7" cy="7" r="5" fill="#f0c75e" />
               <span>visited, future pros seen</span>
             </Legend>
             <Legend>
-              <circle cx="7" cy="7" r="4.5" fill="#f59e0b33" stroke="#f59e0b" />
+              <circle cx="7" cy="7" r="4.5" fill="none" stroke="#ff4252" />
               <span>future pros nobody saw</span>
             </Legend>
             <Legend>
-              <circle cx="7" cy="7" r="3.5" fill="none" stroke="#38bdf8" strokeWidth="1.5" />
+              <circle cx="7" cy="7" r="3.5" fill="none" stroke="#b4b4bb" strokeWidth="1.5" />
               <span>visited, none there</span>
             </Legend>
             <Legend>
-              <circle cx="7" cy="7" r="2.5" fill="#475569" />
+              <circle cx="7" cy="7" r="2.5" fill="#77777f" />
               <span>not visited</span>
             </Legend>
           </div>
@@ -421,23 +314,23 @@ export default function MapPage() {
           </p>
         </section>
 
-        <section className="grid gap-4 md:grid-cols-3">
+        <section className="grid gap-x-12 gap-y-8 md:grid-cols-3">
           <Stat
             big={one(ours.seen)}
-            tone="text-emerald-300"
+            tone="text-gold"
             title="future pros NorthStar's scouts see"
             detail={`with ${budget} scout-days, mean of ${data.seeds.length} national systems`}
           />
           <Stat big={one(theirs.seen)} tone="text-slate-200" title={`with "${other.toLowerCase()}"`} detail={`the same ${budget} days, spent by a fixed rule`} />
           <Stat
             big={`${Math.round((100 * ours.seen) / Math.max(1, perfect.seen))}%`}
-            tone="text-sky-300"
+            tone="text-white"
             title="of what perfect knowledge would see"
             detail={`a plan that knew who makes it would see ${one(perfect.seen)}; nobody can, which is why it is the ceiling`}
           />
         </section>
 
-        <footer className="flex flex-col gap-3 border-t border-slate-800 pt-6 text-sm text-slate-500">
+        <footer className="flex flex-col gap-3 border-t border-slate-800 pt-6 text-sm text-slate-500 [&_p]:[unicode-bidi:isolate]">
           <p>
             Synthetic data from NorthStar&apos;s generator: {data.seeds.length} national academy systems of{" "}
             {data.players.toLocaleString("en")} players each. The maps draw one of them (seed {data.dots.seed}) academy by
@@ -451,10 +344,10 @@ export default function MapPage() {
           </p>
           <p>Method and graded numbers: ml/README.md, &quot;Where scouts should go&quot;.</p>
           <div className="flex flex-wrap gap-4">
-            <Link href="/" className="text-sky-300 hover:underline">
+            <Link href="/" className="text-brand-300 hover:underline">
               About NorthStar
             </Link>
-            <Link href="/login" className="text-sky-300 hover:underline">
+            <Link href="/login" className="text-brand-300 hover:underline">
               Sign in
             </Link>
           </div>
@@ -478,8 +371,8 @@ function Legend({ children }: { children: React.ReactNode }) {
 
 function Stat({ big, tone, title, detail }: { big: string; tone: string; title: string; detail: string }) {
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6">
-      <p className={`text-5xl font-bold tabular-nums ${tone}`}>{big}</p>
+    <div className="border-t-2 border-white pt-4">
+      <p className={`display text-7xl tabular-nums ${tone}`}>{big}</p>
       <p className="mt-2 text-lg font-semibold text-slate-100">{title}</p>
       <p className="mt-1 text-sm text-slate-500">{detail}</p>
     </div>
