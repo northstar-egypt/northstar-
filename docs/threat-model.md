@@ -267,7 +267,7 @@ Scanned on a local copy of main at `379e7b5`. Only the copy was tested.
 | wheel 0.45.1 and jaraco.context 5.3.0, vendored inside the base image's setuptools | API and seed images | **Fixed**: setuptools upgraded in the image |
 | Starlette 0.46.2: 7 advisories, among them a crafted Range header, multipart form limits, and the request URL rebuilt from an unchecked Host header | API | **Accepted for now**, reason `starlette-via-fastapi` below |
 | Pillow 11.3.0: 59 advisories, all in decoding or writing image files | API, through fastembed | **Accepted for now**, reason `pillow-via-fastembed` below |
-| tar, cross-spawn, minimatch and others inside the npm that ships with `node:20-slim` | web image | **Accepted for now**, reason `npm-in-node-image` below |
+| tar, cross-spawn, minimatch and others inside the npm that shipped with `node:20-slim` (39 findings) | web image | **Partly fixed**: the image is on `node:22-slim` with npm 11.21.3, which leaves 22, all in npm's copy of tar. Those are **accepted for now**, reason `npm-in-node-image` below |
 | pytest 8.3.5: a predictable `/tmp/pytest-of-{user}` folder another local user could take over | tests only | **Accepted**, reason `pytest-tmpdir` below |
 
 ### Accepted findings
@@ -285,13 +285,19 @@ Scanned on a local copy of main at `379e7b5`. Only the copy was tested.
   no API code opens an image. No route takes an uploaded image, so an attacker has no way to
   hand Pillow a crafted file. **Ends when** fastembed is upgraded (0.9 allows Pillow 13). That
   needs a decision first, and a check that the search embeddings, and so the published search
-  scores, do not move.
-- **`npm-in-node-image`**. These are copies inside the npm program that comes with the
-  `node:20-slim` base image, not packages of the web app (the app's own are covered by the
+  scores, do not move. A 60th advisory, CVE-2026-137940 (a crash in `ImageMath` integer division
+  on a crafted TIFF, no fixed version yet), was published after the first scan and is accepted
+  for the same reason: no NorthStar code imports Pillow at all, so `ImageMath` is never called.
+- **`npm-in-node-image`**. Node 20 reached end of life in April 2026, so the image moved to
+  `node:22-slim`, and npm 11.21.3, pinned exactly so the image cannot change without a commit,
+  replaces the npm 10 that ships with it. That took the findings from 39 to 22, all in npm's own
+  copy of `tar` 7.5.22. The fixes are in `tar` 8, and no npm release includes it yet (checked
+  with npm 11.21.3, the latest npm 11, and npm 12.2.3, which also bundles `tar` 7.5.22). These
+  are inside the npm program, not packages of the web app (the app's own are covered by the
   `web` job, which is clean). npm runs while the image is built and to start the dev server. It
-  never unpacks an archive or runs a command that a user supplies. Node 20 reached end of life
-  in April 2026. **Ends when** the image moves to a supported Node release, which waits for a
-  decision from the lead.
+  never unpacks an archive that a user supplies. **Ends when** an npm release ships `tar` 8.
+  Because the version is pinned, that takes a commit: raise the pin in `apps/web/Dockerfile`,
+  and once the image scan passes without them, delete these entries.
 - **`pytest-tmpdir`**. pytest runs only on a developer's own machine and on a GitHub runner
   that is thrown away after the job, with no other users on it. Nothing ships with pytest in
   it. **Ends when** pytest is upgraded to 9.0.3 or later, in a pull request that shows the
