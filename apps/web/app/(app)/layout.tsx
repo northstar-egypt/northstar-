@@ -51,21 +51,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="app-shell flex min-h-screen flex-col lg:ps-60">
+    <div className="app-shell flex min-h-screen flex-col pb-20 lg:pb-0">
       <a href="#main-content" className="skip-link">Skip to content</a>
       <Nav />
-      <div className="workspace-heading border-b border-slate-800 px-4 py-3 sm:px-8">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-          <span>NorthStar <span aria-hidden="true" className="mx-2 text-slate-600">/</span> Talent intelligence</span>
-          <span className="text-amber-200">Prototype · Youth records are synthetic · Pro sources: FootyStats / StatsBomb</span>
-        </div>
-      </div>
-      <main id="main-content" tabIndex={-1} className="workspace-main mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-7 sm:px-8 sm:py-10">
-        <ScoutStepTabs />
+      <ScoutStepTabs />
+      <main id="main-content" tabIndex={-1} className="workspace-main mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 pb-16 outline-none sm:px-8">
         {children}
       </main>
-      <footer className="app-footer border-t border-slate-800 px-4 py-4 sm:px-8">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+      <footer className="app-footer bg-slate-900 px-4 py-5 sm:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-8 gap-y-2 text-sm text-slate-400">
+          <span>Prototype. Youth records are synthetic. Professional data: FootyStats and StatsBomb.</span>
           <ApiStatus />
         </div>
       </footer>

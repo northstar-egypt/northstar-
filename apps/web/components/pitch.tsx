@@ -42,14 +42,14 @@ export function Pitch({
   className?: string;
 }) {
   const role = ZONES[group];
-  const line = "rgba(148, 163, 184, 0.45)";
+  const line = "rgba(255, 255, 255, 0.45)";
   return (
     <figure className={className}>
       <svg viewBox="-2 -2 109 76" className="h-auto w-full" role="img" aria-label={`Pitch: ${groupLabel} play ${role?.where ?? "in an unmarked zone"}`}>
         <defs>
           <pattern id="pitch-stripes" width="10.5" height="68" patternUnits="userSpaceOnUse">
-            <rect width="5.25" height="68" fill="#0b1f17" />
-            <rect x="5.25" width="5.25" height="68" fill="#0d2419" />
+            <rect width="5.25" height="68" fill="#131315" />
+            <rect x="5.25" width="5.25" height="68" fill="#18181b" />
           </pattern>
           <filter id="pitch-glow" x="-30%" y="-30%" width="160%" height="160%">
             <feGaussianBlur stdDeviation="2.2" />
@@ -93,7 +93,7 @@ export function Pitch({
           <circle cx="11" cy="34" r="0.4" />
           <circle cx="94" cy="34" r="0.4" />
         </g>
-        <g fill="rgba(148, 163, 184, 0.7)" fontSize="2.6">
+        <g fill="rgba(255, 255, 255, 0.7)" fontSize="2.6">
           <text x="0" y="72.5">own goal</text>
           <text x="105" y="72.5" textAnchor="end">attacking &rarr;</text>
         </g>

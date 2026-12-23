@@ -25,9 +25,9 @@ export interface MapRow {
   populationM: number;
 }
 
-/** From just above thin to the best covered, in the bars' sky; thin in their amber. */
-const STEPS = ["#0284c7", "#0ea5e9", "#38bdf8", "#7dd3fc", "#bae6fd"];
-const NONE = "#1e293b";
+/** From just above thin to the best covered, in the brand red, darkest first; thin in amber. */
+const STEPS = ["#6d0a1a", "#980f26", "#c8102e", "#ee4a58", "#ff9aa2"];
+const NONE = "#232327";
 const THIN = "#f59e0b";
 
 function perMillion(r: MapRow) {
@@ -73,7 +73,7 @@ export function EgyptMap({ rows }: { rows: MapRow[] }) {
               key={code}
               d={shape.d}
               fill={fill(row)}
-              stroke={hover === code ? "#f8fafc" : "#020617"}
+              stroke={hover === code ? "#ffffff" : "#0a0a0b"}
               strokeWidth={hover === code ? 2 : 0.8}
               strokeLinejoin="round"
               onMouseEnter={() => setHover(code)}
@@ -88,7 +88,7 @@ export function EgyptMap({ rows }: { rows: MapRow[] }) {
           <path
             d={GOVERNORATE_PATHS[hover].d}
             fill="none"
-            stroke="#f8fafc"
+            stroke="#ffffff"
             strokeWidth={2}
             strokeLinejoin="round"
             pointerEvents="none"

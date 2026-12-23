@@ -14,6 +14,8 @@
  * eleven of them.
  */
 
+import { Hero } from "@/components/brand";
+import { PlayerLine } from "@/components/player-line";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { RatioBars, StackedAges } from "@/components/charts";
@@ -25,11 +27,9 @@ import {
   ErrorState,
   SectionTitle,
   Skeleton,
-  Stat,
   Table,
   Td,
-  Th,
-} from "@/components/ui";
+  Th, LinkButton } from "@/components/ui";
 import { getFlags, getOversight, getScoutHome, getStrongestRated } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { STALE_DAYS, cx } from "@/lib/format";
@@ -102,30 +102,36 @@ export default function OversightPage() {
   const football = sport === "football";
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className={cx("text-3xl font-bold tracking-tight", identity.text)}>
-            {identity.greeting(user?.fullName?.split(" ")[0] ?? null)}
-          </h1>
-          <p className="mt-1 text-slate-400">{identity.tagline}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col gap-12">
+      <Hero
+        kit={identity.kit}
+        title={identity.greeting(user?.fullName?.split(" ")[0] ?? null)}
+        lead={identity.tagline}
+        figures={[
+          { label: "players tracked", value: data.playersTracked.toLocaleString("en-GB") },
+          { label: "academies reporting", value: data.academiesReporting },
+          {
+            label: `of young players not measured in ${STALE_DAYS} days`,
+            value: `${data.stalePct}%`,
+            tone: data.stalePct > 15 ? "mark" : "plain",
+          },
+          { label: "open flags", value: data.openFlags },
+        ]}
+      >
+        <div className="mt-6 flex flex-wrap items-center gap-2">
           {SPORTS.map((s) => (
-            <Chip key={s.key} tone={sport === s.key ? "brand" : "default"} active={sport === s.key} onClick={() => setSport(s.key)}>
+            <Chip key={s.key} active={sport === s.key} onClick={() => setSport(s.key)}>
               {s.label}
             </Chip>
           ))}
-          <Link href="/results/import">
-            <Button variant="ghost">Import table tennis results</Button>
-          </Link>
+          <LinkButton href="/results/import" className="ms-3">Import table tennis results</LinkButton>
         </div>
-      </div>
+      </Hero>
 
       {/* What needs a person today comes first. */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className={cx("border-l-4", identity.border)}>
-          <h2 className="text-lg font-semibold">Integrity queue</h2>
+      <div className="grid gap-x-12 gap-y-10 lg:grid-cols-3">
+        <Card>
+          <h2>Integrity queue</h2>
           <p className="mb-2 text-sm text-slate-400">
             {flags == null ? "Could not load the queue." : `${flags.length} open, across every sport`}
           </p>
@@ -144,8 +150,8 @@ export default function OversightPage() {
           </Link>
         </Card>
 
-        <Card className={cx("border-l-4", identity.border)}>
-          <h2 className="text-lg font-semibold">Who needs a call</h2>
+        <Card>
+          <h2>Who needs a call</h2>
           {youthAcademies.length === 0 ? (
             <p className="text-sm text-slate-400">
               No {SPORTS.find((s) => s.key === sport)?.label} clubs or academies with young players on record.
@@ -172,8 +178,8 @@ export default function OversightPage() {
         </Card>
 
         {football ? (
-          <Card className={cx("border-l-4", identity.border)}>
-            <h2 className="text-lg font-semibold">The national team</h2>
+          <Card>
+            <h2>The national team</h2>
             <p className="mb-3 text-sm text-slate-400">
               Name a need, and see Egypt-eligible players at home and abroad, each ranked within their own league.
             </p>
@@ -190,8 +196,8 @@ export default function OversightPage() {
             </Link>
           </Card>
         ) : (
-          <Card className={cx("border-l-4", identity.border)}>
-            <h2 className="text-lg font-semibold">Results</h2>
+          <Card>
+            <h2>Results</h2>
             <p className="mb-3 text-sm text-slate-400">
               Ratings only count confirmed matches. A results file counts directly; a result a player submits counts
               once it is confirmed.
@@ -207,7 +213,7 @@ export default function OversightPage() {
         <Card>
           <SectionTitle
             action={
-              <Link href="/gaps" className="text-xs text-sky-300 hover:underline">
+              <Link href="/gaps" className="text-xs text-brand-300 hover:underline">
                 Compare with what teams need
               </Link>
             }
@@ -216,14 +222,7 @@ export default function OversightPage() {
           </SectionTitle>
           <ul className="grid gap-x-8 gap-y-2 md:grid-cols-2">
             {talent.breakouts.slice(0, 6).map((b) => (
-              <li key={b.playerId} className="min-w-0">
-                <Link href={`/players/${b.playerId}`} className="font-semibold text-slate-100 hover:underline">
-                  <bdi>{b.fullName}</bdi>
-                </Link>
-                <span className="ml-2 text-xs text-slate-500">
-                  {[b.position, b.ageLabel, b.club].filter(Boolean).join(" · ")}
-                </span>
-              </li>
+              <li key={b.playerId} className="min-w-0 py-1.5"><PlayerLine player={b} /></li>
             ))}
           </ul>
           <p className="mt-2 text-xs text-slate-500">
@@ -271,19 +270,7 @@ export default function OversightPage() {
         </Card>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Players tracked" value={data.playersTracked.toLocaleString("en-GB")} />
-        <Stat label="Academies reporting" value={data.academiesReporting} />
-        <Stat
-          label={`Young players not measured in ${STALE_DAYS} days`}
-          value={`${data.stalePct}%`}
-          tone={data.stalePct > 15 ? "warn" : "good"}
-          hint="the number that says whether any of this is trustworthy"
-        />
-        <Stat label="Open flags" value={data.openFlags} />
-      </div>
-
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-12">
         <Card>
           <SectionTitle>Coverage by governorate</SectionTitle>
           {noCoverage ? (

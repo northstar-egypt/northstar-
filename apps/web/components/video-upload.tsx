@@ -226,7 +226,7 @@ function NewUpload({ points, maxBytes, onCancel, onSent }: {
       {busy ? (
         <div>
           <div className="h-2 overflow-hidden rounded-full bg-slate-800" role="progressbar" aria-label="Upload" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((progress ?? 0) * 100)}>
-            <div className="h-full bg-sky-500" style={{ width: `${(progress ?? 0) * 100}%` }} />
+            <div className="h-full bg-brand-500" style={{ width: `${(progress ?? 0) * 100}%` }} />
           </div>
           <p className="mt-1 text-xs text-slate-400">{Math.round((progress ?? 0) * 100)}% sent. Keep this page open.</p>
         </div>
@@ -275,7 +275,7 @@ function MarkPitch({ url, points, marks, frame, disabled, onFrame, onMarks, onBr
     <fieldset disabled={disabled} className="flex flex-col gap-3">
       <legend className="sr-only">Mark the pitch</legend>
       <p className="text-sm text-slate-300">
-        {frame ? <>Click on the picture: <strong className="text-sky-300">{point.label}</strong>{point.required ? "" : " (optional)"}</> : "Opening the video..."}
+        {frame ? <>Click on the picture: <strong className="text-white">{point.label}</strong>{point.required ? "" : " (optional)"}</> : "Opening the video..."}
       </p>
       <div className="max-h-[75vh] overflow-auto rounded-lg border border-slate-800 bg-black" tabIndex={0} aria-label="Video picture">
         <div className="relative" style={{ width: `${zoom * 100}%` }}>
@@ -303,9 +303,9 @@ function MarkPitch({ url, points, marks, frame, disabled, onFrame, onMarks, onBr
               onClick={place}
             >
               {points.filter((p) => marks[p.key]).map((p) => (
-                <g key={p.key} stroke={p.key === current ? "#38bdf8" : "#fbbf24"} strokeWidth={dot / 2} fill="none">
+                <g key={p.key} stroke={p.key === current ? "#ff3b48" : "#ffffff"} strokeWidth={dot / 2} fill="none">
                   <circle cx={marks[p.key][0]} cy={marks[p.key][1]} r={dot * 2} />
-                  <circle cx={marks[p.key][0]} cy={marks[p.key][1]} r={dot / 3} fill="currentColor" className={p.key === current ? "text-sky-400" : "text-amber-400"} stroke="none" />
+                  <circle cx={marks[p.key][0]} cy={marks[p.key][1]} r={dot / 3} fill="currentColor" className={p.key === current ? "text-[#ff3b48]" : "text-white"} stroke="none" />
                   <title>{p.label}</title>
                 </g>
               ))}
@@ -348,7 +348,7 @@ function MarkPitch({ url, points, marks, frame, disabled, onFrame, onMarks, onBr
                     aria-pressed={p.key === current}
                     className={cx(
                       "min-h-11 rounded-lg border px-3 py-1.5 text-start text-xs",
-                      p.key === current ? "border-sky-400 bg-sky-500/15 text-sky-200" : "border-slate-700 text-slate-300",
+                      p.key === current ? "border-brand-500 bg-brand-500/15 text-white" : "border-slate-700 text-slate-300",
                     )}
                   >
                     {marks[p.key] ? "✓ " : ""}{p.label}{p.required ? "" : " (optional)"}
@@ -381,7 +381,7 @@ function PointMap({ points, marks, current }: { points: PitchPoint[]; marks: Mar
           cx={p.x * W}
           cy={p.y * H}
           r={p.key === current ? 13 : 7}
-          fill={p.key === current ? "#38bdf8" : marks[p.key] ? "#fbbf24" : "#475569"}
+          fill={p.key === current ? "#ff3b48" : marks[p.key] ? "#ffffff" : "#5a5a62"}
         />
       ))}
     </svg>

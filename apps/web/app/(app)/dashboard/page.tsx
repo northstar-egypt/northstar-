@@ -17,6 +17,7 @@
  * Nothing on it is computed here: strengths, flags and the plan are the API's.
  */
 
+import { Hero } from "@/components/brand";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -28,11 +29,9 @@ import {
   ErrorState,
   SectionTitle,
   Skeleton,
-  Stat,
   Table,
   Td,
-  Th,
-} from "@/components/ui";
+  Th, LinkButton } from "@/components/ui";
 import { getMeasuringPlan, getSquad, logMeasurement, writeRefusal, type MeasurementWarning } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { STALE_DAYS, cx, daysLabel, flagsByType, isStale, times } from "@/lib/format";
@@ -92,65 +91,44 @@ export default function DashboardPage() {
   if (loadError) return <ErrorState title="Could not load your squad" onRetry={() => setVersion(v => v + 1)}>{loadError}</ErrorState>;
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className={cx("text-3xl font-bold tracking-tight", coach.text)}>
-            {coach.greeting(user?.fullName?.split(" ")[0] ?? null)}
-          </h1>
-          <p className="mt-1 text-slate-400">{coach.tagline}</p>
-          <p className="text-sm text-slate-500">
-            {user?.organizationName}
-            {rows ? `, ${rows.length} players` : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/compare">
-            <Button variant="ghost">Compare players</Button>
-          </Link>
-          <Link href="/players/import">
-            <Button variant="ghost">Import from spreadsheet</Button>
-          </Link>
-          <Link href="/matches/tag">
-            <Button variant="ghost">Tag a match</Button>
-          </Link>
-          <Link href="/players/new">
-            <Button variant="primary">Add player</Button>
-          </Link>
-        </div>
-      </div>
+    <div className="flex flex-col gap-12">
+      <Hero
+        kit={coach.kit}
+        title={coach.greeting(user?.fullName?.split(" ")[0] ?? null)}
+        lead={coach.tagline}
+        meta={user?.organizationName ? <bdi>{user.organizationName}</bdi> : null}
+        actions={
+          <>
+            <LinkButton href="/players/new" variant="primary">Add player</LinkButton>
+            <LinkButton href="/matches/tag">Tag a match</LinkButton>
+            <LinkButton href="/players/import">Import from spreadsheet</LinkButton>
+            <LinkButton href="/compare">Compare players</LinkButton>
+          </>
+        }
+        figures={
+          rows
+            ? [
+                { label: "in the squad", value: rows.length },
+                { label: "played in the last 90 days", value: rows.filter((r) => r.matchesLast90Days > 0).length },
+                { label: "consent missing", value: counts.consent, tone: counts.consent > 0 ? "mark" : "plain" },
+                // A coach cannot review flags; the federation does (the integrity board).
+                { label: "open flags, reviewed by the federation", value: counts.flagged, tone: counts.flagged > 0 ? "mark" : "plain" },
+              ]
+            : undefined
+        }
+      />
 
       {rows ? (
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid gap-x-14 gap-y-12 md:grid-cols-2">
           <Standouts rows={rows} />
           <Noticed rows={rows} />
         </div>
-      ) : null}
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {rows ? (
-          <>
-            <Stat label="Squad size" value={rows.length} />
-            <Stat
-              label="Played in the last 90 days"
-              value={rows.filter((r) => r.matchesLast90Days > 0).length}
-              hint={`of ${rows.length}`}
-            />
-            <Stat
-              label="Consent missing"
-              value={counts.consent}
-              tone={counts.consent > 0 ? "warn" : "good"}
-            />
-            {/* A coach cannot review flags; the federation does (the integrity board). */}
-            <Stat label="Open flags" value={counts.flagged} hint="reviewed by the federation" />
-          </>
-        ) : (
-          Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[5.5rem]" />)
-        )}
-      </div>
+      ) : (
+        <Skeleton className="h-72" />
+      )}
 
       {rows && (counts.overdue > 0 || counts.consent > 0 || counts.flagged > 0 || counts.readings > 0) ? (
-        <Card className="border-amber-900/50 bg-amber-950/20">
+        <Card>
           <SectionTitle>Needs you first</SectionTitle>
           <div className="flex flex-wrap gap-2">
             {counts.overdue > 0 ? (
@@ -217,7 +195,7 @@ export default function DashboardPage() {
                 <div className="flex items-start justify-between gap-3">
                   <Link
                     href={`/players/${r.player.id}`}
-                    className="font-semibold text-slate-100 hover:text-sky-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
+                    className="font-semibold text-slate-100 hover:text-brand-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400"
                   >
                     <bdi>{r.player.fullName}</bdi>
                   </Link>
@@ -249,13 +227,13 @@ export default function DashboardPage() {
             <tbody>
               {visible.map((r) => (
                 <tr key={r.player.id} className="hover:bg-slate-900/40">
-                  <Td className="w-9">
-                    <Avatar size={28} name={r.player.fullName} />
+                  <Td className="w-14">
+                    <Avatar size={40} name={r.player.fullName} position={r.player.position} tier={r.player.tier} />
                   </Td>
                   <Td>
                     <Link
                       href={`/players/${r.player.id}`}
-                      className="font-semibold text-slate-100 hover:text-sky-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
+                      className="font-semibold text-slate-100 hover:text-brand-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400"
                     >
                       <bdi>{r.player.fullName}</bdi>
                     </Link>
@@ -303,8 +281,8 @@ function StrengthBadge({ row }: { row: SquadRow }) {
     <span
       title={strengthLine(row.strength)}
       className={cx(
-        "inline-flex min-w-[2.5rem] justify-center rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums",
-        p >= 90 ? "bg-emerald-500/20 text-emerald-300" : p >= 70 ? "bg-sky-500/20 text-sky-300" : "bg-slate-700/60 text-slate-300",
+        "display inline-flex min-w-[2.6rem] text-3xl tabular-nums",
+        p >= 90 ? "text-gold" : "text-white",
       )}
     >
       {p}
@@ -369,8 +347,8 @@ function MeasuringDay({ rows, onSaved }: { rows: SquadRow[]; onSaved: () => void
   if (plan === null) return <Skeleton className="h-40" />;
   if (plan === "error") {
     return (
-      <Card className={cx("border-l-4", coach.border)}>
-        <h2 className="text-lg font-semibold">Measuring day</h2>
+      <Card>
+        <h2>Measuring day</h2>
         <p className="mt-1 text-sm text-slate-400">The measuring plan could not be loaded. The squad below is sorted by longest since the last reading.</p>
       </Card>
     );
@@ -384,10 +362,10 @@ function MeasuringDay({ rows, onSaved }: { rows: SquadRow[]; onSaved: () => void
   }
 
   return (
-    <Card className={cx("border-l-4", coach.border)}>
+    <Card>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">Measuring day</h2>
+          <h2>Measuring day</h2>
           <p className="text-sm text-slate-400">
             {planned.length === 0
               ? "Nobody to measure today."
@@ -408,7 +386,7 @@ function MeasuringDay({ rows, onSaved }: { rows: SquadRow[]; onSaved: () => void
                 if (e.key === "Enter") applyCapacity();
               }}
               aria-label="How many players you can measure today"
-              className="w-14 rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-right text-sm tabular-nums text-slate-100"
+              className="w-14 border-0 border-b-2 border-slate-600 bg-slate-900 px-2 py-1 text-right text-sm tabular-nums text-slate-100"
             />
           </label>
           <label className="flex items-center gap-2 text-xs text-slate-400">
@@ -418,7 +396,7 @@ function MeasuringDay({ rows, onSaved }: { rows: SquadRow[]; onSaved: () => void
               value={measuredAt}
               max={today()}
               onChange={(e) => setMeasuredAt(e.target.value)}
-              className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-slate-100"
+              className="border-0 border-b-2 border-slate-600 bg-slate-900 px-2 py-1 text-sm text-slate-100"
             />
           </label>
         </div>
@@ -499,7 +477,7 @@ function MeasureRow({
     <li className="flex flex-col gap-2 py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <Avatar size={36} name={row.player.fullName} />
+          <Avatar size={44} name={row.player.fullName} position={row.player.position} tier={row.player.tier} />
           <div className="min-w-0">
             <Link href={`/players/${row.player.id}`} className="block truncate font-semibold text-slate-100 hover:underline">
               <bdi>{row.player.fullName}</bdi>
@@ -517,7 +495,7 @@ function MeasureRow({
           </div>
         </div>
         {saved != null ? (
-          <span className={cx("text-sm font-semibold tabular-nums", coach.text)}>Saved {saved} cm</span>
+          <span className="font-semibold tabular-nums text-emerald-300">Saved {saved} cm</span>
         ) : (
           <form
             className="flex items-center gap-2"
@@ -536,7 +514,7 @@ function MeasureRow({
                 setProblem(null);
               }}
               aria-label={`Height of ${row.player.fullName} in cm`}
-              className="w-24 rounded-md border border-slate-700 bg-slate-950 px-2 py-1.5 text-right text-sm tabular-nums text-slate-100"
+              className="w-24 border-0 border-b-2 border-slate-600 bg-slate-900 px-2 py-1.5 text-right text-sm tabular-nums text-slate-100"
             />
             <Button type="submit" size="sm" variant="primary" disabled={busy || !height}>
               Save
@@ -545,7 +523,7 @@ function MeasureRow({
         )}
       </div>
       {warnings ? (
-        <div className="rounded-md border border-amber-900/60 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
+        <div className="border-s-4 border-amber-500 bg-slate-900 px-3 py-2 text-xs text-amber-200">
           {warnings.map((w) => (
             <p key={w.metric}>{w.message}</p>
           ))}
@@ -575,7 +553,7 @@ function Standouts({ rows }: { rows: SquadRow[] }) {
     .slice(0, 5);
   return (
     <Card>
-      <h2 className="text-lg font-semibold">Standouts</h2>
+      <h2>Standouts</h2>
       <p className="mb-3 text-xs text-slate-500">
         Each player&apos;s best skill per 90 minutes, against players of the same age and position. The same numbers as
         the profile&apos;s radar.
@@ -583,14 +561,17 @@ function Standouts({ rows }: { rows: SquadRow[] }) {
       {best.length === 0 ? (
         <p className="text-sm text-slate-400">Not enough matches on record yet to compare anyone.</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="sheet">
           {best.map((r) => (
             <li key={r.player.id} className="flex items-start justify-between gap-3">
-              <span className="min-w-0">
-                <Link href={`/players/${r.player.id}`} className="truncate text-slate-200 hover:underline">
-                  <bdi>{r.player.fullName}</bdi>
-                </Link>
-                <span className="block text-xs text-slate-500">{strengthLine(r.strength!)}</span>
+              <span className="flex min-w-0 items-center gap-3.5">
+                <Avatar size={48} name={r.player.fullName} position={r.player.position} tier={r.player.tier} />
+                <span className="min-w-0">
+                  <Link href={`/players/${r.player.id}`} className="block truncate text-lg font-semibold leading-tight text-white hover:underline">
+                    <bdi>{r.player.fullName}</bdi>
+                  </Link>
+                  <span className="block text-sm text-slate-400">{strengthLine(r.strength!)}</span>
+                </span>
               </span>
               <StrengthBadge row={r} />
             </li>
@@ -606,7 +587,7 @@ function Noticed({ rows }: { rows: SquadRow[] }) {
   const standouts = rows.filter((r) => r.flags.some((f) => f.type === "overlooked"));
   return (
     <Card>
-      <h2 className="text-lg font-semibold">What the models noticed</h2>
+      <h2>What the models noticed</h2>
       <p className="mb-3 text-xs text-slate-500">
         Players in the top tenth of the academies on match statistics for their age and position. Height plays no
         part. A claim to check, not a verdict.
@@ -614,7 +595,7 @@ function Noticed({ rows }: { rows: SquadRow[] }) {
       {standouts.length === 0 ? (
         <p className="text-sm text-slate-400">Nobody in your squad is in the top tenth right now.</p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="sheet">
           {standouts.map((r) => (
             <li key={r.player.id} className="flex items-center justify-between gap-3">
               <Link href={`/players/${r.player.id}`} className="min-w-0 truncate text-slate-200 hover:underline">

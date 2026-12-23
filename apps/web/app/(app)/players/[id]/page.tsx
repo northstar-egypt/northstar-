@@ -15,6 +15,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Hero, Shirt, kitFor, shirtText } from "@/components/brand";
 import { AgeCurveCard } from "@/components/age-curve";
 import { CasePanel } from "@/components/case-panel";
 import { PlayerClipsCard } from "@/components/player-clips";
@@ -22,7 +23,7 @@ import { SubmittedSeasonsCard } from "@/components/submitted-seasons";
 import { LogTestDayCard, TestDayCard } from "@/components/test-day";
 import { GrowthChart, PercentileBar, PercentileRangeBar, Pitch, Radar, ShareRange, TennisTable } from "@/components/charts";
 import {
-  Avatar,
+  LinkButton,
   Banner,
   Button,
   Card,
@@ -165,59 +166,46 @@ export default function PlayerProfilePage() {
   const showFlags = data.permissions.canSeeFlags && !isOwnProfile;
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* identity */}
-      <div className="flex flex-wrap items-start gap-4">
-        <Avatar size={72} name={p.fullName} />
-        <div className="flex min-w-[16rem] flex-1 flex-col gap-2">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h1 className="text-2xl font-bold leading-tight tracking-tight"><bdi>{p.fullName}</bdi></h1>
-              <p className="text-sm text-slate-500">
-                {[
-                  data.organizationName,
-                  p.position?.replace(/_/g, " "),
-                  p.tier ? `${p.tier} tier` : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {/* A player on their own record has no search to find someone to compare with. */}
-              <ShortlistButton playerId={p.id} version={caseVersion} onChange={() => setCaseVersion((v) => v + 1)} />
-              {!isOwnProfile ? (
-                <Link href={`/compare?players=${p.id}`}>
-                  <Button variant="ghost">Compare</Button>
-                </Link>
-              ) : null}
-              {data.permissions.canLog ? (
-                <Button onClick={() => setLogging((open) => !open)} aria-expanded={logging}>
-                  Log measurement
-                </Button>
-              ) : null}
-              {data.permissions.canLog && p.primarySport === "football" ? (
-                <Button variant="ghost" onClick={() => setTesting((open) => !open)} aria-expanded={testing}>
-                  Log test day
-                </Button>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            <Chip tone="brand">{data.ageLabel}</Chip>
-            {data.latest.heightCm ? <Chip>{data.latest.heightCm} cm</Chip> : null}
-            {data.latest.weightKg ? <Chip>{data.latest.weightKg} kg</Chip> : null}
-            {p.nationality.map((n) => (
-              <Chip key={n}>{n}</Chip>
-            ))}
-            {p.isEgyptEligible ? <Chip tone="brand">Egypt eligible</Chip> : null}
+    <div className="flex flex-col gap-10">
+      {/* identity: the player's own shirt, on the other kit so it stands out */}
+      <Hero
+        kit={kitFor(p.tier) === "home" ? "away" : "home"}
+        title={p.fullName}
+        meta={[data.organizationName, p.position?.replace(/_/g, " "), p.tier ? `${p.tier} tier` : null].filter(Boolean).join(" · ")}
+        lead={[
+          data.ageLabel,
+          data.latest.heightCm ? `${data.latest.heightCm} cm` : null,
+          data.latest.weightKg ? `${data.latest.weightKg} kg` : null,
+          ...p.nationality,
+        ].filter(Boolean).join(" · ")}
+        aside={<Shirt size={300} kit={kitFor(p.tier)} big={shirtText(p.position, p.fullName)} small={p.fullName.split(" ").at(-1)} className="-mb-9" />}
+        actions={
+          <>
+            {/* A player on their own record has no search to find someone to compare with. */}
+            <ShortlistButton playerId={p.id} version={caseVersion} onChange={() => setCaseVersion((v) => v + 1)} />
+            {!isOwnProfile ? <LinkButton href={`/compare?players=${p.id}`}>Compare</LinkButton> : null}
+            {data.permissions.canLog ? (
+              <Button variant="primary" onClick={() => setLogging((open) => !open)} aria-expanded={logging}>
+                Log measurement
+              </Button>
+            ) : null}
+            {data.permissions.canLog && p.primarySport === "football" ? (
+              <Button onClick={() => setTesting((open) => !open)} aria-expanded={testing}>
+                Log test day
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        {p.isEgyptEligible || p.isMinor ? (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {p.isEgyptEligible ? <Chip>Egypt eligible</Chip> : null}
             {/* Minor status sits here, not in a settings tab. Anyone on this page should know
                 within a second that they are looking at a child's record. */}
             {p.isMinor ? <Chip tone="warn">minor</Chip> : null}
           </div>
-        </div>
-      </div>
+        ) : null}
+      </Hero>
 
       {logging ? (
         <LogMeasurementCard
@@ -274,7 +262,7 @@ export default function PlayerProfilePage() {
       />
 
       {tab === "play" ? (
-        <div id="file-play" role="tabpanel" aria-labelledby="file-play-tab" className="flex flex-col gap-5">
+        <div id="file-play" role="tabpanel" aria-labelledby="file-play-tab" className="flex flex-col gap-12">
       <VerdictCard playerId={playerId} />
 
       {/* written summary, loaded after the profile because a local model takes seconds */}
@@ -310,7 +298,7 @@ export default function PlayerProfilePage() {
         </div>
       ) : null}
       {tab === "similar" ? (
-        <div id="file-similar" role="tabpanel" aria-labelledby="file-similar-tab" className="flex flex-col gap-5">
+        <div id="file-similar" role="tabpanel" aria-labelledby="file-similar-tab" className="flex flex-col gap-12">
       <SimilarCard playerId={playerId} />
 
       {data.player.primarySport === "football" && data.player.tier !== "youth" ? (
@@ -319,7 +307,7 @@ export default function PlayerProfilePage() {
         </div>
       ) : null}
       {tab === "body" ? (
-        <div id="file-body" role="tabpanel" aria-labelledby="file-body-tab" className="flex flex-col gap-5">
+        <div id="file-body" role="tabpanel" aria-labelledby="file-body-tab" className="flex flex-col gap-12">
       <TestDayCard results={data.testDay ?? []} />
       {/* percentiles: a professional with no age-group comparison gets no empty card */}
       {data.percentiles.length || data.percentilesNote ? (
@@ -405,7 +393,7 @@ export default function PlayerProfilePage() {
                   </Stub>
                 </p>
               </div>
-              <p className="rounded-md border border-slate-800 bg-slate-900/60 px-3 py-2 text-xs text-slate-500">
+              <p className="bg-slate-900 px-3 py-2 text-xs text-slate-500">
                 Method: {data.maturity.method}. The ML track has not settled this, so treat the
                 number as a placeholder for a real estimate.
               </p>
@@ -416,13 +404,13 @@ export default function PlayerProfilePage() {
         </div>
       ) : null}
       {tab === "record" ? (
-        <div id="file-record" role="tabpanel" aria-labelledby="file-record-tab" className="flex flex-col gap-5">
+        <div id="file-record" role="tabpanel" aria-labelledby="file-record-tab" className="flex flex-col gap-12">
       {data.mergedRecords?.length ? (
         <MergedRecordsCard records={data.mergedRecords} onUndone={() => setVersion((v) => v + 1)} />
       ) : null}
 
       {/* provenance */}
-      <Card className="bg-slate-900/40">
+      <Card>
         <SectionTitle>Where this data came from</SectionTitle>
         <div className="flex flex-wrap gap-1.5">
           <Chip>{data.provenance.measurementCount} measurements</Chip>
@@ -527,7 +515,7 @@ function WithdrawConsent({
   }
 
   return (
-    <div className="mt-3 flex flex-col gap-2 rounded-md border border-slate-800 bg-slate-950/40 px-3 py-3">
+    <div className="mt-3 flex flex-col gap-2 bg-slate-900 px-3 py-3">
       <Label>Record a consent withdrawal</Label>
       {offered.map((w) => (
         <label key={w.purpose} className="flex items-start gap-2 text-sm">
@@ -539,7 +527,7 @@ function WithdrawConsent({
                 e.target.checked ? [...xs, w.purpose] : xs.filter((x) => x !== w.purpose),
               )
             }
-            className="mt-0.5 h-4 w-4 accent-sky-500"
+            className="mt-0.5 h-4 w-4 accent-brand-500"
           />
           <span>
             {w.label}
@@ -779,7 +767,7 @@ function MergedRecordsCard({
               ) : null}
             </div>
             {undoing === r.id ? (
-              <div className="flex flex-col gap-2 rounded-md border border-slate-800 bg-slate-950/40 px-3 py-3">
+              <div className="flex flex-col gap-2 bg-slate-900 px-3 py-3">
                 <Label>Why undo it</Label>
                 <input
                   aria-label="Why undo the merge"
@@ -849,7 +837,7 @@ function SummaryCard({ playerId }: { playerId: string }) {
 
   if (summary === "loading") {
     return (
-      <Card className="bg-slate-900/70">
+      <Card>
         <SectionTitle>Summary</SectionTitle>
         <Skeleton className="h-12" />
         <p className="mt-2 text-xs text-slate-500">A local model is writing this. The first time, it can take a minute or two, sometimes more.</p>
@@ -862,7 +850,7 @@ function SummaryCard({ playerId }: { playerId: string }) {
   }
 
   return (
-    <Card className="bg-slate-900/70">
+    <Card>
       <SectionTitle>Summary</SectionTitle>
       <p className="text-sm leading-relaxed text-slate-300">{summary.summary}</p>
       <p className="mt-2 text-xs text-slate-500">{summary.note}</p>
@@ -930,7 +918,7 @@ function RadarCard({ playerId }: { playerId: string }) {
             {canAccess(user?.role, "/explore") ? (
               <Link
                 href={`/explore?focus=${encodeURIComponent(playerId)}`}
-                className="mt-2 inline-block text-sm text-sky-300 hover:underline"
+                className="mt-2 inline-block text-sm text-brand-300 hover:underline"
               >
                 See them among all comparable players
               </Link>
@@ -963,7 +951,7 @@ function ShortlistButton({ playerId, version, onChange }: { playerId: string; ve
   if (saved == null) return null;
   return (
     <Button
-      variant={saved ? "ghost" : "default"}
+      variant={saved ? "default" : "primary"}
       disabled={busy}
       aria-pressed={saved}
       onClick={async () => {
@@ -1255,10 +1243,10 @@ function LeagueSeasonsCard({ playerId }: { playerId: string }) {
 }
 
 const SHOT_OUTCOMES: { key: string; label: string; colour: string }[] = [
-  { key: "goal", label: "Goal", colour: "#34d399" },
-  { key: "on_target", label: "Saved", colour: "#38bdf8" },
-  { key: "off_target", label: "Off target", colour: "#94a3b8" },
-  { key: "blocked", label: "Blocked", colour: "#f59e0b" },
+  { key: "goal", label: "Goal", colour: "#f0c75e" },
+  { key: "on_target", label: "Saved", colour: "#e5333d" },
+  { key: "off_target", label: "Off target", colour: "#b9b9be" },
+  { key: "blocked", label: "Blocked", colour: "#3b8fe0" },
 ];
 
 /**
@@ -1293,7 +1281,8 @@ function ShotMapCard({ playerId }: { playerId: string }) {
             id: e.id,
             x: e.x as number,
             y: e.y as number,
-            colour: colour[e.outcome] ?? "#94a3b8",
+            kind: e.outcome,
+            colour: colour[e.outcome] ?? "#b9b9be",
             label: `${shortDate(e.matchDate)}${e.matchLabel ? `, ${e.matchLabel}` : ""}: ${e.outcome.replace("_", " ")}`,
           }))}
         />
@@ -1324,7 +1313,7 @@ function ShotMapCard({ playerId }: { playerId: string }) {
 }
 
 const POINT_OUTCOMES: { type: string; key: string; label: string; colour: string }[] = [
-  { type: "point_won", key: "winner", label: "Winners", colour: "#34d399" },
+  { type: "point_won", key: "winner", label: "Winners", colour: "#1f9e78" },
   { type: "point_won", key: "service_winner", label: "Service winners", colour: "#6ee7b7" },
   { type: "point_won", key: "opponent_error", label: "Opponent's errors", colour: "#a7f3d0" },
   { type: "point_lost", key: "unforced_error", label: "Unforced errors", colour: "#f87171" },
@@ -1397,7 +1386,7 @@ function PointsCard({ playerId }: { playerId: string }) {
               id: e.id,
               x: e.x as number,
               y: e.y as number,
-              colour: e.outcome === "winner" ? "#34d399" : "#f87171",
+              colour: e.outcome === "winner" ? "#1f9e78" : "#f87171",
               label: `${shortDate(e.matchDate)}: ${e.outcome === "winner" ? "winner" : "unforced error"}`,
             }))}
           />
@@ -1450,10 +1439,10 @@ function NextProCard({ playerId }: { playerId: string }) {
             {data.items.map((p) => (
               <li key={p.playerId} className="flex flex-col gap-1 py-2">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <Link href={`/players/${p.playerId}`} className="font-semibold text-slate-100 hover:text-sky-300">
+                  <Link href={`/players/${p.playerId}`} className="font-semibold text-slate-100 hover:text-brand-300">
                     <bdi>{p.fullName}</bdi>
                   </Link>
-                  <span className="text-sm font-semibold tabular-nums text-sky-300">{p.percent}% style match</span>
+                  <span className="text-sm font-semibold tabular-nums text-brand-300">{p.percent}% style match</span>
                 </div>
                 <span className="text-xs text-slate-400">
                   {[p.position, p.ageLabel].filter(Boolean).join(" · ")}
@@ -1498,7 +1487,7 @@ function SimilarCard({ playerId }: { playerId: string }) {
           <ul className="flex flex-col divide-y divide-slate-800">
             {similar.items.map((p) => (
               <li key={p.playerId} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
-                <Link href={`/players/${p.playerId}`} className="font-semibold text-slate-100 hover:text-sky-300">
+                <Link href={`/players/${p.playerId}`} className="font-semibold text-slate-100 hover:text-brand-300">
                   <bdi>{p.fullName}</bdi>
                 </Link>
                 <span className="text-xs text-slate-400">
@@ -1569,7 +1558,7 @@ function OpponentCell({ opponent }: { opponent: Opponent | null | undefined }) {
   const who = !opponent.registered ? (
     <span className="text-slate-500">not on the platform</span>
   ) : opponent.id && opponent.name ? (
-    <Link href={`/players/${opponent.id}`} className="text-sky-300 hover:underline">
+    <Link href={`/players/${opponent.id}`} className="text-brand-300 hover:underline">
       {opponent.name}
     </Link>
   ) : (
@@ -1624,15 +1613,14 @@ function PerformanceCard({ section }: { section: PerformanceSection }) {
       </SectionTitle>
 
       {section.summary.length > 0 ? (
-        <div className="mb-3 flex flex-wrap gap-2">
+        <div className="mb-6 mt-4 flex flex-wrap gap-x-12 gap-y-5">
           {section.summary.map((stat) => (
             <div
               key={stat.key}
-              className="min-w-[7rem] rounded-md border border-slate-800 bg-slate-900/40 px-3 py-2"
             >
               <Label>{stat.label}</Label>
-              <span className="block text-xl font-bold tabular-nums">{formatStat(stat)}</span>
-              <span className="text-[0.7rem] text-slate-500">over {stat.basis} records</span>
+              <span className="display mt-1 block text-5xl tabular-nums text-white">{formatStat(stat)}</span>
+              <span className="text-sm text-slate-500">over {stat.basis} records</span>
             </div>
           ))}
         </div>
@@ -1764,7 +1752,7 @@ function TaggedRateCard({ playerId, sport, gender }: { playerId: string; sport: 
     <Card>
       <SectionTitle
         action={
-          <Link href={`/explore/finishing?sport=${sport}&key=${data.key}&player=${playerId}`} className="text-xs text-sky-300 hover:underline">
+          <Link href={`/explore/finishing?sport=${sport}&key=${data.key}&player=${playerId}`} className="text-xs text-brand-300 hover:underline">
             See everyone
           </Link>
         }

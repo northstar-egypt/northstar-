@@ -84,7 +84,7 @@ Open http://localhost:3000. You land on the login page. Pick a demo role.
 
 ## Run without Docker
 
-Needs Node 20+. From `apps/web`:
+Needs Node 22+. From `apps/web`:
 
 ```bash
 npm install

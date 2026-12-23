@@ -12,14 +12,14 @@
 import { useId } from "react";
 import type { ReportEvidence } from "@/lib/types";
 
-const PITCH_LINE = "#34496b";
+const PITCH_LINE = "#55555d";
 const PITCH_BG_TOP = "#0d1a2e";
 const PITCH_BG_BOTTOM = "#0a1424";
-export const GOAL = "#fbbf24";
-export const CHANCE = "#7dd3fc";
+export const GOAL = "#f0c75e";
+export const CHANCE = "#d9d9de";
 
 /** One colour per area of the report, in the module's order. */
-export const AREA_COLOURS = ["#f59e0b", "#38bdf8", "#a78bfa", "#2dd4bf", "#94a3b8", "#fb7185", "#f472b6", "#a3e635"];
+export const AREA_COLOURS = ["#e5333d", "#3b8fe0", "#1f9e78", "#c98500", "#9085e9", "#d95926"];
 
 /* ------------------------------------------------------------------ percentile pizza */
 
@@ -57,18 +57,18 @@ export function PercentilePizza({ areas }: { areas: { label: string; evidence: R
       {slices.map((s, i) => {
         const a0 = -90 + i * step + gap / 2;
         const a1 = -90 + (i + 1) * step - gap / 2;
-        return <path key={`bg-${s.e.key}`} d={wedge(cx, cy, r0, R, a0, a1)} fill="#111a2c" />;
+        return <path key={`bg-${s.e.key}`} d={wedge(cx, cy, r0, R, a0, a1)} fill="#1a1a1d" />;
       })}
       {[25, 75, 100].map((f) => (
-        <circle key={f} cx={cx} cy={cy} r={at(f)} fill="none" stroke="#22304a" />
+        <circle key={f} cx={cx} cy={cy} r={at(f)} fill="none" stroke="#2e2e34" />
       ))}
-      <circle cx={cx} cy={cy} r={at(50)} fill="none" stroke="#3a4b6b" strokeDasharray="4 4" />
+      <circle cx={cx} cy={cy} r={at(50)} fill="none" stroke="#5a5a62" strokeDasharray="4 4" />
       {slices.map((s, i) => {
         const a0 = -90 + i * step + gap / 2;
         const a1 = -90 + (i + 1) * step - gap / 2;
         return <path key={s.e.key} d={wedge(cx, cy, r0, at(s.e.percentile), a0, a1)} fill={s.colour} fillOpacity={0.9} />;
       })}
-      <circle cx={cx} cy={cy} r={r0 - 4} fill="#0c1322" />
+      <circle cx={cx} cy={cy} r={r0 - 4} fill="#0c0c0e" />
       {slices.map((s, i) => {
         const mid = -90 + (i + 0.5) * step;
         const r = at(s.e.percentile);
@@ -76,7 +76,7 @@ export function PercentilePizza({ areas }: { areas: { label: string; evidence: R
         const [x, y] = arcPoint(cx, cy, inside ? Math.max(r - 15, r0 + 15) : r + 14, mid);
         return (
           <text key={`n-${s.e.key}`} x={x} y={y + 4} textAnchor="middle" fontSize={13} fontWeight={700}
-            fill={inside ? "#0b1220" : "#e6edf7"} fontFamily="var(--font-plex), monospace">
+            fill={inside ? "#0d0d0f" : "#f4f4f5"} fontFamily="var(--font-plex), monospace">
             {s.e.percentile}
           </text>
         );
@@ -87,7 +87,7 @@ export function PercentilePizza({ areas }: { areas: { label: string; evidence: R
         const c = Math.cos((mid * Math.PI) / 180);
         const anchor = Math.abs(c) < 0.25 ? "middle" : c > 0 ? "start" : "end";
         return (
-          <text key={`l-${s.e.key}`} x={x} y={y + 4} textAnchor={anchor} fontSize={13} fill="#c5d1e3">
+          <text key={`l-${s.e.key}`} x={x} y={y + 4} textAnchor={anchor} fontSize={13} fill="#d4d4d9">
             {shortLabel(s.e.label)}
             {s.e.lowReliability ? "*" : ""}
           </text>
@@ -164,7 +164,7 @@ export function ShotMap({ shots }: { shots: ShotMark[] }) {
           stroke={CHANCE} strokeWidth={0.25} />
       ))}
       {goals.map((m, i) => (
-        <circle key={`g${i}`} cx={m.across} cy={m.depth} r={radius(m.xg)} fill={GOAL} stroke="#0b1220" strokeWidth={0.3} />
+        <circle key={`g${i}`} cx={m.across} cy={m.depth} r={radius(m.xg)} fill={GOAL} stroke="#0d0d0f" strokeWidth={0.3} />
       ))}
     </svg>
   );
@@ -227,7 +227,7 @@ export function TouchHeatMap({ grid }: { grid: number[] }) {
           {grid.map((n, i) =>
             n ? (
               <rect key={i} x={(i % 12) * 10} y={Math.floor(i / 12) * 10} width={10} height={10}
-                fill="#f59e0b" fillOpacity={0.04 + (n / max) * 0.86} />
+                fill="#e5333d" fillOpacity={0.04 + (n / max) * 0.86} />
             ) : null,
           )}
         </g>
@@ -247,13 +247,13 @@ export function FinishingLine({ goals, expected, low, high }: { goals: number; e
   return (
     <svg viewBox="0 0 600 112" role="img" className="h-auto w-full"
       aria-label={`Scored ${goals}; expected ${expected}; the usual range is ${low} to ${high}`}>
-      <line x1={30} y1={44} x2={570} y2={44} stroke="#2b3a57" strokeWidth={2} />
+      <line x1={30} y1={44} x2={570} y2={44} stroke="#3c3c43" strokeWidth={2} />
       <rect x={X(low)} y={34} width={X(high) - X(low)} height={20} rx={4} fill={CHANCE} fillOpacity={0.2}
         stroke={CHANCE} strokeOpacity={0.6} />
       <line x1={X(expected)} y1={28} x2={X(expected)} y2={60} stroke={CHANCE} strokeWidth={2} />
-      <circle cx={X(goals)} cy={44} r={9} fill={GOAL} stroke="#0b1220" strokeWidth={2} />
+      <circle cx={X(goals)} cy={44} r={9} fill={GOAL} stroke="#0d0d0f" strokeWidth={2} />
       {ticks.map((t) => (
-        <text key={t} x={X(t)} y={78} textAnchor="middle" fontSize={13} fill="#9fb0c8">{t}</text>
+        <text key={t} x={X(t)} y={78} textAnchor="middle" fontSize={13} fill="#b8b8bf">{t}</text>
       ))}
       <text x={(X(low) + X(high)) / 2} y={20} textAnchor="middle" fontSize={13} fill={CHANCE}>
         usual range {low} to {high}

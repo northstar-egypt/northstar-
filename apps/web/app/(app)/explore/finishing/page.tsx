@@ -82,13 +82,13 @@ export default function FinishingPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight">{analysis?.label ?? "Tagged events"}</h1>
+          <h1>{analysis?.label ?? "Tagged events"}</h1>
           <p className="text-sm text-slate-400">
             Read from the events coaches tag from match video: how often an attempt{" "}
             {analysis ? `${analysis.rateLabel}` : "succeeded"}, by what they recorded about it.
           </p>
         </div>
-        <Link href="/explore" className="text-sm text-sky-300 hover:underline">
+        <Link href="/explore" className="text-sm text-brand-300 hover:underline">
           Back to Explore
         </Link>
       </div>
@@ -222,7 +222,7 @@ export default function FinishingPage() {
                             </span>
                           </div>
                           <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800" aria-hidden>
-                            <div className="h-full bg-sky-500/80" style={{ width: `${v.rate != null ? (v.rate / best) * 100 : 0}%` }} />
+                            <div className="h-full bg-brand-500/80" style={{ width: `${v.rate != null ? (v.rate / best) * 100 : 0}%` }} />
                           </div>
                         </li>
                       ))}
@@ -257,7 +257,7 @@ export default function FinishingPage() {
                   {data.leaders.map((l) => (
                     <tr key={l.playerId}>
                       <Td>
-                        <Link href={`/players/${l.playerId}`} className="text-sky-300 hover:underline" dir="auto">
+                        <Link href={`/players/${l.playerId}`} className="text-brand-300 hover:underline" dir="auto">
                           <bdi>{l.fullName}</bdi>
                         </Link>
                       </Td>

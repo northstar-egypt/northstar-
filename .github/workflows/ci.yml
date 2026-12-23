@@ -26,7 +26,7 @@ concurrency:
 
 env:
   PYTHON_VERSION: "3.11"   # the API image's version (apps/api/Dockerfile)
-  NODE_VERSION: "20"       # the web image's version (apps/web/Dockerfile)
+  NODE_VERSION: "22"       # the web image's version (apps/web/Dockerfile)
   PYTHONIOENCODING: utf-8  # player names are Arabic and some test output prints them
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 

@@ -9,9 +9,12 @@ broken code.
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import pytest
 
@@ -151,3 +154,46 @@ def text_of(page) -> str:
     mistake cost an hour of chasing a bug that did not exist.
     """
     return page.locator("body").inner_text().lower()
+
+
+# ---------------------------------------------------------------------------
+# Names
+# ---------------------------------------------------------------------------
+
+_TABLE = json.loads(
+    (Path(__file__).resolve().parents[2] / "apps/web/lib/english-names.json").read_text(encoding="utf-8")
+)
+_ARABIC = re.compile("[\u0621-\u064a]+(?: +[\u0621-\u064a]+)*")
+
+
+def _plain(text: str) -> str:
+    for a, b in (("أ", "ا"), ("إ", "ا"), ("آ", "ا"), ("ؤ", "و"), ("ى", "ي")):
+        text = text.replace(a, b)
+    return " ".join(text.split())
+
+
+_ENGLISH = {_plain(k): v for k, v in {**_TABLE["words"], **_TABLE["phrases"]}.items()}
+
+
+def english(value):
+    """The names in an API answer as the screens show them (apps/web/lib/english-names.ts)."""
+    if isinstance(value, dict):
+        return {k: v if k in ("fields", "chips") else english(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [english(v) for v in value]
+    if not isinstance(value, str):
+        return value
+
+    def convert(match: re.Match) -> str:
+        words, out, i = _plain(match[0]).split(" "), [], 0
+        while i < len(words):
+            for n in range(min(5, len(words) - i), 0, -1):
+                if spelled := _ENGLISH.get(" ".join(words[i:i + n])):
+                    out.append(spelled)
+                    i += n
+                    break
+            else:
+                return match[0]
+        return " ".join(out)
+
+    return _ARABIC.sub(convert, value)

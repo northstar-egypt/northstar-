@@ -22,9 +22,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Avatar, Button, Card, Chip, inputClass } from "@/components/ui";
 import { askAssistant } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
 import { cx, ordinal } from "@/lib/format";
-import { ROLE_IDENTITY } from "@/lib/roles";
 import type { AssistantAnswer, AssistantBlock } from "@/lib/types";
 
 const EXAMPLES = [
@@ -99,8 +97,6 @@ const FLAG_TAGS = new Set(["overlooked talent", "breakout", "موهبة لم ي�
 const CONFIRMED_TAGS = new Set(["confirmed", "مؤكَّد"]);
 
 export default function AskPage() {
-  const { user } = useAuth();
-  const accent = ROLE_IDENTITY[user?.role ?? "scout"];
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -126,14 +122,14 @@ export default function AskPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className={cx("text-3xl font-bold tracking-tight", accent.text)}>Ask NorthStar</h1>
+        <h1>Ask NorthStar</h1>
         <p className="mt-1 text-slate-400">
           Ask about players in plain words, in English or Arabic. Every answer comes from the platform&apos;s own
           records, and only from players you may open.
         </p>
       </div>
 
-      <Card className={cx("border-l-4", accent.border)}>
+      <Card>
         <form
           className="flex flex-col gap-3 sm:flex-row"
           onSubmit={(e) => {
@@ -154,11 +150,30 @@ export default function AskPage() {
             {busy ? "Thinking..." : "Ask"}
           </Button>
         </form>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {EXAMPLES.map((example) => (
-            <Suggestion key={example} text={example} disabled={busy} onAsk={ask} />
-          ))}
-        </div>
+        {/* Before the first question the examples are the page; after it they step back. */}
+        {entries.length === 0 ? (
+          <ul className="mt-10">
+            {EXAMPLES.map((example) => (
+              <li key={example} className="border-t border-slate-800 last:border-b">
+                <button
+                  type="button"
+                  dir="auto"
+                  disabled={busy}
+                  onClick={() => void ask(example)}
+                  className="w-full py-3.5 text-start text-2xl font-medium text-slate-300 transition-[padding,color,background] duration-200 hover:bg-brand-500 hover:px-5 hover:text-white"
+                >
+                  {example}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {EXAMPLES.map((example) => (
+              <Suggestion key={example} text={example} disabled={busy} onAsk={ask} />
+            ))}
+          </div>
+        )}
       </Card>
 
       {entries.map((entry) => (
@@ -186,7 +201,7 @@ function Suggestion({ text, disabled, onAsk }: { text: string; disabled: boolean
       dir="auto"
       onClick={() => onAsk(text)}
       disabled={disabled}
-      className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:border-sky-500 hover:text-sky-200 disabled:opacity-50"
+      className="min-h-11 border-2 border-slate-700 px-3.5 text-sm text-slate-200 hover:border-white disabled:opacity-50"
     >
       {text}
     </button>
@@ -203,7 +218,7 @@ function Thinking() {
         {[0, 1, 2].map((i) => (
           <span
             key={i}
-            className="h-2 w-2 animate-pulse rounded-full bg-sky-400"
+            className="h-2 w-2 animate-pulse rounded-full bg-brand-400"
             style={{ animationDelay: `${i * 0.2}s` }}
           />
         ))}
@@ -227,7 +242,7 @@ function Answer({ answer, busy, onAsk }: { answer: AssistantAnswer; busy: boolea
         ))}
       </div>
       {answer.notUsed.length > 0 ? (
-        <div className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-200" data-testid="not-used">
+        <div className="border-s-4 border-amber-500 bg-slate-900 px-3 py-2 text-xs text-amber-200" data-testid="not-used">
           <span className="font-semibold">{w.notUsed}</span>
           <ul className="mt-1 list-disc ps-4">
             {answer.notUsed.map((s) => (
@@ -250,7 +265,7 @@ function Answer({ answer, busy, onAsk }: { answer: AssistantAnswer; busy: boolea
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         {answer.link ? (
-          <Link href={answer.link.href} className="text-sky-300 hover:underline">
+          <Link href={answer.link.href} className="text-brand-300 hover:underline">
             {answer.link.label}
           </Link>
         ) : null}
@@ -299,7 +314,7 @@ function tone(percentile: number | null) {
   if (percentile === null) return "bg-slate-600";
   if (percentile >= 70) return "bg-emerald-400";
   if (percentile <= 30) return "bg-amber-400";
-  return "bg-sky-400";
+  return "bg-brand-400";
 }
 
 function PercentileTrack({ percentile }: { percentile: number | null }) {
@@ -368,7 +383,7 @@ function People({ block }: { block: Extract<AssistantBlock, { type: "people" }> 
   return (
     <div className={cx("grid gap-3", block.items.length > 1 && "sm:grid-cols-2")}>
       {block.items.map((p) => (
-        <div key={p.playerId} className="flex gap-3 rounded-lg border border-slate-800 bg-slate-900/50 p-3">
+        <div key={p.playerId} className="flex gap-3 bg-slate-900 p-3">
           <Avatar size={44} name={p.name} />
           <div className="min-w-0 flex-1">
             <div className="truncate">
@@ -403,7 +418,7 @@ function Verdict({ block, w, ar }: { block: Extract<AssistantBlock, { type: "ver
   const recommendation = block.recommendation && ar ? RECOMMENDATION_AR[block.recommendation] ?? block.recommendation : block.recommendation;
   const confidence = ar ? CONFIDENCE_AR[block.confidence] ?? block.confidence : block.confidence;
   return (
-    <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4">
+    <div className="bg-slate-900 p-4">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div>
           <p className="text-xs uppercase tracking-wide text-slate-500">{w.level}</p>
@@ -436,7 +451,7 @@ function Verdict({ block, w, ar }: { block: Extract<AssistantBlock, { type: "ver
       </p>
       <p className="mt-1 text-xs text-slate-500">
         {w.report} {block.context}.{" "}
-        <Link href={`/players/${block.playerId}/report`} className="text-sky-300 hover:underline">
+        <Link href={`/players/${block.playerId}/report`} className="text-brand-300 hover:underline">
           {w.readIt}
         </Link>
       </p>
@@ -520,7 +535,7 @@ function AnswerTable({ answer }: { answer: AssistantAnswer }) {
                   )}
                 >
                   {i === 0 && row.playerId ? (
-                    <Link href={`/players/${row.playerId}`} className="text-sky-300 hover:underline">
+                    <Link href={`/players/${row.playerId}`} className="text-brand-300 hover:underline">
                       <bdi>{cell}</bdi>
                     </Link>
                   ) : (

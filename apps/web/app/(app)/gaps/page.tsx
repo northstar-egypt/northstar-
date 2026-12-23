@@ -71,7 +71,7 @@ export default function GapsPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Team gaps</h1>
+        <h1>Team gaps</h1>
         <p className="text-sm text-slate-400">
           Where a team is weak, and which players are strong exactly there.
         </p>
@@ -278,7 +278,7 @@ function ClubMode({ options, attributes }: { options: GapOptions; attributes: Re
                         {g.players.map((p) => (
                           <tr key={p.playerId}>
                             <Td>
-                              <Link href={`/players/${p.playerId}`} className="text-sky-300 hover:underline">
+                              <Link href={`/players/${p.playerId}`} className="text-brand-300 hover:underline">
                                 <bdi>{p.fullName}</bdi>
                               </Link>
                             </Td>
@@ -367,7 +367,7 @@ function CandidateTable({
         {candidates.map((c) => (
           <tr key={c.playerId}>
             <Td>
-              <Link href={`/players/${c.playerId}`} className="text-sky-300 hover:underline">
+              <Link href={`/players/${c.playerId}`} className="text-brand-300 hover:underline">
                 <bdi>{c.fullName}</bdi>
               </Link>
               {c.position ? <span className="block text-xs text-slate-500">{c.position}</span> : null}

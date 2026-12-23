@@ -21,6 +21,7 @@
  * decides who is calling. `lib/auth.tsx` only asks `/me` who that is.
  */
 
+import { inEnglish, withEnglishNames } from "@/lib/english-names";
 import type {
   CaseList,
   CaseVerdict,
@@ -99,6 +100,11 @@ export class ApiError extends Error {
   }
 }
 
+/** An import preview shows the file as typed, and a question asked in Arabic is answered in Arabic. */
+const keepArabic = (path: string, init: RequestInit): boolean =>
+  /^\/(players|results)\/import/.test(path) ||
+  (path.startsWith("/assistant") && /[\u0621-\u064a]/.test(String(init.body ?? "")));
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
@@ -131,11 +137,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     } catch {
       // A non-JSON error body is not worth a second failure.
     }
-    throw new ApiError(response.status, message, detail);
+    throw new ApiError(response.status, inEnglish(message), detail);
   }
 
   if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  const data = (await response.json()) as T;
+  return keepArabic(path, init) ? data : withEnglishNames(data);
 }
 
 /* ------------------------------------------------------------------ health */
@@ -204,7 +211,9 @@ export async function getDevIdentities(): Promise<DevIdentity[]> {
 
 export async function getSquad(organizationId?: string): Promise<SquadRow[]> {
   const query = organizationId ? `?organization_id=${encodeURIComponent(organizationId)}` : "";
-  return request<SquadRow[]>(`/players${query}`);
+  const rows = await request<SquadRow[]>(`/players${query}`);
+  // The API sorts by the recorded name; sort again by the spelling people see.
+  return rows.sort((a, b) => a.player.fullName.localeCompare(b.player.fullName));
 }
 
 /** Whom the coach should measure today. Without `capacity`, the API's suggestion. */

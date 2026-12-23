@@ -50,7 +50,7 @@ export default function VideoPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Match video</h1>
+        <h1>Match video</h1>
         <p className="text-sm text-slate-400">
           From one fixed camera: where each team stood, how its shape moved, how far and fast every player ran, and where
           the ball went.
@@ -237,7 +237,7 @@ function NameCard({ clip, player, onChange }: {
   }
 
   const problem = error ? <p role="alert" className="mt-2 text-sm text-amber-200">{error}</p> : null;
-  const box = "mt-4 rounded-lg border border-slate-700 p-4";
+  const box = "mt-4 border-t-2 border-slate-700 pt-4";
 
   if (player.name) {
     return (
@@ -247,7 +247,7 @@ function NameCard({ clip, player, onChange }: {
             {player.name.playerId ? (
               <>
                 This is{" "}
-                <Link href={`/players/${player.name.playerId}`} className="font-semibold text-sky-300 hover:underline">
+                <Link href={`/players/${player.name.playerId}`} className="font-semibold text-brand-300 hover:underline">
                   <bdi>{player.name.fullName}</bdi>
                 </Link>
                 {clip.playedOn ? `, ${clip.playedOn}` : ""}.
@@ -319,7 +319,7 @@ function BallSection({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
           value={pct(ball.seenFrames / Math.max(1, ball.searchedFrames))}
           hint={`of the ${ball.searchedFrames} frames searched; it is lost in crowds and in the air`}
         />
-        <div className="flex flex-col gap-1 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+        <div className="flex flex-col gap-1 bg-slate-900 p-4">
           <span className="text-xs font-medium uppercase tracking-wide text-slate-400">Possession</span>
           {ball.possession.length ? (
             <>
@@ -357,7 +357,7 @@ function BallSection({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
       </div>
       <BallReplay clip={clip} ball={ball} />
       {a ? (
-        <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/40 p-4 text-sm text-slate-300">
+        <div className="mt-4 bg-slate-900 p-4 text-sm text-slate-300">
           <div className="mb-2 font-semibold text-slate-100">How far to trust it</div>
           <p className="mb-2 text-xs text-slate-500">Graded against {a.gradedAgainst}: {a.events} events in this clip.</p>
           <ul className="flex flex-col gap-1.5">
@@ -456,15 +456,15 @@ function BallReplay({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
             </marker>
           ))}
         </defs>
-        <rect x={0} y={0} width={W} height={H} fill="#0b1f17" />
+        <rect x={0} y={0} width={W} height={H} fill="#131315" />
         <PitchLines W={W} H={H} m={m} />
         {!whole
           ? pieces.map((piece, i) => (
-              <polyline key={`all-${i}`} points={pts(piece)} fill="none" stroke="#475569" strokeWidth={1} strokeOpacity={0.5} />
+              <polyline key={`all-${i}`} points={pts(piece)} fill="none" stroke="#77777f" strokeWidth={1} strokeOpacity={0.5} />
             ))
           : null}
         {trail.map((piece, i) => (
-          <polyline key={`trail-${i}`} points={pts(piece)} fill="none" stroke="#f8fafc" strokeWidth={whole ? 1.5 : 2.5} strokeOpacity={whole ? 0.55 : 0.9} />
+          <polyline key={`trail-${i}`} points={pts(piece)} fill="none" stroke="#ffffff" strokeWidth={whole ? 1.5 : 2.5} strokeOpacity={whole ? 0.55 : 0.9} />
         ))}
         {passes.map((p, i) => (
           <line
@@ -481,7 +481,7 @@ function BallReplay({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
             <title>{`${p.complete ? "Pass" : "Turnover"} by ${teamName(p.team)} at ${p.t.toFixed(1)} s`}</title>
           </line>
         ))}
-        {!whole && now && seen ? <circle cx={now[1] * m} cy={now[2] * m} r={7} fill="#f8fafc" stroke="#0f172a" strokeWidth={2} /> : null}
+        {!whole && now && seen ? <circle cx={now[1] * m} cy={now[2] * m} r={7} fill="#ffffff" stroke="#151517" strokeWidth={2} /> : null}
       </svg>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <button
@@ -504,7 +504,7 @@ function BallReplay({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
             setPlaying(false);
             setT(Number(e.target.value));
           }}
-          className="min-w-40 flex-1 accent-sky-400"
+          className="min-w-40 flex-1 accent-brand-400"
           aria-label="Time in the clip"
         />
         <span className="w-28 text-end text-sm tabular-nums text-slate-400">
@@ -528,9 +528,9 @@ function BallReplay({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
 /* ------------------------------------------------------------------ team shape */
 
 const SHAPE_COLOURS: Record<string, string> = {
-  width: "#38bdf8",
-  depth: "#a78bfa",
-  compactness: "#34d399",
+  width: "#e5333d",
+  depth: "#9085e9",
+  compactness: "#1f9e78",
   line_height: "#f59e0b",
 };
 
@@ -558,7 +558,7 @@ function TeamShape({ team, fields }: { team: VideoTeam; fields: VideoField[] }) 
         {fields.map((f) => (
           <div key={f.key}>
             <div className="text-xs text-slate-400">
-              <span className="me-1 inline-block h-2 w-2 rounded-full" style={{ background: SHAPE_COLOURS[f.key] ?? "#94a3b8" }} />
+              <span className="me-1 inline-block h-2 w-2 rounded-full" style={{ background: SHAPE_COLOURS[f.key] ?? "#b9b9be" }} />
               {f.title}
             </div>
             <div className="text-lg font-semibold tabular-nums text-slate-100">
@@ -571,19 +571,19 @@ function TeamShape({ team, fields }: { team: VideoTeam; fields: VideoField[] }) 
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`${teamName(team.team)} shape over time`}>
           {[0, 0.5, 1].map((f) => (
             <g key={f}>
-              <line x1={pad.l} x2={W - pad.r} y1={y(top * f)} y2={y(top * f)} stroke="#1e293b" />
-              <text x={pad.l - 4} y={y(top * f) + 3} textAnchor="end" fontSize={10} fill="#64748b">
+              <line x1={pad.l} x2={W - pad.r} y1={y(top * f)} y2={y(top * f)} stroke="#232327" />
+              <text x={pad.l - 4} y={y(top * f) + 3} textAnchor="end" fontSize={10} fill="#98989f">
                 {Math.round(top * f)}
               </text>
             </g>
           ))}
-          <text x={pad.l} y={H - 4} fontSize={10} fill="#64748b">{`${Math.round(t0)} s`}</text>
-          <text x={W - pad.r} y={H - 4} fontSize={10} fill="#64748b" textAnchor="end">{`${Math.round(t1)} s`}</text>
+          <text x={pad.l} y={H - 4} fontSize={10} fill="#98989f">{`${Math.round(t0)} s`}</text>
+          <text x={W - pad.r} y={H - 4} fontSize={10} fill="#98989f" textAnchor="end">{`${Math.round(t1)} s`}</text>
           {fields.map((f) => (
             <polyline
               key={f.key}
               fill="none"
-              stroke={SHAPE_COLOURS[f.key] ?? "#94a3b8"}
+              stroke={SHAPE_COLOURS[f.key] ?? "#b9b9be"}
               strokeWidth={2}
               points={points.map((p) => `${x(p.t)},${y(Number(p[camel(f.key)]))}`).join(" ")}
             >
@@ -630,7 +630,7 @@ function PhysicalTable({
             <Th key={f.key} className="text-end">
               <button
                 type="button"
-                className={cx("hover:text-slate-200", sortKey === f.key && "text-sky-300")}
+                className={cx("hover:text-slate-200", sortKey === f.key && "text-brand-300")}
                 onClick={() => setSortKey(f.key)}
                 aria-pressed={sortKey === f.key}
               >
@@ -645,7 +645,7 @@ function PhysicalTable({
         {rows.map((p) => (
           <tr
             key={p.track}
-            className={cx("cursor-pointer hover:bg-slate-800/40", p.track === selected && "bg-sky-950/40")}
+            className={cx("cursor-pointer hover:bg-slate-800/40", p.track === selected && "bg-brand-950/40")}
             onClick={() => onPick(p.track)}
           >
             <Td className="whitespace-nowrap">

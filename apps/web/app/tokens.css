@@ -1,13 +1,15 @@
-/* NorthStar's shared visual contract. Verified by scripts/design-review.mjs. */
+/* NorthStar's shared visual contract. Verified by scripts/check-contrast.mjs. */
 :root {
-  --canvas: #080e19;
-  --surface: #111c2e;
-  --surface-raised: #17253a;
-  --line: #33445e;
-  --ink: #f1f5f9;
-  --ink-muted: #b0bfd2;
-  --ink-subtle: #94a7c0;
-  --brand: #7dd3fc;
+  --canvas: #0a0a0b;
+  --surface: #161618;
+  --surface-raised: #202023;
+  --line: #3f3f46;
+  --ink: #ffffff;
+  --ink-muted: #b4b4bb;
+  --ink-subtle: #9a9aa2;
+  --brand: #e0162b;
+  --brand-ink: #ff8e97;
+  --gold: #f0c75e;
   --positive: #6ee7b7;
   --attention: #fcd34d;
   --critical: #fda4af;
@@ -18,10 +20,10 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
   --space-7: 3rem;
-  --radius-control: .625rem;
-  --radius-panel: 1rem;
-  --shadow-panel: 0 12px 32px rgb(0 0 0 / .12), inset 0 1px rgb(255 255 255 / .035);
-  --type-caption: .75rem;
-  --type-body: .9375rem;
-  --type-title: clamp(1.75rem, 3vw, 2.25rem);
+  /* The lean of the lettering. Buttons, bars and dividers lean with it. */
+  --lean: -11deg;
+  --type-caption: .8125rem;
+  --type-body: 1rem;
+  --type-section: 1.625rem;
+  --type-title: clamp(2.5rem, 5.4vw, 4.25rem);
 }

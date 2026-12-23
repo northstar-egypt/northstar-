@@ -71,7 +71,7 @@ export function CasePanel({ playerId, version, onOpened }: {
     return (
       <Card as="section" className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-semibold">Nobody at <bdi>{data.organization}</bdi> is scouting this player</h2>
+          <h2>Nobody at <bdi>{data.organization}</bdi> is scouting this player</h2>
           <p className="text-sm text-slate-400">Start a case to share match reports and a decision with your colleagues.</p>
           {error ? <p role="alert" className="mt-1 text-sm text-amber-200">{error}</p> : null}
         </div>
@@ -111,7 +111,7 @@ export function CasePanel({ playerId, version, onOpened }: {
     <Card as="section">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">The case</h2>
+          <h2>The case</h2>
           <p className="text-sm text-slate-400">
             {nextLine(c)} Shared by the scouts of <bdi>{data.organization}</bdi>.
           </p>
@@ -169,7 +169,7 @@ export function CasePanel({ playerId, version, onOpened }: {
 
       <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div>
-          <h3 className="mb-2 text-sm font-semibold text-slate-300">What happened</h3>
+          <h3 className="mb-2">What happened</h3>
           <ol className="flex flex-col gap-4 border-s border-slate-700 ps-4">
             {[...c.entries].reverse().map((e) => <Entry key={e.id} entry={e} />)}
             <li>
@@ -181,7 +181,7 @@ export function CasePanel({ playerId, version, onOpened }: {
           </ol>
         </div>
         <div>
-          <h3 className="mb-2 text-sm font-semibold text-slate-300">Questions about the record</h3>
+          <h3 className="mb-2">Questions about the record</h3>
           <ul className="flex flex-col gap-3">
             {c.checks.map((k) => (
               <li key={k.key}>
@@ -252,7 +252,7 @@ function ReportForm({ playerId, busy, onSave, onCancel }: {
 
   return (
     <form
-      className="mt-4 flex flex-col gap-3 rounded-lg border border-slate-700 p-4"
+      className="mt-4 flex flex-col gap-3 border-t-2 border-slate-700 pt-4"
       onSubmit={(e) => {
         e.preventDefault();
         onSave({ watchedOn, matchLabel: matchLabel.trim() || null, rating: Number(rating), body });
@@ -264,7 +264,7 @@ function ReportForm({ playerId, busy, onSave, onCancel }: {
           <ul className="flex flex-col gap-2">
             {clips.map((k) => (
               <li key={`${k.videoId}-${k.player.track}`} className="flex flex-wrap items-center gap-3 text-sm">
-                <Link href={`/video?clip=${k.videoId}&track=${k.player.track}`} target="_blank" className="text-sky-300 hover:underline">
+                <Link href={`/video?clip=${k.videoId}&track=${k.player.track}`} target="_blank" className="text-brand-300 hover:underline">
                   <bdi>{k.title}</bdi>, {k.playedOn}<span className="sr-only"> (opens in a new tab)</span>
                 </Link>
                 <Button
@@ -321,7 +321,7 @@ function DecisionForm({ busy, open, missing, onSave, onCancel }: {
   const [reason, setReason] = useState("");
   return (
     <form
-      className="mt-4 flex flex-col gap-3 rounded-lg border border-slate-700 p-4"
+      className="mt-4 flex flex-col gap-3 border-t-2 border-slate-700 pt-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (verdict) onSave(verdict, reason);
@@ -342,8 +342,8 @@ function DecisionForm({ busy, open, missing, onSave, onCancel }: {
             key={v}
             className={cx(
               "flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-4 text-sm font-semibold",
-              "focus-within:outline focus-within:outline-2 focus-within:outline-sky-400",
-              verdict === v ? "border-sky-300 bg-sky-300/10 text-slate-100" : "border-slate-700 text-slate-300 hover:bg-slate-800",
+              "focus-within:outline focus-within:outline-2 focus-within:outline-brand-400",
+              verdict === v ? "border-brand-300 bg-brand-300/10 text-slate-100" : "border-slate-700 text-slate-300 hover:bg-slate-800",
             )}
           >
             <input type="radio" name="verdict" required checked={verdict === v} onChange={() => setVerdict(v)} />

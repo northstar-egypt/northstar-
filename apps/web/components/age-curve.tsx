@@ -137,38 +137,38 @@ function Chart({ data }: { data: PlayerAgeCurve }) {
     >
       {ticks.map((t) => (
         <g key={t}>
-          <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="#1e293b" />
-          <text x={PAD.left - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#64748b">
+          <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="#232327" />
+          <text x={PAD.left - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#98989f">
             {pct(t)}
           </text>
         </g>
       ))}
       {curve.ages.map((a) => (
-        <text key={a} x={x(a)} y={H - 12} textAnchor="middle" fontSize="11" fill="#64748b">
+        <text key={a} x={x(a)} y={H - 12} textAnchor="middle" fontSize="11" fill="#98989f">
           {a}
         </text>
       ))}
       {data.directionOnlyFrom < a1 ? (
-        <rect x={lateX} y={PAD.top} width={W - PAD.right - lateX} height={H - PAD.top - PAD.bottom} fill="#0f172a" opacity="0.6" />
+        <rect x={lateX} y={PAD.top} width={W - PAD.right - lateX} height={H - PAD.top - PAD.bottom} fill="#151517" opacity="0.6" />
       ) : null}
-      <polygon points={band} fill="#38bdf8" opacity="0.15" />
+      <polygon points={band} fill="#e5333d" opacity="0.15" />
       <polyline
         points={curve.ages.map((a, k) => `${x(a)},${y(curve.level[k])}`).join(" ")}
         fill="none"
-        stroke="#38bdf8"
+        stroke="#e5333d"
         strokeWidth="2.5"
       />
       {i >= 0 ? (
         <g>
-          <line x1={x(data.age!)} x2={x(data.age!)} y1={PAD.top} y2={H - PAD.bottom} stroke="#fbbf24" strokeDasharray="3 4" />
-          <circle cx={x(data.age!)} cy={y(curve.level[i])} r="5" fill="#fbbf24" />
+          <line x1={x(data.age!)} x2={x(data.age!)} y1={PAD.top} y2={H - PAD.bottom} stroke="#f0c75e" strokeDasharray="3 4" />
+          <circle cx={x(data.age!)} cy={y(curve.level[i])} r="5" fill="#f0c75e" />
           <text
             x={x(data.age!)}
             y={PAD.top + 10}
             textAnchor={x(data.age!) > W - 120 ? "end" : "start"}
             dx={x(data.age!) > W - 120 ? -6 : 6}
             fontSize="11"
-            fill="#fcd34d"
+            fill="#f0c75e"
           >
             his age
           </text>
