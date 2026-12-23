@@ -15,7 +15,7 @@ app/
   layout.tsx            root layout, wraps everything in AuthProvider
   page.tsx              landing page
   login/                sign in, and the demo role picker
-  story/                "the ones we'd have let go", the late-bloomer story screen
+  story/                "the ones worth waiting for", the late-bloomer story screen
   (app)/                every signed in screen, shares nav and the role redirect
     dashboard/          coach home: the squad, measuring day, what the models noticed
     scout/              scout home and shortlist

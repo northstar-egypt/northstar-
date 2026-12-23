@@ -5,8 +5,8 @@ export default function WatchPage() {
     <CaseWorklist
       step="watch"
       title="To watch"
-      intro="Players who need a match report before anyone can judge them."
-      empty="Nobody is waiting to be watched."
+      intro="Players to see in action next. Your match report opens the way to a decision."
+      empty="Everyone has been watched. Time to find someone new."
     />
   );
 }

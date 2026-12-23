@@ -29,10 +29,10 @@ import type { UserRole } from "@/lib/types";
 import { LayoutDirection } from "@/components/layout-direction";
 
 const DEMO: { role: UserRole; label: string; blurb: string }[] = [
-  { role: "coach", label: "Coach", blurb: "Logs and edits their own squad" },
-  { role: "scout", label: "Scout", blurb: "Searches across scope, cannot edit" },
-  { role: "federation", label: "Federation", blurb: "National oversight and the integrity queue" },
-  { role: "player", label: "Player", blurb: "Sees only their own profile" },
+  { role: "coach", label: "Coach", blurb: "Logs matches and builds up their squad" },
+  { role: "scout", label: "Scout", blurb: "Finds talent, watches it and decides" },
+  { role: "federation", label: "Federation", blurb: "Sees talent across the whole country" },
+  { role: "player", label: "Player", blurb: "Follows their own progress" },
 ];
 
 export default function LoginPage() {

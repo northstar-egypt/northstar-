@@ -270,7 +270,7 @@ export default function MapPage() {
             <span className="text-slate-500">
               {OURS === FAIR
                 ? "visits as many governorates as the days allow, then goes where it expects the most future pros"
-                : "goes wherever future pros are cheapest to reach, even if far governorates get no visit"}
+                : "goes wherever the most future pros can be reached for the days"}
             </span>
           </div>
 
@@ -326,7 +326,7 @@ export default function MapPage() {
             big={`${Math.round((100 * ours.seen) / Math.max(1, perfect.seen))}%`}
             tone="text-white"
             title="of what perfect knowledge would see"
-            detail={`a plan that knew who makes it would see ${one(perfect.seen)}; nobody can, which is why it is the ceiling`}
+            detail={`the best possible plan would see ${one(perfect.seen)}`}
           />
         </section>
 

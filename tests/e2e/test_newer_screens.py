@@ -75,7 +75,7 @@ def test_the_match_video_screen_shows_the_clips_or_says_none_is_loaded(sign_in, 
         assert page.locator("main table tbody tr").count() == len(first["players"])
         body = text_of(page)
         if first.get("accuracy") is None:
-            assert "not graded" in body
+            assert "accuracy not measured" in body
         else:
             assert percent(first["accuracy"]["idf1"]) in body
             assert percent(first["accuracy"]["recall"]) in body

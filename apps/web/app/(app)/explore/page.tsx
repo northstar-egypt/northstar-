@@ -318,7 +318,7 @@ const AGES: { label: string; from?: number; to?: number }[] = [
 /** How strongly two statistics go together, in words. The number is printed beside it. */
 function together(r: number): string {
   const size = Math.abs(r);
-  if (size < 0.2) return "Hardly related: being good at one says little about the other";
+  if (size < 0.2) return "Separate skills: a player can be strong at either one";
   const word = size < 0.5 ? "Loosely related" : "Closely related";
   return r > 0 ? `${word}: they rise together` : `${word}: as one rises the other falls`;
 }
@@ -553,7 +553,7 @@ function LeaderBoards({ leaders }: { leaders: Leaders }) {
               </SectionTitle>
               {b.median == null ? (
                 <p className="text-sm text-slate-500">
-                  No leaders: too few players have this on record, or they all have the same value.
+                  Leaders appear once more players have this on record.
                 </p>
               ) : (
                 <>
@@ -564,7 +564,7 @@ function LeaderBoards({ leaders }: { leaders: Leaders }) {
                     <p className="text-sm text-slate-500">
                       {leaders.region
                         ? `None of them is at a club in ${GOVERNORATE_PATHS[leaders.region]?.name ?? leaders.region} and yours to open.`
-                        : "None of them are players you may open."}
+                        : "These leaders are outside the players you have access to."}
                     </p>
                   ) : (
                     <ol className="flex flex-col gap-3 text-sm">

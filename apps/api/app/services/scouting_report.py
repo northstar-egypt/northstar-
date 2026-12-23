@@ -80,7 +80,7 @@ def _case(spec, rep: reports.Report, finishing: sustainability.Finishing) -> lis
         detail = "; ".join(f"{e.label} {_ordinal(e.percentile)} percentile" for e in weakest.evidence)
         lines.append({
             "kind": "weakness",
-            "headline": f"{weakest.label} is the weakest area the role needs.",
+            "headline": f"{weakest.label} is the area to improve.",
             "detail": detail + ".",
         })
     if finishing.verdict == "above":
@@ -100,7 +100,7 @@ def _case(spec, rep: reports.Report, finishing: sustainability.Finishing) -> lis
     if rep.confidence == "low":
         lines.append({
             "kind": "caution",
-            "headline": "Few minutes behind this.",
+            "headline": "Early days: worth another look with more minutes.",
             "detail": f"{rep.minutes} minutes in {rep.competition} {rep.season}: a low-confidence report.",
         })
     return lines

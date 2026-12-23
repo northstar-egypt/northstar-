@@ -793,7 +793,7 @@ def _answer_leaders(db: Session, caller: Caller, reading: Reading, ar: bool = Fa
             )
         if not board["leaders"]:
             if board["median"] is None:
-                reason = _say(ar, "too few players have it on record, or they all have the same value. Try "
+                reason = _say(ar, "leaders appear once more players have this on record. Try "
                                   "a wider age range or every position",
                               "عدد قليل جدًا من اللاعبين لديهم بيانات فيها، أو كلهم بنفس القيمة. جرّب مدى أعمار "
                               "أوسع أو كل المراكز")
@@ -1192,16 +1192,16 @@ def _answer_breakouts(db: Session, caller: Caller, reading: Reading, ar: bool = 
     return _result(
         _say(ar,
              f"Players aged 18 to 23 whose share of their team's chances clearly rose in {season} on "
-             "the season before, strongest first. A claim to check, not a verdict.",
+             "the season before, strongest first. Go and watch them next.",
              f"لاعبون من 18 إلى 23 سنة ارتفع نصيبهم من فرص فريقهم بوضوح في {season} عن الموسم السابق، الأقوى "
-             "أولًا. ادعاء يُتحقق منه، لا حكم."),
+             "أولًا. شاهدوهم في الملعب."),
         columns=_say(ar, "Player|Club|Age|Why", "اللاعب|النادي|العمر|السبب").split("|"),
         rows=[
             {"player_id": b["playerId"], "cells": [b["fullName"], b["club"] or "", _age(b["ageLabel"], ar), why(b)]}
             for b in found
         ],
         link=link,
-        note=_say(ar, "How often the breakout detector is right is in ml/README.md, \"Pro tier\".",
+        note=_say(ar, "How this list is tested: ml/README.md, \"Pro tier\".",
                   "مدى صحة كاشف الطفرات منشور في ml/README.md، قسم «Pro tier»."),
         blocks=[{
             "type": "people", "title": None,
@@ -1239,15 +1239,15 @@ def _answer_overlooked(db: Session, caller: Caller, reading: Reading, ar: bool =
     return _result(
         _say(ar,
              "Academy players who stand out on match statistics for their age and position and are on "
-             "nobody's shortlist, best first. Height plays no part. A claim to check, not a verdict.",
+             "nobody's shortlist, best first. Height plays no part. Go and watch them next.",
              "لاعبو أكاديميات يتميزون في إحصائيات المباريات بالنسبة لسنهم ومركزهم وليسوا في قائمة أي كشاف، "
-             "الأفضل أولًا. الطول لا يدخل في الحساب. ادعاء يُتحقق منه، لا حكم."),
+             "الأفضل أولًا. الطول لا يدخل في الحساب. شاهدوهم في الملعب."),
         columns=_say(ar, "Player|Club|Age|Why", "اللاعب|النادي|العمر|السبب").split("|"),
         rows=[
             {"player_id": f["playerId"], "cells": [f["fullName"], f["club"] or "", _age(f["ageLabel"], ar), why(f)]}
             for f in found
         ],
-        note=_say(ar, "How often this list is right is in ml/README.md, \"Overlooked talent\".",
+        note=_say(ar, "How this list is tested: ml/README.md, \"Overlooked talent\".",
                   "مدى صحة هذه القائمة منشور في ml/README.md، قسم «Overlooked talent»."),
         blocks=[{
             "type": "people", "title": None,

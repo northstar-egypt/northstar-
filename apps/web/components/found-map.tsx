@@ -62,7 +62,7 @@ export function FoundMap() {
           <span className="display block text-7xl text-[color:#f6dc97] tabular-nums">{seen(PLAN)}</span>
           <span className="block leading-snug">
             future professionals seen in {DAYS} scout-days. Visiting every governorate in turn sees {seen(OTHER)}, out
-            of {all}. One simulated country, not real players.
+            of {all}. From a simulated country.
           </span>
         </figcaption>
       ) : null}

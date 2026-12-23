@@ -238,7 +238,7 @@ export default function ScoutingReportPage() {
             ) : (
               <p className="text-slate-300">{report.summary}</p>
             )}
-            <p className="text-xs text-slate-500">Each line is read from the numbers below. A claim to check, not a decision.</p>
+            <p className="text-xs text-slate-500">Every line comes from the numbers below.</p>
           </div>
         </div>
       </section>
@@ -295,7 +295,7 @@ export default function ScoutingReportPage() {
             ))}
             <p className="text-xs text-slate-500">
               The line on each bar is the group&apos;s middle.
-              {anyStarred ? " * Repeats poorly from one half season to the next: weigh it less." : ""} Graded areas are the
+              {anyStarred ? " * Changes a lot during a season, so give it less weight." : ""} Graded areas are the
               ones this position is judged on.
             </p>
           </div>
@@ -372,7 +372,7 @@ export default function ScoutingReportPage() {
             <span className="text-xs text-slate-400">{report.groupLabel.toLowerCase()} with 900+ minutes</span>
           </div>
           {report.similar.length === 0 ? (
-            <p className="text-sm text-slate-400">Not enough comparable seasons to say.</p>
+            <p className="text-sm text-slate-400">Similar players appear once more comparable seasons are on record.</p>
           ) : (
             <ul className="flex flex-col">
               {report.similar.map((s) => (
@@ -395,11 +395,9 @@ export default function ScoutingReportPage() {
             </ul>
           )}
           <p className="text-xs text-slate-500">
-            Alike in style, not level: the same statistics per 90, compared after scaling each across the group. Real
-            players are compared only with real players. Tested on half seasons: a player&apos;s own other half is
-            among the five closest 43% of the time, against 3% by chance.
+            Players with the closest style, on the same statistics per 90. Level can differ. Tested on half seasons: a player&apos;s own other half is among the five closest 43% of the time, against 3% by chance.
             {report.group === "centre_backs"
-              ? " Centre backs are the weakest group (21%): their defensive statistics vary a lot from match to match, so weigh this list least."
+              ? " For centre backs it is 21%, because defending varies more from match to match, so rely more on watching them."
               : ""}
           </p>
         </section>
@@ -431,8 +429,8 @@ export default function ScoutingReportPage() {
             {finishing.low != null && finishing.high != null
               ? finishing.verdict === "in line"
                 ? `Within the range ordinary finishing gives (${finishing.low} to ${finishing.high}).`
-                : `${finishing.verdict === "above" ? "Above" : "Below"} the range ordinary finishing gives (${finishing.low} to ${finishing.high}, 10th to 90th percentile), which mostly does not last.`
-              : "Too few chances to judge the finishing."}
+                : `${finishing.verdict === "above" ? "Above" : "Below"} the range ordinary finishing gives (${finishing.low} to ${finishing.high}, 10th to 90th percentile). Finishing like this usually moves back toward average.`
+              : "A few more chances and we can judge the finishing."}
           </p>
         </section>
       </div>
@@ -472,12 +470,12 @@ export default function ScoutingReportPage() {
             </table>
           </div>
           {report.seasons.some((s) => !s.gradable) ? (
-            <p className="text-xs text-slate-500">Seasons under 450 minutes are listed but too short to grade.</p>
+            <p className="text-xs text-slate-500">A season is graded from 450 minutes.</p>
           ) : null}
         </section>
 
-        <section aria-label="What this data cannot see" className={cx(panel, "flex flex-col gap-3 pt-4")}>
-          <h2>What this data cannot see</h2>
+        <section aria-label="What to find out next" className={cx(panel, "flex flex-col gap-3 pt-4")}>
+          <h2>What to find out next</h2>
           <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-300">
             {report.notInData.map((n) => (
               <li key={n}>{n}</li>

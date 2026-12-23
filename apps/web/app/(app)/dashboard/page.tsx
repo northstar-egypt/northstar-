@@ -157,8 +157,7 @@ export default function DashboardPage() {
           </div>
           {filter === "readings" ? (
             <p className="mt-3 max-w-2xl text-xs text-slate-400">
-              The check that a recorded age is right needs a growth rate, and a growth rate needs
-              several height readings. Measure these players now and every few months.
+              A few height readings, some months apart, show how a player is growing and confirm the recorded age. Start with these players.
             </p>
           ) : null}
         </Card>
@@ -184,7 +183,7 @@ export default function DashboardPage() {
             ))}
           </div>
         ) : visible.length === 0 ? (
-          <Empty>Nothing here. That is a good state, not a bug.</Empty>
+          <Empty>All clear. Nothing needs you here.</Empty>
         ) : (
           <>
           {/* Phones: one card per player, so the flags are on screen without swiping a table
@@ -402,12 +401,10 @@ function MeasuringDay({ rows, onSaved }: { rows: SquadRow[]; onSaved: () => void
         </div>
       </div>
       <p className="mb-2 text-xs text-slate-500">
-        Chosen by NorthStar&apos;s measuring plan: young, small and under-measured players first, and
-        nobody left more than six months without a reading. In the backtest it caught more late
-        bloomers than measuring the longest-waiting first, for the same number of readings.{" "}
+        Picked by NorthStar&apos;s measuring plan: young, small and under-measured players first, and everyone at least every six months. In testing it caught more late bloomers than going by the longest wait.{" "}
         {plan.suggested > 0 ? `${plan.suggested} a session measures everyone about every three months.` : null}
         {plan.withoutConsent > 0
-          ? ` ${plan.withoutConsent} ${plan.withoutConsent === 1 ? "player is" : "players are"} not planned: analytics consent is not in effect.`
+          ? ` ${plan.withoutConsent} ${plan.withoutConsent === 1 ? "player is" : "players are"} waiting for analytics consent.`
           : null}
       </p>
       <ul className="flex flex-col divide-y divide-slate-800">
@@ -559,7 +556,7 @@ function Standouts({ rows }: { rows: SquadRow[] }) {
         the profile&apos;s radar.
       </p>
       {best.length === 0 ? (
-        <p className="text-sm text-slate-400">Not enough matches on record yet to compare anyone.</p>
+        <p className="text-sm text-slate-400">Log a few more matches and your standouts appear here.</p>
       ) : (
         <ul className="sheet">
           {best.map((r) => (
@@ -587,13 +584,12 @@ function Noticed({ rows }: { rows: SquadRow[] }) {
   const standouts = rows.filter((r) => r.flags.some((f) => f.type === "overlooked"));
   return (
     <Card>
-      <h2>What the models noticed</h2>
+      <h2>Worth a second look</h2>
       <p className="mb-3 text-xs text-slate-500">
-        Players in the top tenth of the academies on match statistics for their age and position. Height plays no
-        part. A claim to check, not a verdict.
+        Players in the top tenth of all academies for their age and position, on match performance alone.
       </p>
       {standouts.length === 0 ? (
-        <p className="text-sm text-slate-400">Nobody in your squad is in the top tenth right now.</p>
+        <p className="text-sm text-slate-400">Nobody in the top tenth right now. Every match you log updates this.</p>
       ) : (
         <ul className="sheet">
           {standouts.map((r) => (

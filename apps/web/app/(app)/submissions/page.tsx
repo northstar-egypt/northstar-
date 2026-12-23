@@ -579,16 +579,14 @@ function Review({ submission: s, onDone }: { submission: Submission; onDone: () 
           </div>
         ))}
         <p className="text-xs text-slate-500">
-          The probability is the identity engine&apos;s. On real records it has not been graded (decision 0010), so read the
-          evidence, not just the number.
+          The percentage is an estimate that has not been tested on real records yet, so go by the evidence beside it.
         </p>
       </div>
 
       {s.status === "awaiting_consent" ? (
         <div className="mt-5 rounded-lg border border-amber-900/70 p-3">
           <p className="text-sm text-amber-200">
-            Waiting for the sign-up consent form{s.isMinor ? ", signed by a named guardian" : ""}. Nothing else can happen
-            until it is recorded.
+            Waiting for the sign-up consent form{s.isMinor ? ", signed by a named guardian" : ""}. Once it is recorded, the review continues.
           </p>
           {s.isMinor ? (
             <Field label="Guardian who signed">

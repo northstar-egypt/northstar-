@@ -54,12 +54,10 @@ const WORDS = {
     report: "Scouting report:",
     readIt: "Read it",
     rules:
-      "Question read by fixed rules, because the local model is not running or is switched off on this machine. " +
-      "The rules read fewer phrasings than the model; if the reading above is wrong, rephrase or use the link " +
-      "to set the filters by hand. The answer and every number in it come from the platform's own records.",
+      "Read with NorthStar's own rules. If the reading above is off, rephrase it or open the link to set the filters " +
+      "yourself. Every number comes straight from the platform's records.",
     model: (m: string | null) =>
-      `Question read by a local model (${m}). The answer and every number in it come from the platform's own ` +
-      "records, not from the model.",
+      `Read by a local model (${m}). Every number comes straight from the platform's records.`,
   },
   ar: {
     read: "كيف فُهم السؤال:",

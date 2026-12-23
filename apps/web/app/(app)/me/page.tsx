@@ -184,8 +184,7 @@ export default function PlayerHomePage() {
           <SectionTitle>How you are growing</SectionTitle>
           <GrowthChart series={profile.growth} />
           <p className="mt-2 text-sm text-slate-400">
-            Everyone grows on their own timetable. Being shorter than others your age says nothing about how good you
-            will be.
+            Everyone grows on their own timetable, and what counts is how you play.
           </p>
         </Card>
       ) : null}

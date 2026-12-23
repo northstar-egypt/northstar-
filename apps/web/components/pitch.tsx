@@ -100,7 +100,7 @@ export function Pitch({
       </svg>
       <figcaption className="mt-1.5 text-xs text-slate-500">
         {role
-          ? `Graded as one of the ${groupLabel.toLowerCase()}, who play ${role.where}. The role's zone, not a map of this player's touches: there is no event data.`
+          ? `Graded as one of the ${groupLabel.toLowerCase()}, who play ${role.where}. Shaded: the usual zone for the role.`
           : `Graded as one of the ${groupLabel.toLowerCase()}.`}
       </figcaption>
     </figure>

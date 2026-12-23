@@ -59,7 +59,7 @@ function Strip({ metric: m, league, clubId }: { metric: Metric; league: LeagueCl
         <p className="font-semibold leading-tight text-white">{m.label}</p>
         <p className="text-xs text-slate-500">
           {m.weak ? <span className="font-semibold text-amber-400">Weak spot. </span> : null}
-          {m.bottomUnstable ? "Bottom third, but it barely repeats, so not treated as a weakness. " : null}
+          {m.bottomUnstable ? "Bottom third, but it changes a lot, so not counted as a weak spot. " : null}
           {m.better === "lower" ? "Lower is better" : null}
         </p>
       </div>
@@ -393,7 +393,7 @@ export function CandidatePlot({ candidates, x, y, narrow }: {
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#e5333d]" />plays in Egypt</span>
         {points.some((p) => p.c.abroad) ? <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#3b8fe0]" />plays abroad</span> : null}
         <span>The shaded corner is the top quarter on both.</span>
-        <span>Each percentile is in the player&apos;s own league, so it does not say one league is stronger.</span>
+        <span>Each percentile is within the player&apos;s own league.</span>
       </figcaption>
     </figure>
   );

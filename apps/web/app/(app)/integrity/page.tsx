@@ -259,12 +259,12 @@ export default function IntegrityPage() {
                 {selected.confidence != null ? (
                   <Chip
                     tone={TONE[selected.type]}
-                    title="The model's own number. Converting it to a word would lose the feedback the ML track needs."
+                    title="How sure the model is, from 0 to 1."
                   >
                     confidence {selected.confidence.toFixed(2)}
                   </Chip>
                 ) : (
-                  <Chip title="This rule gives a reason, not a probability, so there is no score to show.">
+                  <Chip title="Raised by a rule. The reason is below.">
                     rule, no score
                   </Chip>
                 )}
@@ -347,7 +347,7 @@ export default function IntegrityPage() {
                     className={inputClass}
                   />
                   <span className="text-xs text-slate-500">
-                    Required. A decision without a reason is a lost training signal.
+                    Required. Your reason helps the next reviewer and improves the checks.
                   </span>
                 </div>
 
@@ -401,8 +401,7 @@ export default function IntegrityPage() {
                 </tbody>
               </Table>
               <p className="mt-2 text-xs text-slate-500">
-                Visible so two reviewers do not work the same flag, and so a decision can be
-                revisited later with its context intact.
+                Everyone on the review team sees the same history.
               </p>
             </Card>
           </div>

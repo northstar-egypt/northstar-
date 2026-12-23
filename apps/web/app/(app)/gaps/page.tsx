@@ -40,7 +40,7 @@ function formatValue(value: number | null, percent: boolean): string {
 function AttributeHeader({ attribute }: { attribute: Attribute | undefined }) {
   if (!attribute) return null;
   return (
-    <span title={attribute.lowReliability ? "Repeats poorly from one half season to the next: weigh it less." : undefined}>
+    <span title={attribute.lowReliability ? "Changes a lot during a season, so give it less weight." : undefined}>
       {attribute.label}
       {attribute.lowReliability ? " *" : ""}
     </span>
@@ -76,7 +76,7 @@ export default function GapsPage() {
         error ? null : <Skeleton className="h-40" />
       ) : options.clubs.length === 0 ? (
         <Card>
-          <p className="text-sm text-slate-500">No team seasons on record yet, so there is nothing to compare.</p>
+          <p className="text-sm text-slate-500">Clubs appear here once a team season is on record.</p>
         </Card>
       ) : mode === "club" ? (
         <ClubMode options={options} attributes={attributes} />
@@ -87,12 +87,8 @@ export default function GapsPage() {
       <div hidden id={mode === "club" ? "national-analysis" : "club-analysis"} role="tabpanel" aria-labelledby={`${mode === "club" ? "national-analysis" : "club-analysis"}-tab`} />
       {options ? (
         <p className="text-xs text-slate-500">
-          A player is ranked only with {options.minMinutes} minutes or more in the season, among at least{" "}
-          {options.minCohort} players of the same position group in the same league and season. That minimum comes
-          from checking how well each statistic from one half of a season agrees with the other half. Statistics
-          marked * agree least, so weigh them less. In a league with basic player data only, players are ranked on
-          talent estimates instead, from {options.basicMinMinutes} minutes among at least {options.basicMinPeers} players.
-          A list is a starting point for a scout, not a recommendation.
+          A player is ranked with {options.minMinutes} minutes or more in the season, among at least{" "}
+          {options.minCohort} players of the same position group in the same league and season. Statistics marked * change most during a season, so give them less weight. In a league with basic player data, players are ranked on talent estimates, from {options.basicMinMinutes} minutes among at least {options.basicMinPeers} players. Use the list to choose who to watch next.
         </p>
       ) : null}
     </div>
@@ -185,12 +181,7 @@ function ClubMode({ options, attributes }: { options: GapOptions; attributes: Re
         <>
           {data.basic ? (
             <Banner tone="info" title="Basic player data">
-              This league&apos;s player seasons are basic: appearances, minutes, goals, assists and cards, with no shots,
-              passes or defensive actions. So players are compared on non-penalty goals and assists per 90 only, as talent
-              estimates: their own record pulled towards their position group&apos;s, less as their minutes grow, the
-              same numbers as on their profile. A player is ranked from {data.minMinutes} minutes, among at least{" "}
-              {options.basicMinPeers} players of the same position group, league and season. Only a weakness in making
-              chances proposes players; nothing in this data answers the others.
+              This league records appearances, minutes, goals, assists and cards. Players are compared on non-penalty goals and assists per 90, as the talent estimates on their profile: their own record blended with their position group&apos;s, and more their own as minutes grow. Ranked from {data.minMinutes} minutes, among at least{" "} {options.basicMinPeers} players of the same position group, league and season. Player suggestions here cover chance creation.
             </Banner>
           ) : null}
           <Card>
@@ -237,9 +228,7 @@ function Summary({ data }: { data: ClubGaps }) {
             <span className="text-slate-400">of {data.strength.of} by strength</span>
           </p>
           <p className="mt-2 text-sm text-slate-400">
-            {data.strength.xgFor.toFixed(2)} xG made and {data.strength.xgAgainst.toFixed(2)} allowed a game. Ratings like
-            this predicted second-half results better than base rates on real Premier League seasons, but not as well as
-            the bookmakers.
+            {data.strength.xgFor.toFixed(2)} xG made and {data.strength.xgAgainst.toFixed(2)} allowed a game. On real Premier League seasons, ratings like this predicted second-half results better than base rates, though bookmakers did better still.
           </p>
         </div>
       ) : null}
@@ -247,7 +236,7 @@ function Summary({ data }: { data: ClubGaps }) {
         <div>
           <dt className="text-slate-400">Weak spots</dt>
           <dd className={weak.length ? "font-semibold text-amber-400" : "text-white"}>
-            {weak.length ? weak.map((m) => m.label).join(", ") : "None: not in the bottom third on any statistic steady enough to act on"}
+            {weak.length ? weak.map((m) => m.label).join(", ") : "None. Above the bottom third on every steady statistic"}
           </dd>
         </div>
         {best ? (
@@ -289,15 +278,14 @@ function Positions({ data, attributes, minPeers }: { data: ClubGaps; attributes:
           </p>
           {unanswered.map((m) => (
             <p key={m.key} className="mt-2 text-sm text-slate-400">
-              <span className="font-semibold text-amber-400">{m.label}:</span> {m.noPlayerLink ?? "no player statistic is linked to this."}
+              <span className="font-semibold text-amber-400">{m.label}:</span> {m.noPlayerLink ?? "look at this one as a team."}
             </p>
           ))}
         </div>
         <div className="min-w-0">
           <h3 className="mb-1">{group.label} now</h3>
           <p className="mb-3 text-xs text-slate-500">
-            Percentiles among {group.population} ranked {group.label.toLowerCase()} in the league. * repeats poorly, weigh
-            it less.
+            Percentiles among {group.population} ranked {group.label.toLowerCase()} in the league. * changes a lot during a season, so give it less weight.
           </p>
           <Squad group={group} attributes={attributes} />
         </div>
@@ -396,7 +384,7 @@ function NeedTable({
   return (
     <div>
       {need.candidates.length === 0 ? (
-        <p className="text-sm text-slate-500">No player of this group could be ranked.</p>
+        <p className="text-sm text-slate-500">Nobody in this group has enough minutes to rank yet.</p>
       ) : (
         <CandidateTable candidates={need.candidates} need={need} attributes={attributes} reference={reference} ranked />
       )}
@@ -404,8 +392,8 @@ function NeedTable({
         <div className="mt-3">
           <p className="mb-1 text-xs text-slate-400">
             {need.basic
-              ? `Not ranked: their league has too few players of this group on record (${minPeers} are needed) to estimate their rates. Their seasons are on their profile.`
-              : "Not ranked: their league has too few players of this group on record to place them, so their numbers are shown as they are. Do not compare them with the percentiles above."}
+              ? `Also worth a look. Their league needs ${minPeers} players of this group on record before we rank them; their seasons are on their profile.`
+              : "Also worth a look. Their league has few players of this group on record, so these are their actual numbers, not percentiles."}
           </p>
           <CandidateTable candidates={need.unranked} need={need} attributes={attributes} ranked={false} />
         </div>
@@ -513,9 +501,7 @@ function NationalMode({ options, attributes }: { options: GapOptions; attributes
       <Card>
         <SectionTitle>What the national team needs</SectionTitle>
         <p className="mb-3 text-sm text-slate-400">
-          A national team plays too few matches for its own statistics to say where it is weak, so name the need: a
-          position group and the statistics that matter. Every Egypt-eligible player with a league season is
-          considered, at home and abroad, each ranked only among players of their own league.
+          Name the need: a position group and the statistics that matter. NorthStar searches every Egypt-eligible player with a league season, at home and abroad, and ranks each one within their own league.
         </p>
         <div className="grid gap-3 sm:grid-cols-[minmax(0,14rem)_1fr]">
           <Field label="Position group">
@@ -568,9 +554,7 @@ function NationalMode({ options, attributes }: { options: GapOptions; attributes
         </div>
         {spec.basic ? (
           <p className="mt-3 text-xs text-slate-400">
-            This group is for players whose league publishes basic seasons only (goals, assists, minutes, cards), as
-            FootyStats, the Egyptian league&apos;s source, does. They are ranked on talent estimates, the numbers on their
-            profile, from{" "}
+            For players in leagues that publish goals, assists, minutes and cards, like the Egyptian league. They are ranked on the talent estimates from their profile, from{" "}
             {options.basicMinMinutes} minutes among at least {options.basicMinPeers} players of their own league. Players
             with full data are found through the groups above.
           </p>

@@ -20,7 +20,7 @@ import { LinkButton, Skeleton } from "@/components/ui";
 const STEPS = [
   { word: "Find", body: "Search every academy in Arabic or English, or start from the position a team is short of." },
   { word: "Watch", body: "Go to the match, or open the video. Everyone's reports land in one file for the player." },
-  { word: "Check", body: "Their numbers against players of the same age and position, and any doubt about the record." },
+  { word: "Check", body: "Their numbers against players of the same age and position, and any question about the record settled." },
   { word: "Decide", body: "Sign, keep watching or pass, with the reasons kept for whoever asks next year." },
 ];
 
@@ -102,17 +102,16 @@ export default function Home() {
       <section className="kit kit-away">
         <div className="mx-auto grid max-w-7xl gap-x-16 gap-y-14 px-4 py-20 sm:px-8 md:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
           <div>
-            <h2 className="text-6xl sm:text-8xl">If we don&apos;t know, we say so</h2>
+            <h2 className="text-6xl sm:text-8xl">Every player gets a fair look</h2>
             <p className="mt-6 max-w-xl text-xl leading-snug">
-              A forecast comes with its range or not at all. A ranking from too few players is left out. Every model is
-              marked against an answer key, and the bad marks are published with the good ones.
+              Big club or small town, every player is measured against others of the same age and position. You see the
+              evidence behind every name, so when you back a player, you can show why.
             </p>
           </div>
           <div className="self-end">
             <h2 className="text-4xl">Football and table tennis</h2>
             <p className="mt-3 text-lg leading-snug">
-              Both run on the same engine. A sport is a file of definitions, so adding a third is a change of settings,
-              not a rebuild.
+              Two sports on one platform, with room for the next. Every athlete gets the same fair record, whatever they play.
             </p>
           </div>
         </div>
@@ -121,10 +120,9 @@ export default function Home() {
 
       <footer className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-10 gap-y-4 px-4 py-10 text-slate-400 sm:px-8">
         <p className="max-w-xl">
-          A graduation project. Youth records are synthetic. Professional data uses FootyStats and StatsBomb test
-          sources.
+          A graduation project. Youth players are made up. Professional data: FootyStats and StatsBomb test sources.
         </p>
-        <Link href="/story" className="text-brand-300">The ones we&apos;d have let go</Link>
+        <Link href="/story" className="text-brand-300">The ones worth waiting for</Link>
       </footer>
     </main>
   );

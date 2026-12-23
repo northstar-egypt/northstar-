@@ -54,7 +54,7 @@ on the synthetic league (see "What to do next").
 
 **Application**
 
-- A home screen per role (coach, scout, player, federation), the "ones we'd have let go" story
+- A home screen per role (coach, scout, player, federation), the "ones worth waiting for" story
   screen and a landing page.
 - The scout's four steps, Find, Watch, Check and Decide: one shared case per player and
   organisation, with match reports, open questions about the record, and decisions with reasons
