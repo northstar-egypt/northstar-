@@ -717,12 +717,17 @@ def _coverage_by_governorate(db: Session, sport: str) -> tuple[list[dict], int]:
 
     A player counts where they play now (an affiliation with no end date). A governorate with
     no tracked players is listed with 0: that is the gap the federation is looking for, and
-    leaving it out would hide it. Ordered by players per million, highest first. Also returns
-    how many players are at an Egyptian club with no governorate set, so they are not
-    silently missing from the panel.
+    leaving it out would hide it. Ordered by how many players, then by population, so the largest
+    governorates nobody covers head the empty ones. Not by players per million: one club in a
+    governorate of 400,000 would then outrank Cairo. Also returns how many players are at an
+    Egyptian club with no governorate set, so they are not silently missing from the panel.
     """
     current = (
-        select(Organization.region, func.count(func.distinct(PlayerOrganization.player_id)))
+        select(
+            Organization.region,
+            func.count(func.distinct(PlayerOrganization.player_id)),
+            func.count(func.distinct(Organization.id)),
+        )
         .join(PlayerOrganization, PlayerOrganization.organization_id == Organization.id)
         .join(Player, Player.id == PlayerOrganization.player_id)
         .where(PlayerOrganization.end_date.is_(None))
@@ -731,19 +736,20 @@ def _coverage_by_governorate(db: Session, sport: str) -> tuple[list[dict], int]:
         .where(Organization.country == "EG")
         .group_by(Organization.region)
     )
-    counts = dict(db.execute(current).all())
-    unplaced = counts.pop(None, 0)
+    counts = {region: (players, clubs) for region, players, clubs in db.execute(current).all()}
+    unplaced = counts.pop(None, (0, 0))[0]
     rows = [
         {
             "code": g.code,
             "region": g.name,
             "region_ar": g.name_ar,
-            "players": counts.get(g.code, 0),
+            "players": counts.get(g.code, (0, 0))[0],
+            "clubs": counts.get(g.code, (0, 0))[1],
             "population_m": round(g.population / 1_000_000, 2),
         }
         for g in regions.GOVERNORATES.values()
     ]
-    rows.sort(key=lambda r: (-r["players"] / r["population_m"], r["region"]))
+    rows.sort(key=lambda r: (-r["players"], -r["population_m"], r["region"]))
     return rows, unplaced
 
 

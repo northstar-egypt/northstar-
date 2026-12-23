@@ -145,12 +145,29 @@ class ClubStrengthOut(CamelModel):
     xg_against: float
 
 
+class LeagueClubOut(CamelModel):
+    """One club of the league season, for drawing where a club stands among the others."""
+
+    id: str
+    name: str
+    strength: ClubStrengthOut | None = None
+    # By statistic key, as in `profile`. Null when the season does not hold it.
+    values: dict[str, float | None]
+
+
+class ClubSeasonOut(ClubStrengthOut):
+    season: str
+
+
 class ClubGapsOut(CamelModel):
     club: GapClubRefOut
     strength: ClubStrengthOut | None = None
     # The league has basic player seasons only, so the basic config was used.
     basic: bool = False
     profile: list[ProfileMetricOut]
+    league: list[LeagueClubOut] = []
+    # The club's strength in each season on record in this league, oldest first.
+    history: list[ClubSeasonOut] = []
     coverage: list[CoverageOut]
     min_minutes: int
 

@@ -770,6 +770,8 @@ class RegionRowOut(CamelModel):
     region: str
     region_ar: str
     players: int
+    # How many clubs those players are at: one club can be a governorate's whole count.
+    clubs: int = 0
     # Millions, from app/regions.py (an estimate; see its source note).
     population_m: float
 
@@ -896,8 +898,25 @@ class ScatterPointOut(CamelModel):
     full_name: str
     position: str | None = None
     age_label: str
+    tier: str | None = None
+    # Their club now, null for a player at none.
+    club: str | None = None
     x: float
     y: float
+    # Every statistic of the group this player has on record: the value, and the percentile among
+    # the whole group (higher is better). A statistic with too few players has no percentile.
+    values: dict[str, float] = {}
+    percentiles: dict[str, int] = {}
+
+
+class DistributionOut(CamelModel):
+    """How the whole group spreads on one statistic, in equal steps from `low` to `high`."""
+
+    key: str
+    low: float
+    high: float
+    median: float
+    counts: list[int]
 
 
 class ScatterMediansOut(CamelModel):
@@ -922,6 +941,10 @@ class ScatterOut(CamelModel):
     points: list[ScatterPointOut] = []
     # Null when the group has fewer than cohort.MIN_COHORT players.
     medians: ScatterMediansOut | None = None
+    # One per statistic with enough players in the group; counts only, nobody is identified.
+    distributions: list[DistributionOut] = []
+    # Rank correlation of the two statistics over the whole group, -1 to 1. Null when small.
+    relation: float | None = None
     total: int = 0
     population: str
     focus: uuid.UUID | None = None

@@ -327,6 +327,10 @@ def test_oversight_lists_every_governorate_and_counts_a_clubs_players_in_its_own
     before, body = coverage()
     assert len(before) == 27 and len(set(before)) == 27
     assert all(r["populationM"] > 0 and r["regionAr"] for r in body["byRegion"])
+    # Most players first, and the largest of the empty governorates before the smaller ones.
+    order = [(-r["players"], -r["populationM"]) for r in body["byRegion"]]
+    assert order == sorted(order)
+    assert all((r["clubs"] > 0) == (r["players"] > 0) for r in body["byRegion"])
     unplaced_before = body["playersWithoutGovernorate"]
 
     academy = world["orgs"]["a"]
