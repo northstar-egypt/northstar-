@@ -272,13 +272,13 @@ Scanned on a local copy of main at `379e7b5`. Only the copy was tested.
 
 ### Accepted findings
 
-- **`starlette-via-fastapi`** (closed). Starlette was held below 0.47 by FastAPI 0.115. The
-  API is now on FastAPI 0.168 and Starlette 1.10, and the full API suite gave the same result
-  before and after (1331 passed, 5 skipped, on main after #185). One behaviour stays, because it is how every web
-  framework does it: the redirect for a missing or extra trailing slash puts the request's
-  `Host` header in its `Location`. A browser only sends its own host, so this matters only if a
-  shared cache in front of the API stores a redirect built from someone else's request. A
-  reverse proxy that answers only for NorthStar's own host name closes it
+- **`starlette-via-fastapi`** (closed). Starlette was held below 0.47 by FastAPI 0.115. The API
+  is now on FastAPI 0.168 and Starlette 1.10, and the full API suite gave the same result before
+  and after (1331 passed, 5 skipped, on main after #185). One behaviour stays, because it is how
+  every web framework does it: the redirect for a missing or extra trailing slash puts the
+  request's `Host` header in its `Location`. A browser only sends its own host, so this matters
+  only if a shared cache in front of the API stores a redirect built from someone else's
+  request. A reverse proxy that answers only for NorthStar's own host name closes it
   (`docs/deployment-checklist.md`, "Answer only for NorthStar's own host name at the reverse
   proxy").
 - **`pillow-via-fastembed`**. fastembed 0.7 caps Pillow below 12, and every fix is in 12.1.1
