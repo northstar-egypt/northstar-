@@ -14,6 +14,11 @@ team's centre), centre, and defensive-line height (metres from the team's own go
 deepest outfield player). Keepers are left out of shape; officials are left out of everything.
 Distances are measured at the searched frame rate (5 a second by default); see the README for
 how much that loses against 25.
+
+With `--ball` (ball.py's output) the report also gets a `ball` block for the screen: the ball's
+path, each team's share of the moments the ball was at a player's feet, and the passes. With
+`--ball-events` it is graded against the clip's annotated events (evaluate_ball.py), so the
+screen can say how far to trust it.
 """
 
 from __future__ import annotations
@@ -221,6 +226,31 @@ def report(tracks: dict[int, Series], step: float, min_seconds: float = 30.0) ->
             "step_seconds": step, "players": players, "teams": teams}
 
 
+def ball_block(found: dict, model: str, fps: float = 25.0) -> dict:
+    """ball.py's output, cut down to what the match video screen draws. Times are seconds from
+    the clip's start; positions are pitch metres. Possession share counts the time each team's
+    players had the ball at their feet (a touch lasts from first to last moment, plus one frame
+    step), out of the time anyone had it."""
+    frames = sorted(b["frame"] for b in found["ball"])
+    step = float(np.median(np.diff(frames))) / fps if len(frames) > 1 else 0.2
+    held: dict[int, float] = defaultdict(float)
+    for t in found["touches"]:
+        if t["team"] >= 0:
+            held[t["team"]] += (t["last_frame"] - t["first_frame"]) / fps + step
+    total = sum(held.values())
+    return {
+        "model": model,
+        "sure_passes_only": bool(found.get("sure_passes_only", False)),
+        "searched_frames": found["frames"],
+        "seen_frames": found["ball_seen"],
+        "path": [[round(b["frame"] / fps, 2), round(b["x_m"], 1), round(b["y_m"], 1)] for b in found["ball"]],
+        "possession": [{"team": k, "share": round(v / total, 3)} for k, v in sorted(held.items())] if total else [],
+        "passes": [{"t": round(p["frame"] / fps, 2), "team": p["team"], "complete": p["complete"],
+                    "from_xy": list(p["from_xy"]), "to_xy": list(p["to_xy"])}
+                   for p in found["passes"] if p["team"] >= 0],
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--tracks", required=True, type=Path)
@@ -228,6 +258,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--truth", type=Path, default=None,
                         help="hand-drawn boxes (MOT) for this clip: adds the measured accuracy")
+    parser.add_argument("--ball", type=Path, default=None, help="ball.py's output for the same tracks")
+    parser.add_argument("--ball-model", default="", help="which ball detector made it, shown on the screen")
+    parser.add_argument("--ball-events", type=Path, default=None,
+                        help="SoccerTrack's annotated events for this match: grades the ball block")
+    parser.add_argument("--ball-track", type=Path, default=None, help="SoccerTrack's ball track for this half")
+    parser.add_argument("--half", type=int, default=1)
+    parser.add_argument("--start", type=int, default=9000, help="the clip's first frame in the half")
     args = parser.parse_args(argv)
     with args.tracks.open(encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
@@ -252,6 +289,21 @@ def main(argv: list[str] | None = None) -> int:
             "top_speed_error_median_ms": round(stats["top_speed_error_median_ms"], 2),
             "line_height_error_median_m": round(stats["line_height_error_median_m"], 2),
         }
+    if args.ball:
+        found = json.loads(args.ball.read_text(encoding="utf-8"))
+        out["ball"] = ball_block(found, args.ball_model)
+        if args.ball_events and args.ball_track:
+            from ml.vision.evaluate_ball import grade as grade_ball
+            from ml.vision.evaluate_ball import read_ball_track, window_events
+
+            last = max(int(r["frame"]) for r in rows) + 1
+            events = window_events(json.loads(args.ball_events.read_text(encoding="utf-8")), args.half, args.start, last)
+            g = grade_ball(found, rows, events, read_ball_track(args.ball_track), args.start)
+            out["ball"]["accuracy"] = {
+                "graded_against": "the events annotated for this match (passes, dribbles, tackles and so on)",
+                **{k: g[k] for k in ("events", "ball_seen_at_events", "ball_error_median_m", "possession_team_right",
+                                     "true_passes", "our_passes", "matched", "precision", "recall")},
+            }
     args.out.write_text(json.dumps(out), encoding="utf-8")
     print({t["team"]: t["metrics"] for t in out["teams"]}, len(out["players"]), "players")
     return 0

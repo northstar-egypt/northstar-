@@ -116,7 +116,7 @@ local dev; without it the profile shows no summary and says why.
 Its second use is the Ask screen (`apps/api/app/services/assistant.py`). There a smaller model
 (`qwen2.5:3b`) only reads the question into a fixed form: best in a group, one player, players
 like one player, or a comparison, with the sport, position, ages, statistic and names it
-mentions. Ages, this season's breakouts and the late bloomers are recognised by fixed rules,
+mentions. Ages, this season's breakouts and the overlooked talent are recognised by fixed rules,
 which were more reliable than teaching them to a small model. The API then answers that form with the same
 services the other screens use, as the person asking, and draws the result as cards and bars
 with questions to ask next. No word or number of the answer is written by the model. How often
@@ -130,7 +130,7 @@ the LLM. All read and write policy lives here, not in the frontend.
 ### Web app (`apps/web`, Next.js)
 Responsive, mobile-first for coach logging. Role-based screens: login, coach dashboard,
 add/edit player, the player profile page (the crown jewel: growth curves, trend charts,
-forecast with uncertainty band, percentile bars, flags, AI summary), scout search with
+forecast with uncertainty band, percentile bars, flags, AI summary), the scout's shared case on a player, scout search with
 semantic query plus filters, comparison view, federation oversight, and an integrity board.
 
 ## Request flow: coach logs a measurement

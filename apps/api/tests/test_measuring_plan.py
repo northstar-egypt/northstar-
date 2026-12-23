@@ -59,7 +59,7 @@ def test_an_unmeasured_young_player_comes_first_and_says_why(client, auth, world
     row = body["players"][0]
     assert row["player"]["id"] == str(young.id)
     assert row["readingsLastYear"] == 0 and row["daysSinceLast"] is None
-    assert any("before the late-bloomer check" in r for r in row["reasons"])
+    assert any("before the age check" in r for r in row["reasons"])
     assert "never measured" in row["reasons"]
 
 

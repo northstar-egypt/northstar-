@@ -18,7 +18,7 @@ passes). A tracked player is not a known person: tracks can swap identity when p
    (`football.video_player.v1`, `football.video_team.v1`), kept apart from player and team
    periods so nothing that lists a player's records meets a track. A new video statistic is a
    config change.
-3. Tracks are never linked to player records. That needs identity that survives a whole match,
+3. (Replaced by 0014.) Tracks are never linked to player records. That needs identity that survives a whole match,
    which the tracker does not have yet.
 4. Every report carries the accuracy measured on that clip against hand-drawn boxes when there
    are any, and the screen shows it. An ungraded clip says so.

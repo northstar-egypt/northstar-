@@ -36,3 +36,30 @@ def test_a_missing_number_and_an_unknown_team_are_refused() -> None:
     found = problems(bad)
     assert any("line_height is missing" in p for p in found)
     assert any("team 3 is not in the report" in p for p in found)
+
+
+def _ball() -> dict:
+    return {"model": "fab_r7.onnx", "searched_frames": 300, "seen_frames": 200,
+            "path": [[0.0, 50.0, 30.0], [0.2, 51.0, 30.5]],
+            "possession": [{"team": 0, "share": 1.0}],
+            "passes": [{"t": 3.0, "team": 0, "complete": True, "from_xy": [50.0, 30.0], "to_xy": [60.0, 31.0]}]}
+
+
+def test_a_sound_ball_block_has_no_problems() -> None:
+    good = _report()
+    good["ball"] = _ball()
+    assert problems(good) == []
+
+
+def test_a_ball_block_with_a_bad_share_or_an_unknown_team_is_refused() -> None:
+    bad = _report()
+    bad["ball"] = _ball()
+    bad["ball"]["possession"] = [{"team": 0, "share": 0.7}, {"team": 3, "share": 0.6}]
+    found = problems(bad)
+    assert any("do not add up to 1" in p for p in found)
+    assert any("team 3 is not in the report" in p for p in found)
+
+
+def test_a_report_that_arrives_with_names_is_refused() -> None:
+    """Names are given in the app by a coach and audited, so a file may not bring its own."""
+    assert any("names are given in the app" in p for p in problems(_report() | {"named": {"4": "x"}}))

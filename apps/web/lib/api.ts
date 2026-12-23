@@ -22,6 +22,10 @@
  */
 
 import type {
+  CaseList,
+  CaseVerdict,
+  PlayerCase,
+  PlayerClip,
   VideoDetail,
   VideoListItem,
   AssistantAnswer,
@@ -244,6 +248,38 @@ export async function getSummary(playerId: string): Promise<ProfileSummary | nul
 /** Percentiles of a player's match statistics among comparable players. Null on 404. */
 export async function getScoutHome(): Promise<ScoutHome> {
   return request<ScoutHome>("/home/scout");
+}
+
+/** Every case of the caller's organisation. */
+export async function getCases(): Promise<CaseList> {
+  return request<CaseList>("/cases");
+}
+
+/** The organisation's case on one player; null when the caller's role keeps no cases. */
+export async function getPlayerCase(playerId: string): Promise<PlayerCase | null> {
+  try {
+    return await request<PlayerCase>(`/players/${encodeURIComponent(playerId)}/case`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) return null;
+    throw error;
+  }
+}
+
+export async function addCaseReport(
+  playerId: string,
+  report: { watchedOn: string; matchLabel: string | null; rating: number; body: string },
+): Promise<PlayerCase> {
+  return request<PlayerCase>(`/players/${encodeURIComponent(playerId)}/case/reports`, {
+    method: "POST",
+    body: JSON.stringify(report),
+  });
+}
+
+export async function addCaseDecision(playerId: string, verdict: CaseVerdict, reason: string): Promise<PlayerCase> {
+  return request<PlayerCase>(`/players/${encodeURIComponent(playerId)}/case/decisions`, {
+    method: "POST",
+    body: JSON.stringify({ verdict, reason }),
+  });
 }
 
 /** The ids on the caller's shortlist; null when the caller has no shortlist (not a scout). */
@@ -781,4 +817,26 @@ export async function getVideos(): Promise<VideoListItem[]> {
 
 export async function getVideo(id: string): Promise<VideoDetail> {
   return request<VideoDetail>(`/video/${encodeURIComponent(id)}`);
+}
+
+/** A coach says which of their players a tracked player is. */
+export async function nameTrack(id: string, track: number, playerId: string, playedOn: string): Promise<VideoDetail> {
+  return request<VideoDetail>(`/video/${encodeURIComponent(id)}/tracks/${track}/player`, {
+    method: "PUT",
+    body: JSON.stringify({ playerId, playedOn }),
+  });
+}
+
+export async function unnameTrack(id: string, track: number): Promise<VideoDetail> {
+  return request<VideoDetail>(`/video/${encodeURIComponent(id)}/tracks/${track}/player`, { method: "DELETE" });
+}
+
+/** The clips a player is named on; none for a role that has no match video. */
+export async function getPlayerClips(playerId: string): Promise<PlayerClip[]> {
+  try {
+    return await request<PlayerClip[]>(`/players/${encodeURIComponent(playerId)}/video`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) return [];
+    throw error;
+  }
 }

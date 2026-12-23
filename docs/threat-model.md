@@ -274,7 +274,7 @@ Scanned on a local copy of main at `379e7b5`. Only the copy was tested.
 
 - **`starlette-via-fastapi`** (closed). Starlette was held below 0.47 by FastAPI 0.115. The
   API is now on FastAPI 0.168 and Starlette 1.10, and the full API suite gave the same result
-  before and after (1251 passed, 5 skipped). One behaviour stays, because it is how every web
+  before and after (1331 passed, 5 skipped, on main after #185). One behaviour stays, because it is how every web
   framework does it: the redirect for a missing or extra trailing slash puts the request's
   `Host` header in its `Location`. A browser only sends its own host, so this matters only if a
   shared cache in front of the API stores a redirect built from someone else's request. A
@@ -318,10 +318,10 @@ the coach.
 | Threat | What stops it | Tested by |
 | --- | --- | --- |
 | Percentile bars for a child whose analytics consent was withdrawn, or their readings in everyone else's cohort | No percentiles, and the profile says why; their readings leave the cohort reference, which rebuilds on the next request after a consent change | `test_a_withdrawn_player_gets_no_percentiles_and_is_told_why`, `test_a_withdrawn_players_readings_leave_everyone_elses_cohort` |
-| A talent flag (late bloomer, breakout) still shown after a withdrawal | Hidden on the profile, the squad table and in search. The row is kept, since consent can be given again | `test_talent_flags_are_hidden_and_integrity_flags_stay`, `test_a_hidden_talent_flag_is_kept_not_deleted` |
+| A talent flag (overlooked talent, breakout) still shown after a withdrawal | Hidden on the profile, the squad table and in search. The row is kept, since consent can be given again | `test_talent_flags_are_hidden_and_integrity_flags_stay`, `test_a_hidden_talent_flag_is_kept_not_deleted` |
 | A withdrawal used to hide a falsified record from review | Fraud, duplicate and anomaly flags stay visible. They protect the platform and other children, and are not talent analytics | `test_talent_flags_are_hidden_and_integrity_flags_stay` |
 | The local language model writing a summary about the child | No summary is written and the model is not asked; the profile says why. A model writing about a child is analytics on their data, however carefully its sentences are checked | `test_no_summary_is_written_without_analytics_consent` |
-| A scout search ranking the child, or ranking others against them | No search concept matches them, and their records leave the statistics table the stat concepts rank against | `test_a_body_concept_stops_matching_a_withdrawn_player`, `test_a_late_bloomer_search_stops_matching_a_withdrawn_player`, `test_a_withdrawn_players_matches_leave_the_statistics_table` |
+| A scout search ranking the child, or ranking others against them | No search concept matches them, and their records leave the statistics table the stat concepts rank against | `test_a_body_concept_stops_matching_a_withdrawn_player`, `test_an_overlooked_search_stops_matching_a_withdrawn_player`, `test_a_withdrawn_players_matches_leave_the_statistics_table` |
 
 A withdrawal is recorded with `POST /players/{id}/consent/withdraw` (the profile's "Record a
 consent withdrawal"). Anyone who may edit the record may record it: the player's coach, an
@@ -408,7 +408,9 @@ Youth data often describes children under 18 (`Player.is_minor` derived from `da
    - A scout cannot open a minor's profile unless `scouting_visibility` consent is in effect. Refused requests return **404** (not 403) so the caller cannot confirm the minor exists.
    - In `POST /search`, minors without `scouting_visibility` consent come back as redacted `withheld` cards without identifying fields.
    - In table tennis match rows (`opponent_details` in `apps/api/app/services/views.py`), `may_view` decides whether the opponent's name and profile link are shown or the row says `"a registered player"`, and players viewing their own record see no opponent names.
-4. **Analytics exclusion (`apps/api/app/services/cohort.py`, `apps/api/app/services/concept_filter.py`, `apps/api/app/services/views.py`, `apps/api/app/services/rating.py`, `apps/api/app/services/flags.py`, `apps/api/app/routers/players.py`, tested in `apps/api/tests/test_analytics_consent.py`)**: Withdrawing `analytics` consent removes the minor's readings from cohort percentiles (`cohort.py` and `views.py`) and search statistics (`concept_filter.py`), hides talent flags (`late_bloomer`, `breakout` in `flags.py`) while keeping integrity flags (`fraud`, `duplicate`, `anomaly`), excludes their matches from ratings (`rating.py`), and blocks the LLM profile summary (`players.py`).
+   - A scout case (`apps/api/app/services/cases.py`) is read by the caller's own organisation and only while `may_view` allows the player. Paths name the player, never the case, so there is no case id to guess.
+   - A player named on match video (`apps/api/app/services/video.py`): only a coach of that player's academy can put the name on or take it off. A caller who may not open the player's file is told somebody is named, and not who. Any coach can open any clip, because a clip belongs to no academy yet.
+4. **Analytics exclusion (`apps/api/app/services/cohort.py`, `apps/api/app/services/concept_filter.py`, `apps/api/app/services/views.py`, `apps/api/app/services/rating.py`, `apps/api/app/services/flags.py`, `apps/api/app/routers/players.py`, tested in `apps/api/tests/test_analytics_consent.py`)**: Withdrawing `analytics` consent removes the minor's readings from cohort percentiles (`cohort.py` and `views.py`) and search statistics (`concept_filter.py`), hides talent flags (`overlooked`, `breakout` in `flags.py`) while keeping integrity flags (`fraud`, `duplicate`, `anomaly`), excludes their matches from ratings (`rating.py`), and blocks the LLM profile summary (`players.py`).
 5. **Known retention and erasure gap**: Withdrawing `data_storage` is currently rejected because full record erasure is not implemented yet.
 
 ## Audit coverage and integrity guarantees
@@ -424,6 +426,8 @@ Youth data often describes children under 18 (`Player.is_minor` derived from `da
 | `results.import` | `apps/api/app/services/results_import.py` | `apps/api/tests/test_results_import.py` |
 | `match_event.create`, `match_event.delete`, `match_event.details` | `apps/api/app/services/events.py` | `apps/api/tests/test_events.py`, `apps/api/tests/test_event_analysis.py` |
 | `flag.dismissed`, `flag.confirmed`, `flag.needs_info` | `apps/api/app/services/flags.py` | `apps/api/tests/test_flags.py`, `apps/api/tests/test_audit_coverage.py` |
+| `case.open`, `case.report`, `case.decision` | `apps/api/app/services/cases.py` | `apps/api/tests/test_cases.py` |
+| `video.name`, `video.unname` | `apps/api/app/services/video.py` | `apps/api/tests/test_video.py` |
 | `player.merge`, `player.unmerge` | `apps/api/app/services/merge.py` | `apps/api/tests/test_merge.py` |
 | `submission.create`, `submission.approve`, `submission.update`, `submission.consent`, `submission.reject`, `submission.needs_info`, `organization.create` | `apps/api/app/services/submissions.py` | `apps/api/tests/test_submissions.py`, `apps/api/tests/test_audit_coverage.py` |
 
@@ -432,7 +436,7 @@ Youth data often describes children under 18 (`Player.is_minor` derived from `da
 - **Player profile updates**: There is currently no player edit or update endpoint or service function in `apps/api/app/services/writes.py` or `apps/api/app/routers/players.py`. When player editing is added, it must write an `audit_log` entry (for example `player.update`) with before/after metadata.
 - **Read access to minors' profiles**: `GET /players/{player_id}/profile` and `GET /players/{player_id}/summary` in `apps/api/app/routers/players.py` do not write an audit row when a minor's record is viewed.
 - **Search and assistant queries**: `POST /search` (`apps/api/app/routers/search.py`) and `POST /assistant` (`apps/api/app/routers/assistant.py`) do not log `search.run` events yet.
-- **Shortlist mutations**: `PUT /shortlist/{player_id}` and `DELETE /shortlist/{player_id}` in `apps/api/app/routers/scout.py` do not write `audit_log` rows.
+- **Shortlist mutations**: `PUT /shortlist/{player_id}` writes `case.open` when it opens a case. The private note, and `DELETE /shortlist/{player_id}`, write no `audit_log` row.
 
 ### Append-only integrity guarantees
 

@@ -23,7 +23,7 @@ import urllib.error
 import pytest
 
 from conftest import WEB_URL, text_of
-from test_demo_flow import api, open_profile
+from test_demo_flow import api, file_tab, open_profile
 
 
 @pytest.fixture(scope="session")
@@ -32,10 +32,10 @@ def identities():
     return {row["role"]: row for row in api("/dev/identities")}
 
 
-def status_of(path: str, identity: str) -> int:
-    """The HTTP status the API gives `identity` for GET `path`."""
+def status_of(path: str, identity: str, body: dict | None = None) -> int:
+    """The HTTP status the API gives `identity` for `path`: a GET, or a POST of `body`."""
     try:
-        api(path, identity)
+        api(path, identity, body=body)
     except urllib.error.HTTPError as exc:
         return exc.code
     return 200
@@ -145,6 +145,7 @@ def test_a_scout_sees_the_next_pro_card_on_a_professional_profile(sign_in, page,
     player_id, matches = professional
     sign_in("Scout", "/scout")
     open_profile(page, player_id)
+    file_tab(page, "Similar players")
     page.get_by_text(f"Find the next {matches['pro']}").wait_for(timeout=120000)
     if matches["items"]:
         page.get_by_text("style match").first.wait_for(timeout=60000)
@@ -216,24 +217,53 @@ def test_a_coach_asks_in_arabic_and_reads_the_answer_right_to_left(sign_in, page
 
 
 # ---------------------------------------------------------------------------
+# The scout's four steps
+# ---------------------------------------------------------------------------
+
+
+def test_the_scout_menu_is_the_four_steps(sign_in, page):
+    """Each step opens on its first page, its pages are tabs, and the menu marks where you are."""
+    sign_in("Scout", "/scout")
+    menu = page.get_by_role("navigation", name="Main")
+    assert menu.get_by_role("link").all_inner_texts() == ["Home", "Find", "Watch", "Check", "Decide"]
+    for step, path, tabs in (
+        ("Find", "/search", ["Search", "Ask", "Explore", "Team gaps", "Players abroad", "Your shortlist"]),
+        ("Watch", "/watch", ["To watch", "Match video", "Match insights"]),
+        ("Check", "/check", ["To check", "Compare", "Finishing"]),
+        ("Decide", "/decide", []),
+    ):
+        menu.get_by_role("link", name=step, exact=True).click()
+        page.wait_for_url(f"**{path}", timeout=30000)
+        assert menu.locator("[aria-current]").all_inner_texts() == [step]
+        shown = page.get_by_role("navigation", name=f"{step} pages").get_by_role("link")
+        assert shown.all_inner_texts() == tabs
+    page.get_by_role("heading", name="To decide").wait_for(timeout=30000)
+    # /explore is Find and /explore/finishing is Check: the longer address decides.
+    page.goto(f"{WEB_URL}/explore/finishing", wait_until="load")
+    page.get_by_role("navigation", name="Check pages").wait_for(timeout=30000)
+    assert menu.locator("[aria-current]").all_inner_texts() == ["Check"]
+
+
+# ---------------------------------------------------------------------------
 # Kept off
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    "path, heading, role, home, api_path",
+    "path, heading, role, home, api_path, api_body",
     [
-        ("/video", "Match video", "Player", "/me", "/video"),
-        ("/insights", "Match insights", "Coach", "/dashboard", "/insights"),
-        ("/insights", "Match insights", "Player", "/me", "/insights"),
-        # The API answers a player's question as that player (only what they could open), so
-        # only the screen keeps a player off Ask.
-        ("/ask", "Ask NorthStar", "Player", "/me", None),
+        ("/video", "Match video", "Player", "/me", "/video", None),
+        ("/insights", "Match insights", "Coach", "/dashboard", "/insights", None),
+        ("/insights", "Match insights", "Player", "/me", "/insights", None),
+        ("/decide", "To decide", "Coach", "/dashboard", "/cases", None),
+        ("/ask", "Ask NorthStar", "Player", "/me", "/assistant", {"question": "who are the best strikers"}),
     ],
 )
-def test_a_role_that_may_not_see_a_screen_is_sent_home(sign_in, page, identities, path, heading, role, home, api_path):
-    if api_path:
-        assert status_of(api_path, identities[role.lower()]["email"]) == 403
+def test_a_role_that_may_not_see_a_screen_is_sent_home(
+    sign_in, page, identities, path, heading, role, home, api_path, api_body
+):
+    """The screen sends the role home, and the API refuses it with 403, so the two agree."""
+    assert status_of(api_path, identities[role.lower()]["email"], api_body) == 403
     sign_in(role, home)
     page.goto(f"{WEB_URL}{path}", wait_until="load")
     page.wait_for_url(f"**{home}", timeout=20000)

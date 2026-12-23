@@ -87,7 +87,7 @@ Sign in with the **Coach** button on the login screen: the coach at the club `de
 named: the Egyptian club or academy with the most youth players.
 
 - **Home** opens on measuring day: who is due a reading, each with a box to log a height right
-  there. Under it, who is growing fastest, late bloomers in the squad, and the whole squad, with
+  there. Under it, who is growing fastest, the squad's standout players, and the whole squad, with
   how stale each one's readings are.
 - **Add player.** Full name `منير حجازي`, the date of birth the check printed, position **ST**.
   The date is not written here because it changes: the seed dates the whole dataset relative
@@ -101,7 +101,7 @@ Say: consent is signed at sign-up, by a guardian, before anything is stored.
 
 ### 2. See the profile (coach)
 
-The profile opens on the new record.
+The profile opens on the new record, on the tab **How they play**. Open **Body and tests**.
 
 - One height reading, so the growth chart draws no forecast, and says it needs at least
   two. **Point this out.** The platform never draws a number it cannot back.
@@ -117,7 +117,9 @@ the new player's profile twice and nothing else on purpose.
 ### 3. Search (scout)
 
 Sign out, then sign in with **Scout**: a scout at a different academy. The scout lands on their
-own home: their shortlist, who stepped up this season, and late bloomers. Press **Search**.
+own home: overlooked talent, their shortlist, and who stepped up this season. The menu is the
+scout's job in four steps, **Find**, **Watch**, **Check** and **Decide**. Press **Find**, which
+opens on Search.
 
 - Type `Mounir Hegazy` in Latin and press Enter. **How this was read** shows `name: Mounir`,
   `name: Hegazy`, and the one result is in Arabic: the Latin spelling finds the Arabic name.
@@ -260,8 +262,8 @@ Each of these works from the same accounts:
 - **Table tennis** (scout or federation): search `table tennis` and open a result. The same
   profile screen, laid out by the table tennis module. Proof the engine is not football
   only.
-- **Ask** (scout): `مين أحسن هداف تحت ١٦ سنة`, `who broke out this season?` or `show me the
-  late bloomers`. The screen prints how it read the question and draws the answer as cards and
+- **Ask** (scout): `مين أحسن هداف تحت ١٦ سنة`, `who broke out this season?` or `who is the
+  overlooked talent`. The screen prints how it read the question and draws the answer as cards and
   bars; every number comes from the database, not the model. Click a question under **Ask
   next** to follow a player from the list into their own answer, and for a professional, the
   scouting report's verdict.
@@ -275,6 +277,10 @@ Each of these works from the same accounts:
   Cairo whose game is shaped like a professional's, and how stable that match is.
 - **Age curve** (scout): open a pro player's profile. His age on his position's minutes curve,
   with how well the curve forecasts next season, in its own words.
+- **One case, found to decided** (scout): on the scout's home, save an overlooked player, open
+  them, and add a match report. The case shows who found them and why, what each scout of the
+  organisation saw, and what is still open about the record. After three reports it moves by
+  itself to **Check** or **Decide**, where the decision needs a reason.
 - **Compare** (scout): tick two results in Search, then **Compare 2**.
 - **Home** (federation): what needs a decision today (the integrity queue, the academies to
   call, the national team), who stepped up, then coverage for all 27 governorates, including the

@@ -272,8 +272,13 @@ One analysed stretch of match video from a fixed camera (decision 0013, `ml/visi
 numbers are JSON in `report`, each block validated by the sport module's `videoPeriods`
 (football: `football.video_player.v1` per tracked player: minutes, distance, metres per minute,
 top speed, sprints; `football.video_team.v1` per team: width, depth, compactness, line height).
-A tracked player is a track, not a named person. The report layout is in
-`data/pipelines/video/README.md`.
+The report layout is in `data/pipelines/video/README.md`.
+
+A tracked player is a track until a coach says which of their players it is (decision 0014,
+`app/services/video.py`). That writes an ordinary `PerformanceEntry` with the track's numbers,
+under the clip's player schema and source, and keeps its id in `report.named`:
+`{"<track>": "<performance entry id>"}`. The name is always read through the entry, so it follows
+a merged record and goes when the player is deleted.
 
 | Field                | Type        | Notes                                                       |
 | -------------------- | ----------- | ----------------------------------------------------------- |
@@ -316,7 +321,7 @@ Role is the anchor of the access-control workstream. Draft role intent:
 ## ShortlistEntry
 
 A player a scout or federation staff member saved, with their own note. The scout's home page
-opens with it. Private to the user: nobody else sees another user's shortlist. Saving a player
+opens with it, and `/shortlist` lists it in full with the notes. Private to the user: nobody else sees another user's shortlist. Saving a player
 grants no access: the list is read through the same visibility rule as every other screen, so a
 player whose consent is withdrawn after being saved is counted as withheld, not shown.
 
@@ -330,6 +335,39 @@ player whose consent is withdrawn after being saved is counted as withheld, not 
 | updated_at | timestamp | When the note last changed.                              |
 
 One row per user and player (`uq_shortlist_entry_user_player`). Migration 0009.
+
+## ScoutCase
+
+One organisation's file on one player, from found to decided (decision 0016). Read only by scouts
+and federation staff of that organisation. The step it is at (watch, check, decide, decided) is
+worked out from its entries and the player's record, never stored. Migration 0013.
+
+| Column            | Type      | Notes                                                         |
+|-------------------|-----------|---------------------------------------------------------------|
+| id                | UUID PK   |                                                               |
+| organization_id   | UUID FK   | To Organization. One case per organisation and player.        |
+| player_id         | UUID FK   | To Player.                                                    |
+| opened_by_user_id | UUID FK   | To User. Null when the account is gone.                       |
+| found_via         | text      | `overlooked` / `breakout` / `scout`.                          |
+| found_reason      | text      | The list's own sentence that day. Empty when a scout found them. |
+
+### ScoutCaseEntry
+
+Added, never changed. A check constraint keeps each kind to its own columns.
+
+| Column         | Type     | Notes                                                       |
+|----------------|----------|-------------------------------------------------------------|
+| id             | UUID PK  |                                                             |
+| case_id        | UUID FK  | To ScoutCase.                                               |
+| author_user_id | UUID FK  | To User. Null when the account is gone.                     |
+| kind           | text     | `report` / `decision`.                                      |
+| body           | text     | What the scout saw, or the reason for the decision.         |
+| watched_on     | date     | Reports only. The day of the match.                         |
+| match_label    | text     | Reports only, optional.                                     |
+| rating         | smallint | Reports only. How well they played, 1 to 5.                 |
+| verdict        | text     | Decisions only. `sign` / `watch` / `drop`.                  |
+
+Both tables have `created_at` and `updated_at`.
 
 ## PlayerSubmission
 
@@ -410,7 +448,7 @@ decisions, so it belongs in the shared core rather than inside any one workstrea
 | ----------------- | ------------- | ------------------------------------------------------------ |
 | id                | UUID PK       |                                                              |
 | player_id         | UUID FK       | To Player. Cascades on delete.                               |
-| type              | text          | `late_bloomer` / `fraud` / `duplicate` / `anomaly` / `breakout` / `consent`. |
+| type              | text          | `overlooked` / `fraud` / `duplicate` / `anomaly` / `breakout` / `consent`. `late_bloomer` is retired (decision 0015) and never shown. |
 | status            | text          | `open` / `confirmed` / `dismissed` / `needs_info`.           |
 | confidence        | float, null   | 0 to 1. Null when the detector is a rule with no calibrated probability, which is currently all of them. |
 | reason            | text          | The sentence shown to a reviewer, written for a coach to read. Not optional. |
@@ -421,8 +459,8 @@ decisions, so it belongs in the shared core rather than inside any one workstrea
 | raised_at         | timestamptz   |                                                              |
 | related_player_id | UUID FK, null | The other record in a suspected duplicate pair. Null otherwise. |
 
-Only three types reach the integrity board: `fraud`, `duplicate` and `anomaly`. A late bloomer
-is not an integrity concern and surfaces on the player profile instead.
+Only three types reach the integrity board: `fraud`, `duplicate` and `anomaly`. Overlooked
+talent is not an integrity concern and surfaces on the player profile and the scout's home instead.
 
 **`dedupe_key` and reruns.** A detector that runs nightly finds the same case every night.
 Without a stable identity for a case, a reviewer who dismisses a false positive is handed it

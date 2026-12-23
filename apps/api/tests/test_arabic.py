@@ -73,3 +73,14 @@ def test_not_used_names_what_was_asked_and_not_used():
     assert said == [], "'strong' is how people say 'best', not a question about strength"
     said = arabic.not_used("tall left back in Cairo", intent="player", region="EG-C", arabic=False)
     assert len(said) == 3 and "governorate" in said[-1]
+
+
+def test_an_overlooked_reason_keeps_its_numbers_in_arabic():
+    """The pattern has to match the sentence ml/detectors/overlooked.py really writes."""
+    from app.services import arabic
+
+    for who in ("defenders aged 14", "midfielders of all ages", "forwards aged 9"):
+        text = (f"Stands out on the pitch: among 31 academy {who}, number 1 for key passes and "
+                "number 4 for goals per 90 minutes.")
+        said = arabic.reason(text)
+        assert said != text and all(n in said for n in ("31", " 1 ", "4", "90"))

@@ -54,7 +54,7 @@ class SquadRowOut(CamelModel):
     # Height gained per year over the last months (app/services/views.py growth_cm_per_year);
     # null for adults and without two readings far enough apart.
     growth_cm_per_year: float | None = None
-    # How many more height readings the late-bloomer check needs; 0 when none
+    # How many more height readings the age check needs; 0 when none
     # (app/services/views.py height_readings_needed).
     height_readings_needed: int = 0
     flags: list[FlagSummaryOut] = []
@@ -149,7 +149,7 @@ class TestResultOut(CamelModel):
 
 
 class MaturityEstimateOut(CamelModel):
-    # Negative means behind peers, which is the late bloomer signal.
+    # Negative means behind peers, in height only.
     offset_years: float
     predicted_adult_height_cm: float
     error_cm: float

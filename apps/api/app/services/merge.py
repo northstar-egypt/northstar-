@@ -20,6 +20,8 @@ What moves to the record kept
 - Academy and club links, so neither coach silently loses the player. A link to an
   organization the record kept is already at stays behind.
 - A player account linked to the merged record.
+- Scout cases. Where an organisation has a case on both records, the reports and decisions move
+  into the case on the record kept, and the emptied case stays behind.
 
 What does not move
 ------------------
@@ -50,6 +52,7 @@ from app.models.measurement import Measurement
 from app.models.performance_entry import PerformanceEntry
 from app.models.player import Player
 from app.models.player_organization import PlayerOrganization
+from app.models.scout_case import CaseEntry, ScoutCase
 from app.models.user import User
 from app.services import flags as flag_service
 
@@ -107,6 +110,7 @@ def merge(
         "match_event": _move_all(db, MatchEvent, gone.id, keep.id),
         "player_organization": _move_affiliations(db, gone.id, keep.id),
         "user": _move_linked_accounts(db, gone.id, keep.id),
+        **_move_cases(db, gone.id, keep.id),
     }
 
     gone.status = PlayerStatus.MERGED.value
@@ -175,6 +179,10 @@ def unmerge(
     back(MatchEvent, "player_id", moved["match_event"])
     back(PlayerOrganization, "player_id", moved["player_organization"])
     back(User, "linked_player_id", moved["user"])
+    # Merges recorded before cases existed list none.
+    back(ScoutCase, "player_id", moved.get("scout_case", []))
+    for entry_id, case_id in moved.get("scout_case_entry", {}).items():
+        _set(db, CaseEntry, "case_id", [uuid.UUID(entry_id)], uuid.UUID(case_id))
 
     player.status = PlayerStatus.ACTIVE.value
     player.merged_into = None
@@ -334,6 +342,24 @@ def _move_linked_accounts(db: Session, gone: uuid.UUID, keep: uuid.UUID) -> list
     ids = list(db.execute(select(User.id).where(User.linked_player_id == gone)).scalars())
     _set(db, User, "linked_player_id", ids, keep)
     return _ids(ids)
+
+
+def _move_cases(db: Session, gone: uuid.UUID, keep: uuid.UUID) -> dict:
+    """Move whole cases, or the entries of a case whose organisation already has one on the
+    record kept (one case per organisation and player). Entries are listed with the case they
+    came from, so undo can put them back."""
+    kept = dict(db.execute(select(ScoutCase.organization_id, ScoutCase.id)
+                           .where(ScoutCase.player_id == keep)).all())
+    whole, entries = [], {}
+    for case in db.execute(select(ScoutCase).where(ScoutCase.player_id == gone)).scalars().all():
+        if case.organization_id not in kept:
+            whole.append(case.id)
+            continue
+        ids = list(db.execute(select(CaseEntry.id).where(CaseEntry.case_id == case.id)).scalars())
+        _set(db, CaseEntry, "case_id", ids, kept[case.organization_id])
+        entries |= {str(i): str(case.id) for i in ids}
+    _set(db, ScoutCase, "player_id", whole, keep)
+    return {"scout_case": _ids(whole), "scout_case_entry": entries}
 
 
 def _set(db: Session, model, column: str, ids: list, value: uuid.UUID) -> None:

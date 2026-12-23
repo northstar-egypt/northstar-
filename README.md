@@ -19,7 +19,8 @@ app for coaches, scouts, federations, and players.
 
 - **Track talent over time.** Growth curves, trend charts, and forecasts with uncertainty
   bands, not just a single snapshot.
-- **Find hidden talent.** Late-bloomer detection, maturity-aware comparison, and semantic
+- **Find hidden talent.** A list of academy players who stand out on football, not size,
+  late-bloomer research, maturity-aware comparison, and semantic
   search so a scout can describe what they want in plain language.
 - **Keep the data honest.** Fraud and duplicate detection on self-submitted data, audit
   logging, and privacy safeguards for minors.
@@ -109,7 +110,8 @@ for real through `POST /auth/login`, which sets an HttpOnly session cookie.
 | Sign in as | Lands on | Worth looking at |
 | ---------- | -------- | ---------------- |
 | Coach      | Dashboard | the squad scoped to that coach's academy, with growth sparklines and how long since each player was measured |
-| Coach      | a player  | growth curve against the population band, percentiles, consent and provenance |
+| Coach      | a player  | how they play first, then tabs for similar players, body and tests (growth curve, percentiles) and the record (consent, provenance) |
+| Scout      | Home      | the four steps with how many players wait at each. Save an overlooked player to start the case their organisation shares: match reports, open questions, and a decision with its reason (decision 0016) |
 | Scout      | Search    | try `under 16 striker`. The chips show how the query was read. Minors are visible because their guardians signed consent at sign-up |
 | Scout      | Explore, Finishing | how often shots become goals, by where in the goal, technique, one-on-ones and the keeper's distance; table tennis points by stroke. From coaches' tags (decision 0007); on seeded data the screen says the rates come from the generator |
 | Federation | Oversight | national coverage, staleness, flag counts |
@@ -313,6 +315,7 @@ limits, and every earlier value where a number changed):
 
 | What | Result |
 | --- | --- |
+| Overlooked talent: listed players who reach the professional game | **38%**, against 11% of all academy players (20 seeds) |
 | Late-bloomer backtest: flagged at the moment a size-based cut would release them, among players measured 3+ times | late bloomers **41%**, other small players **22%** (5 seeds, 1000 players each) |
 | Late-bloomer detector, F1 | **0.567** (5 reported seeds) |
 | Fraud detector, F1 | **0.744** pooled. By type: implausible self-reported performance 1.000, age misrepresentation 0.400, table tennis result tampering 0.857 (default seed) |

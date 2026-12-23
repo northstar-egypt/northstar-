@@ -136,7 +136,7 @@ export interface SquadRow {
 }
 
 export interface FlagSummary {
-  type: "late_bloomer" | "breakout" | "fraud" | "duplicate" | "anomaly" | "consent";
+  type: "overlooked" | "breakout" | "fraud" | "duplicate" | "anomaly" | "consent";
   label: string;
   confidence?: number | null;
 }
@@ -829,7 +829,7 @@ export interface AssistantAnswer {
   question: string;
   reading: {
     intent:
-      | "leaders" | "player" | "similar" | "compare" | "breakouts" | "late_bloomers"
+      | "leaders" | "player" | "similar" | "compare" | "breakouts" | "overlooked"
       | "pro_leaders" | "unsupported";
     sport: string | null;
     gender: string | null;
@@ -1063,7 +1063,60 @@ export interface ScoutHome {
   withheld: number;
   breakouts: (PlayerCard & { season: string; reason: string; minutesBefore: number; minutesAfter: number })[];
   breakoutSeason: string | null;
-  lateBloomers: (PlayerCard & { reason: string; status: string })[];
+  overlooked: (PlayerCard & { reason: string; status: string })[];
+}
+
+/** Which of the four steps a case is at, worked out by the API (services/cases.py). */
+export type CaseStep = "watch" | "check" | "decide" | "decided";
+export type CaseVerdict = "sign" | "watch" | "drop";
+
+/** A question about the player's record. "unknown": nobody can answer it yet. */
+export interface CaseCheck {
+  key: string;
+  label: string;
+  state: "ok" | "open" | "unknown";
+  detail: string;
+}
+
+export interface CaseEntry {
+  id: string;
+  kind: "report" | "decision";
+  author: string | null;
+  mine: boolean;
+  writtenOn: string;
+  body: string;
+  watchedOn: string | null;
+  matchLabel: string | null;
+  rating: number | null;
+  verdict: CaseVerdict | null;
+}
+
+/** An organisation's file on one player. */
+export interface ScoutCase {
+  step: CaseStep;
+  reportsWanted: number;
+  openedBy: string | null;
+  openedOn: string;
+  foundVia: "overlooked" | "breakout" | "scout";
+  foundReason: string;
+  checks: CaseCheck[];
+  entries: CaseEntry[];
+}
+
+/** GET /players/{id}/case */
+export interface PlayerCase {
+  organization: string | null;
+  canOpen: boolean;
+  case: ScoutCase | null;
+}
+
+export type CaseListItem = PlayerCard & ScoutCase;
+
+/** GET /cases */
+export interface CaseList {
+  organization: string | null;
+  cases: CaseListItem[];
+  withheld: number;
 }
 
 /** One statistic on a scouting report. */
@@ -1326,7 +1379,14 @@ export interface VideoListItem {
   teams: { team: number; metrics: Record<string, number> }[];
 }
 
-/** One track: a player as the camera followed them. Not a named person. */
+/** Who a coach said a track is. The id and name are null when the caller may not open that file. */
+export interface TrackName {
+  playerId: string | null;
+  fullName: string | null;
+  removable: boolean;
+}
+
+/** One track: a player as the camera followed them, and their name once a coach gave it. */
 export interface VideoPlayer {
   track: number;
   team: number;
@@ -1336,6 +1396,7 @@ export interface VideoPlayer {
   meanXy: [number, number];
   /** Samples per 5 m cell, rows across the pitch, columns along it. */
   heatmap: number[][];
+  name: TrackName | null;
 }
 
 export interface VideoShapePoint {
@@ -1383,4 +1444,65 @@ export interface VideoDetail {
   players: VideoPlayer[];
   teams: VideoTeam[];
   accuracy: VideoAccuracy | null;
+  /** The ball, when the clip was run through the ball detector (ml/vision/ball.py). */
+  ball: VideoBall | null;
+  sport: string;
+  /** The day of the match, once known. */
+  playedOn: string | null;
+  /** Whether the caller may say who a tracked player is. */
+  canName: boolean;
+}
+
+/** One player's part of one clip, in their file (GET /players/{id}/video). */
+export interface PlayerClip {
+  videoId: string;
+  title: string;
+  source: string;
+  playedOn: string;
+  durationSeconds: number;
+  pitchLength: number;
+  pitchWidth: number;
+  cell: number;
+  fields: VideoField[];
+  player: VideoPlayer;
+  accuracy: VideoAccuracy | null;
+}
+
+export interface VideoPass {
+  /** Seconds from the clip's start, when the passer last had the ball. */
+  t: number;
+  team: number;
+  /** False: the other team got it next (a turnover). */
+  complete: boolean;
+  fromXy: [number, number];
+  toXy: [number, number];
+}
+
+/** Graded against the events annotated for the match (ml/vision/evaluate_ball.py). */
+export interface VideoBallAccuracy {
+  gradedAgainst: string;
+  events: number;
+  ballSeenAtEvents: number;
+  ballErrorMedianM: number | null;
+  possessionTeamRight: number | null;
+  truePasses: number;
+  ourPasses: number;
+  matched: number;
+  precision: number;
+  recall: number;
+}
+
+export interface VideoBall {
+  /** The ball detector's model file. */
+  model: string;
+  /** Only the passes we are fairly sure of (ball.py --sure); most real passes are left out. */
+  surePassesOnly: boolean;
+  searchedFrames: number;
+  seenFrames: number;
+  /** [seconds, x metres, y metres] wherever the ball was seen. */
+  path: [number, number, number][];
+  /** Share of the time the ball was at a team's feet. */
+  possession: { team: number; share: number }[];
+  passes: VideoPass[];
+  accuracy: VideoBallAccuracy | null;
 }

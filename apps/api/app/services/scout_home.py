@@ -6,8 +6,10 @@ Three things, each from something already built and evaluated:
 - **Breakouts this season**: the breakout detector (ml/pro/breakout.py, scored in ml/README.md,
   "Pro tier") run on the latest league season, through the profile's own service
   (services/pro.py), so the list and the profile always agree.
-- **Late bloomers**: the late-bloomer flags the detectors raised (ml/write_flags.py) that are
-  still open or confirmed: the youth side of a scout's job.
+- **Overlooked talent**: academy players who stand out on football for their age and position
+  (ml/detectors/overlooked.py, raised by ml/write_flags.py) and are on nobody's shortlist: the
+  youth side of a scout's job. A player leaves the list when any scout saves them. Who saved
+  them is never shown.
 
 Every player on it is read through `access.may_view`, and analytics consent gates the breakout
 list as it gates the profile's league card. A saved player who can no longer be seen is counted
@@ -16,6 +18,7 @@ as withheld, never shown.
 
 from __future__ import annotations
 
+import math
 import uuid
 from datetime import date
 
@@ -30,27 +33,28 @@ from app.services import forecast  # noqa: F401  (puts ml/ on the path)
 from app.services import pro
 from app.services.access import Caller, consent_subquery, may_view
 from app.services.cohort import age_label
+from app.services.flags import shown_flags
 from app.services.views import organization_names
 
 from ml.pro import breakout, seasons  # noqa: E402
 
 NOTE_MAX = 1000
 BREAKOUTS_SHOWN = 8
-LATE_BLOOMERS_SHOWN = 6
+OVERLOOKED_SHOWN = 6
 
 
 class NotVisible(Exception):
     """The player does not exist or the caller may not see them."""
 
 
-def _visible(db: Session, caller: Caller, player_id: uuid.UUID) -> Player:
+def visible(db: Session, caller: Caller, player_id: uuid.UUID) -> Player:
     player = db.get(Player, player_id)
     if player is None or player.merged_into is not None or not may_view(db, caller, player)[0]:
         raise NotVisible
     return player
 
 
-def _card(player: Player, clubs: dict, today: date) -> dict:
+def card(player: Player, clubs: dict, today: date) -> dict:
     return {
         "playerId": str(player.id), "fullName": player.full_name, "position": player.position,
         "tier": player.tier, "ageLabel": age_label(player.date_of_birth, today),
@@ -64,8 +68,12 @@ def shortlist_ids(db: Session, caller: Caller) -> list[str]:
 
 
 def save(db: Session, caller: Caller, player_id: uuid.UUID, note: str) -> ShortlistEntry:
-    """Add the player to the caller's shortlist, or change the note. Raises NotVisible."""
-    _visible(db, caller, player_id)
+    """Add the player to the caller's shortlist, or change the note, and open their organisation's
+    case on the player if it has none. The note stays private. Raises NotVisible."""
+    from app.services import cases  # cases reads this module's cards
+
+
+    player = visible(db, caller, player_id)
     note = note.strip()[:NOTE_MAX]
     entry = db.execute(select(ShortlistEntry).where(
         ShortlistEntry.user_id == caller.user_id, ShortlistEntry.player_id == player_id)).scalar_one_or_none()
@@ -75,6 +83,7 @@ def save(db: Session, caller: Caller, player_id: uuid.UUID, note: str) -> Shortl
     else:
         entry.note = note
     db.flush()
+    cases.open_case(db, caller, player)
     return entry
 
 
@@ -96,12 +105,12 @@ def _shortlist(db: Session, caller: Caller, today: date) -> tuple[list[dict], in
     shown = [(e, p) for e, p in rows if p.merged_into is None and may_view(db, caller, p)[0]]
     clubs = organization_names(db, [p.id for _, p in shown])
     return (
-        [_card(p, clubs, today) | {"note": e.note, "savedAt": e.created_at.date().isoformat()} for e, p in shown],
+        [card(p, clubs, today) | {"note": e.note, "savedAt": e.created_at.date().isoformat()} for e, p in shown],
         len(rows) - len(shown),
     )
 
 
-def _breakouts(db: Session, caller: Caller, today: date) -> tuple[list[dict], str | None]:
+def breakouts(db: Session, caller: Caller, today: date) -> tuple[list[dict], str | None]:
     consented = {str(pid) for pid in db.execute(consent_subquery(ConsentPurpose.ANALYTICS.value)).scalars()}
     rows = [r for r in pro._rows(db) if r.player_id in consented]
     if not rows:
@@ -116,39 +125,41 @@ def _breakouts(db: Session, caller: Caller, today: date) -> tuple[list[dict], st
     visible = [(a, players[a.player_id]) for a in flagged
                if a.player_id in players and may_view(db, caller, players[a.player_id])[0]][:BREAKOUTS_SHOWN]
     clubs = organization_names(db, [p.id for _, p in visible])
-    return [_card(p, clubs, today) | {"season": a.season, "reason": a.reason,
+    return [card(p, clubs, today) | {"season": a.season, "reason": a.reason,
                                       "minutesBefore": a.minutes_before, "minutesAfter": a.minutes_after}
             for a, p in visible], latest_label
 
 
-def _late_bloomers(db: Session, caller: Caller, today: date) -> list[dict]:
+def _overlooked(db: Session, caller: Caller, today: date) -> list[dict]:
     rows = db.execute(
         select(Flag, Player).join(Player, Player.id == Flag.player_id)
-        .where(Flag.type == FlagType.LATE_BLOOMER.value)
+        .where(Flag.type == FlagType.OVERLOOKED.value)
+        .where(shown_flags())
         .where(Flag.status.in_([FlagStatus.OPEN.value, FlagStatus.CONFIRMED.value]))
-        .order_by(Flag.raised_at.desc())
+        .where(Flag.player_id.not_in(select(ShortlistEntry.player_id)))
     ).all()
+    rows = sorted(rows, key=lambda r: (r[0].evidence.get("rank", math.inf), str(r[1].id)))
     seen, shown = set(), []
     for flag, player in rows:
         if player.id in seen or player.merged_into is not None or not may_view(db, caller, player)[0]:
             continue
         seen.add(player.id)
         shown.append((flag, player))
-        if len(shown) == LATE_BLOOMERS_SHOWN:
+        if len(shown) == OVERLOOKED_SHOWN:
             break
     clubs = organization_names(db, [p.id for _, p in shown])
-    return [_card(p, clubs, today) | {"reason": f.reason, "status": f.status} for f, p in shown]
+    return [card(p, clubs, today) | {"reason": f.reason, "status": f.status} for f, p in shown]
 
 
 def home(db: Session, caller: Caller, today: date | None = None) -> dict:
     today = today or date.today()
     shortlist, withheld = _shortlist(db, caller, today)
-    breakouts, season = _breakouts(db, caller, today)
+    stepped_up, season = breakouts(db, caller, today)
     return {
         "firstName": (caller.full_name or "").split(" ")[0] or None,
         "shortlist": shortlist,
         "withheld": withheld,
-        "breakouts": breakouts,
+        "breakouts": stepped_up,
         "breakoutSeason": season,
-        "lateBloomers": _late_bloomers(db, caller, today),
+        "overlooked": _overlooked(db, caller, today),
     }

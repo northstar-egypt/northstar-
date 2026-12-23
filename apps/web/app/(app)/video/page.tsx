@@ -4,42 +4,51 @@
  * Match video (apps/api/app/routers/video.py, numbers from ml/vision).
  *
  * What one fixed camera measured over a stretch of a match: where each team stood, how its shape
- * moved, and how far and fast each tracked player ran. A tracked player is a track, not a named
- * person, because identity can switch when two players cross. Every clip says how accurate the
+ * moved, and how far and fast each tracked player ran. The tracker does not know who anyone is: a
+ * coach says so (NameCard), and the clip then shows in that player's file. /video?clip=..&track=..
+ * opens on one clip and player. Every clip says how accurate the
  * numbers were against hand-drawn boxes, or that it was not graded. Names and units of every
  * number come from the sport module (packages/shared/sports/football.json, videoPeriods).
+ * When the clip was run through the ball detector, the ball section replays where the ball went,
+ * which team had it, and the passes, next to how those graded against the match's annotated events.
  */
 
-import { useEffect, useMemo, useState } from "react";
-import { Banner, Card, Chip, Field, SectionTitle, Skeleton, Stat, Table, Td, Th, inputClass } from "@/components/ui";
-import { getVideo, getVideos } from "@/lib/api";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Banner, Button, Card, Chip, Field, SectionTitle, Skeleton, Stat, Table, Td, Th, inputClass } from "@/components/ui";
+import { getSquad, getVideo, getVideos, nameTrack, unnameTrack } from "@/lib/api";
+import { PitchLines, TEAM_COLOURS, VideoPitch, teamName } from "@/components/video-pitch";
 import { cx } from "@/lib/format";
-import type { VideoDetail, VideoField, VideoListItem, VideoPlayer, VideoTeam } from "@/lib/types";
+import type { SquadRow, VideoBall, VideoDetail, VideoField, VideoListItem, VideoPlayer, VideoTeam } from "@/lib/types";
 
-/** Neutral team colours: the report knows which players belong together, not the kit colours. */
-const TEAM_COLOURS = ["#38bdf8", "#f59e0b"];
-const teamName = (team: number) => `Team ${String.fromCharCode(65 + team)}`;
+/** A tracked player's name when the caller may know it, or their number. */
+const playerName = (p: VideoPlayer) => p.name?.fullName ?? `player ${p.track}`;
 
 export default function VideoPage() {
   const [list, setList] = useState<VideoListItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
+  const params = useSearchParams();
+  const askedClip = params.get("clip");
+  const askedTrack = Number(params.get("track") ?? NaN);
 
   useEffect(() => {
     getVideos()
       .then((rows) => {
         setList(rows);
-        if (rows.length) setChosen(rows[0].id);
+        if (rows.length) setChosen(rows.find((v) => v.id === askedClip)?.id ?? rows[0].id);
       })
       .catch((e) => setError(e.message));
-  }, []);
+  }, [askedClip]);
 
   return (
     <div className="flex flex-col gap-5">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Match video</h1>
         <p className="text-sm text-slate-400">
-          From one fixed camera: where each team stood, how its shape moved, and how far and fast every player ran.
+          From one fixed camera: where each team stood, how its shape moved, how far and fast every player ran, and where
+          the ball went.
         </p>
       </div>
       {error ? <Banner tone="warn" title="Could not load">{error}</Banner> : null}
@@ -62,14 +71,14 @@ export default function VideoPage() {
               ))}
             </select>
           </Field>
-          {chosen ? <Clip id={chosen} /> : null}
+          {chosen ? <Clip id={chosen} track={chosen === askedClip ? askedTrack : NaN} /> : null}
         </>
       )}
     </div>
   );
 }
 
-function Clip({ id }: { id: string }) {
+function Clip({ id, track }: { id: string; track: number }) {
   const [clip, setClip] = useState<VideoDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -83,15 +92,16 @@ function Clip({ id }: { id: string }) {
 
   if (error) return <Banner tone="warn" title="Could not load this clip">{error}</Banner>;
   if (!clip) return <Skeleton className="h-96" />;
-  return <ClipView clip={clip} />;
+  return <ClipView key={clip.id} clip={clip} track={track} onChange={setClip} />;
 }
 
-function ClipView({ clip }: { clip: VideoDetail }) {
+function ClipView({ clip, track, onChange }: { clip: VideoDetail; track: number; onChange: (clip: VideoDetail) => void }) {
   // What the pitch shows: a team's heatmap, or one player's.
-  const [focus, setFocus] = useState<{ kind: "team"; team: number } | { kind: "player"; track: number }>({
-    kind: "team",
-    team: clip.teams[0]?.team ?? 0,
-  });
+  const [focus, setFocus] = useState<{ kind: "team"; team: number } | { kind: "player"; track: number }>(
+    clip.players.some((p) => p.track === track)
+      ? { kind: "player", track }
+      : { kind: "team", team: clip.teams[0]?.team ?? 0 },
+  );
   const player = focus.kind === "player" ? clip.players.find((p) => p.track === focus.track) : undefined;
   const team = focus.kind === "team" ? clip.teams.find((t) => t.team === focus.team) : undefined;
   const grid = player?.heatmap ?? team?.heatmap ?? [];
@@ -120,7 +130,7 @@ function ClipView({ clip }: { clip: VideoDetail }) {
           }
         >
           {player
-            ? `Where player ${player.track} (${teamName(player.team)}) went`
+            ? `Where ${playerName(player)} (${teamName(player.team)}) went`
             : `Where ${teamName(focus.kind === "team" ? focus.team : 0)} played`}
         </SectionTitle>
         <VideoPitch
@@ -135,7 +145,10 @@ function ClipView({ clip }: { clip: VideoDetail }) {
           are average positions; a ringed dot is a goalkeeper. Click a dot to see that player. Each team&apos;s own goal
           is the end its goalkeeper stood at.
         </p>
+        {player ? <NameCard key={player.track} clip={clip} player={player} onChange={onChange} /> : null}
       </Card>
+
+      {clip.ball ? <BallSection clip={clip} ball={clip.ball} /> : null}
 
       <div className="grid gap-5 lg:grid-cols-2">
         {clip.teams.map((t) => (
@@ -182,81 +195,324 @@ function Accuracy({ clip }: { clip: VideoDetail }) {
   );
 }
 
-/* ------------------------------------------------------------------ pitch */
+/* ------------------------------------------------------------------ who a player is */
 
-function VideoPitch({
-  clip,
-  grid,
-  tint,
-  selected,
-  onPick,
-}: {
+/** Who the chosen player is. A coach says so for their own squad; everyone else reads it. */
+function NameCard({ clip, player, onChange }: {
   clip: VideoDetail;
-  grid: number[][];
-  tint: string;
-  selected?: number;
-  onPick: (track: number) => void;
+  player: VideoPlayer;
+  onChange: (clip: VideoDetail) => void;
 }) {
-  const m = 5; // SVG units per metre
+  const [squad, setSquad] = useState<SquadRow[] | null>(null);
+  const [playerId, setPlayerId] = useState("");
+  const [playedOn, setPlayedOn] = useState(clip.playedOn ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const asking = clip.canName && !player.name;
+
+  useEffect(() => {
+    if (!asking) return;
+    getSquad().then(setSquad).catch((e) => setError(e.message));
+  }, [asking]);
+
+  async function run(write: () => Promise<VideoDetail>) {
+    setBusy(true);
+    setError(null);
+    try {
+      onChange(await write());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Not saved.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const problem = error ? <p role="alert" className="mt-2 text-sm text-amber-200">{error}</p> : null;
+  const box = "mt-4 rounded-lg border border-slate-700 p-4";
+
+  if (player.name) {
+    return (
+      <div className={box}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-slate-300">
+            {player.name.playerId ? (
+              <>
+                This is{" "}
+                <Link href={`/players/${player.name.playerId}`} className="font-semibold text-sky-300 hover:underline">
+                  <bdi>{player.name.fullName}</bdi>
+                </Link>
+                {clip.playedOn ? `, ${clip.playedOn}` : ""}.
+              </>
+            ) : (
+              "A coach has named this player. You cannot open their file, so the name is not shown."
+            )}
+          </p>
+          {player.name.removable && clip.canName ? (
+            <Button disabled={busy} onClick={() => run(() => unnameTrack(clip.id, player.track))}>
+              Wrong player, take the name off
+            </Button>
+          ) : null}
+        </div>
+        {problem}
+      </div>
+    );
+  }
+  if (!clip.canName) {
+    return <p className="mt-3 text-sm text-slate-400">Nobody has said who this is. Their coach can.</p>;
+  }
+  const choices = (squad ?? []).filter((row) => row.player.primarySport === clip.sport);
+  return (
+    <form
+      className={box}
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => nameTrack(clip.id, player.track, playerId, playedOn));
+      }}
+    >
+      <p className="mb-3 text-sm text-slate-300">
+        Who is this? These numbers go on their file, where scouts who may see them can find the clip.
+      </p>
+      <div className="grid items-end gap-3 sm:grid-cols-[2fr_1fr_auto]">
+        <Field label="Player">
+          <select required value={playerId} onChange={(e) => setPlayerId(e.target.value)} className={inputClass}>
+            <option value="" disabled>{squad ? "Choose from your squad" : "Loading your squad"}</option>
+            {choices.map((row) => <option key={row.player.id} value={row.player.id}>{row.player.fullName}</option>)}
+          </select>
+        </Field>
+        <Field label="Day of the match">
+          <input
+            type="date" required readOnly={clip.playedOn !== null} value={playedOn}
+            onChange={(e) => setPlayedOn(e.target.value)} className={inputClass}
+          />
+        </Field>
+        <Button type="submit" variant="primary" disabled={busy || !playerId}>Save name</Button>
+      </div>
+      {problem}
+    </form>
+  );
+}
+
+/* ------------------------------------------------------------------ ball */
+
+const TRAIL_SECONDS = 5;
+
+function BallSection({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
+  const a = ball.accuracy;
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  const complete = ball.passes.filter((p) => p.complete).length;
+  const share = (team: number) => ball.possession.find((p) => p.team === team)?.share ?? 0;
+  return (
+    <Card>
+      <SectionTitle>The ball</SectionTitle>
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <Stat
+          label="Ball found"
+          value={pct(ball.seenFrames / Math.max(1, ball.searchedFrames))}
+          hint={`of the ${ball.searchedFrames} frames searched; it is lost in crowds and in the air`}
+        />
+        <div className="flex flex-col gap-1 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+          <span className="text-xs font-medium uppercase tracking-wide text-slate-400">Possession</span>
+          {ball.possession.length ? (
+            <>
+              <div className="mt-2 flex h-3 overflow-hidden rounded-full" aria-hidden>
+                {clip.teams.map((t) => (
+                  <div key={t.team} style={{ width: pct(share(t.team)), background: TEAM_COLOURS[t.team % 2] }} />
+                ))}
+              </div>
+              <div className="flex justify-between text-sm tabular-nums text-slate-200">
+                {clip.teams.map((t) => (
+                  <span key={t.team}>
+                    {teamName(t.team)} {pct(share(t.team))}
+                  </span>
+                ))}
+              </div>
+              <span className="text-xs text-slate-500">share of the time the ball was at a team&apos;s feet</span>
+            </>
+          ) : (
+            <span className="text-sm text-slate-500">The ball was never seen at a player&apos;s feet.</span>
+          )}
+        </div>
+        {ball.surePassesOnly ? (
+          <Stat
+            label="Sure passes"
+            value={complete}
+            hint="only the passes we are fairly sure of; most real passes are left out"
+          />
+        ) : (
+          <Stat
+            label="Passes"
+            value={complete}
+            hint={`from the ball changing feet within a team; it changed team ${ball.passes.length - complete} times, which is not graded`}
+          />
+        )}
+      </div>
+      <BallReplay clip={clip} ball={ball} />
+      {a ? (
+        <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/40 p-4 text-sm text-slate-300">
+          <div className="mb-2 font-semibold text-slate-100">How far to trust it</div>
+          <p className="mb-2 text-xs text-slate-500">Graded against {a.gradedAgainst}: {a.events} events in this clip.</p>
+          <ul className="flex flex-col gap-1.5">
+            <li>
+              The ball was found at <b>{pct(a.ballSeenAtEvents)}</b> of the real events
+              {a.ballErrorMedianM !== null ? <>, typically <b>{a.ballErrorMedianM.toFixed(1)} m</b> from where it really was</> : null}.
+            </li>
+            {a.possessionTeamRight !== null ? (
+              <li>
+                The team on the ball was right <b>{pct(a.possessionTeamRight)}</b> of the time.
+              </li>
+            ) : null}
+            {ball.surePassesOnly ? (
+              <li>
+                Passes: <b>{a.matched} of the {a.ourPasses}</b> passes shown here are real. Only the passes we are fairly sure
+                of are shown, so most real passes are left out ({a.matched} of the {a.truePasses} in this clip).
+              </li>
+            ) : (
+              <li>
+                Passes: <b>{a.matched} of the {a.truePasses}</b> real passes were found, and <b>{a.matched} of the {a.ourPasses}</b> passes
+                shown here are real. Treat a single pass as a hint, not a fact.
+              </li>
+            )}
+          </ul>
+          <p className="mt-2 text-xs text-slate-500">Ball detector: {ball.model || "not recorded"}.</p>
+        </div>
+      ) : (
+        <div className="mt-4">
+          <Banner tone="warn" title="Ball not graded">
+            This clip has no annotated events, so we cannot say how often the ball, possession and passes are right.
+          </Banner>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function BallReplay({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
+  const m = 5;
   const W = clip.pitchLength * m;
   const H = clip.pitchWidth * m;
-  const line = { stroke: "#334155", strokeWidth: 2, fill: "none" };
-  const peak = Math.max(1, ...grid.flat());
-  const boxTop = (H - 40.32 * m) / 2;
+  const end = ball.path.length ? ball.path[ball.path.length - 1][0] : 0;
+  const [t, setT] = useState(end);
+  const [playing, setPlaying] = useState(false);
+  const last = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!playing) return;
+    let frame = 0;
+    const tick = (now: number) => {
+      const dt = last.current === null ? 0 : (now - last.current) / 1000;
+      last.current = now;
+      setT((v) => {
+        const next = v + dt;
+        if (next >= end) {
+          setPlaying(false);
+          return end;
+        }
+        return next;
+      });
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      last.current = null;
+    };
+  }, [playing, end]);
+
+  // The path in pieces: a gap of more than a second means the ball was lost, so no line is drawn across it.
+  const pieces = useMemo(() => {
+    const out: [number, number, number][][] = [];
+    for (const p of ball.path) {
+      const cur = out[out.length - 1];
+      if (cur && p[0] - cur[cur.length - 1][0] <= 1) cur.push(p);
+      else out.push([p]);
+    }
+    return out;
+  }, [ball.path]);
+  const whole = !playing && t >= end;
+  const from = whole ? -Infinity : t - TRAIL_SECONDS;
+  const trail = pieces.map((piece) => piece.filter((p) => p[0] >= from && p[0] <= t)).filter((p) => p.length > 1);
+  const now = [...ball.path].reverse().find((p) => p[0] <= t);
+  const seen = now && t - now[0] <= 1;
+  // The whole clip shows passes only (turnovers would bury them); the replay shows both.
+  const passes = ball.passes.filter((p) => p.t >= from && p.t <= t && (p.complete || !whole));
+  const pts = (piece: [number, number, number][]) => piece.map((p) => `${p[1] * m},${p[2] * m}`).join(" ");
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Pitch with heatmap and average positions">
-      <rect x={0} y={0} width={W} height={H} fill="#0b1f17" />
-      {grid.map((row, r) =>
-        row.map((count, c) =>
-          count > 0 ? (
-            <rect
-              key={`${r}-${c}`}
-              x={c * clip.cell * m}
-              y={r * clip.cell * m}
-              width={clip.cell * m}
-              height={clip.cell * m}
-              fill={tint}
-              fillOpacity={0.08 + 0.6 * (count / peak)}
-            />
-          ) : null,
-        ),
-      )}
-      <rect x={1} y={1} width={W - 2} height={H - 2} {...line} />
-      <line x1={W / 2} y1={0} x2={W / 2} y2={H} {...line} />
-      <circle cx={W / 2} cy={H / 2} r={9.15 * m} {...line} />
-      <rect x={1} y={boxTop} width={16.5 * m} height={40.32 * m} {...line} />
-      <rect x={W - 1 - 16.5 * m} y={boxTop} width={16.5 * m} height={40.32 * m} {...line} />
-      {clip.players.map((p) => {
-        const on = p.track === selected;
-        return (
-          <g key={p.track} className="cursor-pointer" onClick={() => onPick(p.track)}>
-            <circle
-              cx={p.meanXy[0] * m}
-              cy={p.meanXy[1] * m}
-              r={on ? 11 : 8}
-              fill={TEAM_COLOURS[p.team % 2]}
-              fillOpacity={selected === undefined || on ? 0.95 : 0.45}
-              stroke={on ? "#f8fafc" : p.role === "keeper" ? "#f8fafc" : "#0f172a"}
-              strokeWidth={on ? 3 : p.role === "keeper" ? 2.5 : 1}
-              strokeDasharray={p.role === "keeper" && !on ? "3 2" : undefined}
-            >
-              <title>{`Player ${p.track}, ${teamName(p.team)}${p.role === "keeper" ? ", goalkeeper" : ""}`}</title>
-            </circle>
-            <text
-              x={p.meanXy[0] * m}
-              y={p.meanXy[1] * m + 3.5}
-              textAnchor="middle"
-              fontSize={9}
-              fill="#0f172a"
-              pointerEvents="none"
-            >
-              {p.track}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Pitch with the ball's path and passes">
+        <defs>
+          {[0, 1].map((k) => (
+            <marker key={k} id={`arrow-${k}`} viewBox="0 0 10 10" refX={9} refY={5} markerWidth={6} markerHeight={6} orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill={TEAM_COLOURS[k]} />
+            </marker>
+          ))}
+        </defs>
+        <rect x={0} y={0} width={W} height={H} fill="#0b1f17" />
+        <PitchLines W={W} H={H} m={m} />
+        {!whole
+          ? pieces.map((piece, i) => (
+              <polyline key={`all-${i}`} points={pts(piece)} fill="none" stroke="#475569" strokeWidth={1} strokeOpacity={0.5} />
+            ))
+          : null}
+        {trail.map((piece, i) => (
+          <polyline key={`trail-${i}`} points={pts(piece)} fill="none" stroke="#f8fafc" strokeWidth={whole ? 1.5 : 2.5} strokeOpacity={whole ? 0.55 : 0.9} />
+        ))}
+        {passes.map((p, i) => (
+          <line
+            key={`pass-${i}`}
+            x1={p.fromXy[0] * m}
+            y1={p.fromXy[1] * m}
+            x2={p.toXy[0] * m}
+            y2={p.toXy[1] * m}
+            stroke={TEAM_COLOURS[p.team % 2]}
+            strokeWidth={2.5}
+            strokeDasharray={p.complete ? undefined : "6 5"}
+            markerEnd={`url(#arrow-${p.team % 2})`}
+          >
+            <title>{`${p.complete ? "Pass" : "Turnover"} by ${teamName(p.team)} at ${p.t.toFixed(1)} s`}</title>
+          </line>
+        ))}
+        {!whole && now && seen ? <circle cx={now[1] * m} cy={now[2] * m} r={7} fill="#f8fafc" stroke="#0f172a" strokeWidth={2} /> : null}
+      </svg>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          className="min-h-11 rounded-lg border border-slate-700 px-4 text-sm text-slate-200 hover:border-slate-500"
+          onClick={() => {
+            if (!playing && t >= end) setT(0);
+            setPlaying((v) => !v);
+          }}
+        >
+          {playing ? "Pause" : t >= end ? "Replay" : "Play"}
+        </button>
+        <input
+          type="range"
+          min={0}
+          max={end}
+          step={0.2}
+          value={t}
+          onChange={(e) => {
+            setPlaying(false);
+            setT(Number(e.target.value));
+          }}
+          className="min-w-40 flex-1 accent-sky-400"
+          aria-label="Time in the clip"
+        />
+        <span className="w-28 text-end text-sm tabular-nums text-slate-400">
+          {t.toFixed(1)} s{!whole && !seen ? ", ball lost" : ""}
+        </span>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">
+        {ball.surePassesOnly
+          ? whole
+            ? "The whole clip: every place the ball was seen, and the passes we are sure of."
+            : `The last ${TRAIL_SECONDS} seconds: the ball's trail, and the passes we are sure of in that time.`
+          : whole
+            ? "The whole clip: every place the ball was seen, and every pass. Press Play to see turnovers (dashed) as well."
+            : `The last ${TRAIL_SECONDS} seconds: the ball's trail, and passes (solid) and turnovers (dashed) in that time.`}{" "}
+        Arrows are in the colour of the team that played the ball. Where the ball was lost, no line is drawn.
+      </p>
+    </div>
   );
 }
 
@@ -384,7 +640,8 @@ function PhysicalTable({
             onClick={() => onPick(p.track)}
           >
             <Td className="whitespace-nowrap">
-              {p.track}
+              {p.name?.fullName ? <bdi>{p.name.fullName}</bdi> : p.track}
+              {p.name && !p.name.fullName ? <span className="ms-2 text-xs text-slate-500">named</span> : null}
               {p.role === "keeper" ? <span className="ms-2 text-xs text-slate-500">goalkeeper</span> : null}
             </Td>
             <Td className="whitespace-nowrap">

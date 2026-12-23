@@ -16,6 +16,8 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AgeCurveCard } from "@/components/age-curve";
+import { CasePanel } from "@/components/case-panel";
+import { PlayerClipsCard } from "@/components/player-clips";
 import { SubmittedSeasonsCard } from "@/components/submitted-seasons";
 import { LogTestDayCard, TestDayCard } from "@/components/test-day";
 import { GrowthChart, PercentileBar, PercentileRangeBar, Pitch, Radar, ShareRange, TennisTable } from "@/components/charts";
@@ -30,6 +32,7 @@ import {
   SectionTitle,
   Skeleton,
   Stub,
+  Tabs,
   Table,
   Td,
   Th,
@@ -89,6 +92,15 @@ function measuredSpan(measured: { date: string }[]): string {
   return `${measured.length} readings over ${span}`;
 }
 
+/** The file's parts, football first: size is not ability, so it is not on the first page. */
+const FILE_TABS = [
+  { value: "play", label: "How they play" },
+  { value: "similar", label: "Similar players" },
+  { value: "body", label: "Body and tests" },
+  { value: "record", label: "The record" },
+] as const;
+type FileTab = (typeof FILE_TABS)[number]["value"];
+
 export default function PlayerProfilePage() {
   // The route segment is read with useParams rather than taken as a `params` prop. From Next 15
   // that prop is a Promise, and unwrapping it in a client component needs React 19. This hook is
@@ -102,6 +114,9 @@ export default function PlayerProfilePage() {
   const [version, setVersion] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [logging, setLogging] = useState(false);
+  const [tab, setTab] = useState<FileTab>("play");
+  // Saving the player opens a case, and starting a case saves the player.
+  const [caseVersion, setCaseVersion] = useState(0);
   const [testing, setTesting] = useState(false);
   const router = useRouter();
 
@@ -170,7 +185,7 @@ export default function PlayerProfilePage() {
             </div>
             <div className="flex flex-wrap gap-2">
               {/* A player on their own record has no search to find someone to compare with. */}
-              <ShortlistButton playerId={p.id} />
+              <ShortlistButton playerId={p.id} version={caseVersion} onChange={() => setCaseVersion((v) => v + 1)} />
               {!isOwnProfile ? (
                 <Link href={`/compare?players=${p.id}`}>
                   <Button variant="ghost">Compare</Button>
@@ -249,10 +264,17 @@ export default function PlayerProfilePage() {
         </Banner>
       ) : null}
 
-      {data.mergedRecords?.length ? (
-        <MergedRecordsCard records={data.mergedRecords} onUndone={() => setVersion((v) => v + 1)} />
-      ) : null}
+      <CasePanel playerId={p.id} version={caseVersion} onOpened={() => setCaseVersion((v) => v + 1)} />
 
+      <Tabs
+        label="The player's file"
+        value={tab}
+        onChange={(value) => setTab(value as FileTab)}
+        items={FILE_TABS.map((t) => ({ ...t, panelId: `file-${t.value}` }))}
+      />
+
+      {tab === "play" ? (
+        <div id="file-play" role="tabpanel" aria-labelledby="file-play-tab" className="flex flex-col gap-5">
       <VerdictCard playerId={playerId} />
 
       {/* written summary, loaded after the profile because a local model takes seconds */}
@@ -262,7 +284,7 @@ export default function PlayerProfilePage() {
       {data.rating ? <RatingCard rating={data.rating} /> : null}
 
       <RadarCard playerId={playerId} />
-      <TestDayCard results={data.testDay ?? []} />
+      <PlayerClipsCard playerId={playerId} />
 
       {data.player.primarySport === "football" ? <EstimatesCard playerId={playerId} /> : null}
       {data.player.primarySport === "football" ? <LeagueSeasonsCard playerId={playerId} /> : null}
@@ -285,7 +307,20 @@ export default function PlayerProfilePage() {
           <PerformanceCard key={section.schemaRef} section={section} />
         ))
       )}
+        </div>
+      ) : null}
+      {tab === "similar" ? (
+        <div id="file-similar" role="tabpanel" aria-labelledby="file-similar-tab" className="flex flex-col gap-5">
+      <SimilarCard playerId={playerId} />
 
+      {data.player.primarySport === "football" && data.player.tier !== "youth" ? (
+        <NextProCard playerId={playerId} />
+      ) : null}
+        </div>
+      ) : null}
+      {tab === "body" ? (
+        <div id="file-body" role="tabpanel" aria-labelledby="file-body-tab" className="flex flex-col gap-5">
+      <TestDayCard results={data.testDay ?? []} />
       {/* percentiles: a professional with no age-group comparison gets no empty card */}
       {data.percentiles.length || data.percentilesNote ? (
       <Card>
@@ -358,7 +393,7 @@ export default function PlayerProfilePage() {
                 </p>
                 <p className="text-xs text-slate-500">
                   {data.maturity.offsetYears < -0.5
-                    ? "Behind their age group, which is the late bloomer signal. Short for their age is not the same as short."
+                    ? "Behind their age group in height. Many catch up later, and it says nothing about how they play."
                     : "In line with their age group."}
                 </p>
               </div>
@@ -378,11 +413,12 @@ export default function PlayerProfilePage() {
           </Card>
         ) : null}
       </div>
-
-      <SimilarCard playerId={playerId} />
-
-      {data.player.primarySport === "football" && data.player.tier !== "youth" ? (
-        <NextProCard playerId={playerId} />
+        </div>
+      ) : null}
+      {tab === "record" ? (
+        <div id="file-record" role="tabpanel" aria-labelledby="file-record-tab" className="flex flex-col gap-5">
+      {data.mergedRecords?.length ? (
+        <MergedRecordsCard records={data.mergedRecords} onUndone={() => setVersion((v) => v + 1)} />
       ) : null}
 
       {/* provenance */}
@@ -410,6 +446,8 @@ export default function PlayerProfilePage() {
           />
         ) : null}
       </Card>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -909,7 +947,7 @@ function RadarCard({ playerId }: { playerId: string }) {
  * caller a shortlist at all (scouts and federation staff); the page does not decide that from
  * the role.
  */
-function ShortlistButton({ playerId }: { playerId: string }) {
+function ShortlistButton({ playerId, version, onChange }: { playerId: string; version: number; onChange: () => void }) {
   const [saved, setSaved] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -920,7 +958,7 @@ function ShortlistButton({ playerId }: { playerId: string }) {
     return () => {
       alive = false;
     };
-  }, [playerId]);
+  }, [playerId, version]);
 
   if (saved == null) return null;
   return (
@@ -934,6 +972,7 @@ function ShortlistButton({ playerId }: { playerId: string }) {
           if (saved) await removeFromShortlist(playerId);
           else await saveToShortlist(playerId);
           setSaved(!saved);
+          onChange();
         } finally {
           setBusy(false);
         }

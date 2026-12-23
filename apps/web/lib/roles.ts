@@ -31,7 +31,7 @@ export const ROLE_IDENTITY: Record<UserRole, RoleIdentity> = {
   scout: {
     title: "Scout",
     greeting: (name) => (name ? `Good hunting, ${name}` : "Good hunting"),
-    tagline: "Your shortlist, and who stepped up since you last looked.",
+    tagline: "Who needs watching, checking or a decision, and who is new.",
     bar: "bg-amber-400",
     mark: "bg-amber-400",
     active: "bg-amber-400/15 font-semibold text-amber-200",

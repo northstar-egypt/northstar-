@@ -53,3 +53,26 @@ def test_team_shape_and_own_goal() -> None:
     keeper = Series(np.arange(3.0), np.array([[100.0, 34]] * 3), role="keeper", team=1)
     player = Series(np.arange(3.0), np.array([[30.0, 34]] * 3), role="player", team=1)
     assert own_goal({1: keeper, 2: player}, team=1) == 105.0
+
+
+def test_ball_block_shares_possession_by_time_held() -> None:
+    from ml.vision.stats import ball_block
+
+    ball = [{"frame": f, "x_px": 0, "y_px": 0, "x_m": 50.0, "y_m": 30.0, "score": 0.9} for f in range(0, 250, 5)]
+    found = {
+        "frames": 60, "ball_seen": len(ball), "ball": ball,
+        # team 0 holds it 0 to 4 s, team 1 from 5 to 6 s, an unassigned track is left out
+        "touches": [{"track": 1, "team": 0, "first_frame": 0, "last_frame": 95},
+                    {"track": 2, "team": 1, "first_frame": 125, "last_frame": 145},
+                    {"track": 9, "team": -1, "first_frame": 150, "last_frame": 200}],
+        "passes": [{"from_track": 1, "to_track": 2, "team": 0, "frame": 95, "received_frame": 125,
+                    "complete": False, "from_xy": (50.0, 30.0), "to_xy": (60.0, 30.0)}],
+    }
+    block = ball_block(found, "fab_r7.onnx")
+    shares = {p["team"]: p["share"] for p in block["possession"]}
+    assert shares[0] == pytest.approx(4.0 / 5.0, abs=0.01)  # 3.8 + 0.2 s against 0.8 + 0.2 s
+    assert sum(shares.values()) == pytest.approx(1.0, abs=0.002)
+    assert block["path"][1] == [0.2, 50.0, 30.0]
+    assert block["passes"] == [{"t": 3.8, "team": 0, "complete": False, "from_xy": [50.0, 30.0], "to_xy": [60.0, 30.0]}]
+    assert block["seen_frames"] == 50 and block["searched_frames"] == 60
+    assert block["sure_passes_only"] is False  # older ball.py output has no flag

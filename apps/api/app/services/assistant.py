@@ -61,7 +61,7 @@ _TIMEOUT_SECONDS = 120
 MODEL_INTENTS = ("leaders", "player", "similar", "compare", "unsupported")
 # Questions about a professional league season are recognised by rule too (`pro_in`): the
 # model's prompt is unchanged, so its readings of the academy questions cannot move.
-INTENTS = (*MODEL_INTENTS, "breakouts", "late_bloomers", "pro_leaders")
+INTENTS = (*MODEL_INTENTS, "breakouts", "overlooked", "pro_leaders")
 GROUPS = ("goalkeeper", "defender", "midfielder", "forward")
 STATISTICS = {key: sport for sport, axes in radar.AXES.items() for key, *_ in axes}
 
@@ -180,9 +180,12 @@ def ages_in(question: str) -> tuple[int | None, int | None] | None:
 # The two flag lists, by rule. Written from the dev questions and the plain words for each idea,
 # in English and Egyptian Arabic; scored on the held-out questions like the model's readings.
 TOPICS = (
-    ("late_bloomers", re.compile(
-        r"late[\s-]*(bloom|develop|matur)|behind in (growth|maturity|size)|growth spurt|catch up"
-        r"|تأخر|بلوغ",
+    # The late-bloomer words land here too: that list is retired (docs/decisions/0015), and the
+    # answer says what this one is.
+    ("overlooked", re.compile(
+        r"overlook|hidden (gem|talent)|under the radar|unnoticed|undiscovered"
+        r"|late[\s-]*(bloom|develop|matur)|behind in (growth|maturity|size)|growth spurt|catch up"
+        r"|تأخر|بلوغ|واخد باله|مواهب مخفي|موهبه مخفي|موهبة مخفي|مغمور",
         re.IGNORECASE)),
     ("breakouts", re.compile(
         r"\bbr(oke|eak)[\s-]*outs?\b|\bbreakthrough|\bstep(s|ped)?[\s-]*up\b|\brising stars?\b"
@@ -192,7 +195,7 @@ TOPICS = (
 
 
 def topic_in(question: str) -> str | None:
-    """"breakouts" or "late_bloomers" when the question asks for that list, else None."""
+    """"breakouts" or "overlooked" when the question asks for that list, else None."""
     for intent, pattern in TOPICS:
         if pattern.search(question):
             return intent
@@ -318,8 +321,8 @@ def _clean(raw: dict) -> Reading:
         or reading.age_from is not None or reading.age_to is not None
     )
     # The two flag lists are about nobody in particular: a name makes it a question about that
-    # player ("is Omar Hassan a late bloomer"), whose answer shows their flags.
-    if reading.intent in ("breakouts", "late_bloomers") and named:
+    # player ("is Omar Hassan overlooked"), whose answer shows their flags.
+    if reading.intent in ("breakouts", "overlooked") and named:
         reading.intent = "player" if named == 1 else "compare"
     if reading.intent in ("player", "similar", "compare") and named == 0:
         reading.intent = "leaders" if narrowed else "unsupported"
@@ -564,8 +567,8 @@ def _ask(ar: bool, kind: str, *names: str) -> str:
         return _say(ar, f"Players like {names[0]}", f"لاعبين زي {names[0]}")
     if kind == "compare":
         return _say(ar, f"Compare {names[0]} and {names[1]}", f"قارن بين {names[0]} و {names[1]}")
-    if kind == "late_bloomers":
-        return _say(ar, "Who are the late bloomers", "مين المتأخرين في النمو؟")
+    if kind == "overlooked":
+        return _say(ar, "Who is the overlooked talent", "مين المواهب اللي محدش واخد باله منها؟")
     return _say(ar, "Who broke out this season", "مين اللي برز الموسم ده؟")
 
 
@@ -577,7 +580,7 @@ def chips(reading: Reading, ar: bool = False) -> list[str]:
         "similar": ("players like one player", "لاعبون يشبهون لاعبًا"),
         "compare": ("players compared", "مقارنة لاعبين"),
         "breakouts": ("breakouts this season", "طفرات هذا الموسم"),
-        "late_bloomers": ("late bloomers", "المتأخرون في النمو"),
+        "overlooked": ("overlooked talent", "مواهب لم يلتفت إليها أحد"),
         "unsupported": ("not a question these records answer", "سؤال لا تجيب عنه هذه السجلات"),
         "pro_leaders": ("best in a league season", "الأفضل في موسم دوري"),
     }
@@ -637,7 +640,7 @@ def chips(reading: Reading, ar: bool = False) -> list[str]:
                             f"أندية {_region_name(reading.region, True)}"))
     if reading.statistic and reading.intent in ("leaders", "player"):
         out.append(_stat(reading.statistic, ar) if ar else STAT_LABELS[reading.statistic][0].lower())
-    if reading.intent not in ("leaders", "breakouts", "late_bloomers"):
+    if reading.intent not in ("leaders", "breakouts", "overlooked"):
         out += [_say(ar, f"player: {name}", f"لاعب: {name}") for name in reading.players]
     return out
 
@@ -968,8 +971,8 @@ def _answer_player(db: Session, caller: Caller, reading: Reading, ar: bool = Fal
         }],
     }
     follow = [_ask(ar, "similar", player.full_name)]
-    if "late bloomer" in flag_labels:
-        follow.append(_ask(ar, "late_bloomers"))
+    if "overlooked talent" in flag_labels:
+        follow.append(_ask(ar, "overlooked"))
     if verdict:
         follow.append(_ask(ar, "breakouts"))
 
@@ -1176,7 +1179,7 @@ def _answer_compare(db: Session, caller: Caller, reading: Reading, ar: bool = Fa
 
 
 def _answer_breakouts(db: Session, caller: Caller, reading: Reading, ar: bool = False) -> dict:
-    found, season = scout_home._breakouts(db, caller, date.today())
+    found, season = scout_home.breakouts(db, caller, date.today())
     link = {"label": _say(ar, "Open the scout home", "افتح صفحة الكشاف"), "href": "/scout"}
     if not found:
         return _result(_say(ar, "No breakouts this season among the players you may open.",
@@ -1211,23 +1214,23 @@ def _answer_breakouts(db: Session, caller: Caller, reading: Reading, ar: bool = 
                 for b in found
             ],
         }],
-        follow_ups=[_ask(ar, "player", first), _ask(ar, "similar", first), _ask(ar, "late_bloomers")],
+        follow_ups=[_ask(ar, "player", first), _ask(ar, "similar", first), _ask(ar, "overlooked")],
     )
 
 
-def _answer_late_bloomers(db: Session, caller: Caller, reading: Reading, ar: bool = False) -> dict:
+def _answer_overlooked(db: Session, caller: Caller, reading: Reading, ar: bool = False) -> dict:
     if caller.is_player:
         return _result(_say(ar,
                             "The models' flags are for coaches, scouts and federation staff, so they are not "
                             "shown here.",
                             "علامات النماذج للمدربين والكشافين وموظفي الاتحاد، فلا تظهر هنا."))
     found = [
-        f for f in scout_home._late_bloomers(db, caller, date.today())
+        f for f in scout_home._overlooked(db, caller, date.today())
         if permissions(db, caller, db.get(Player, uuid.UUID(f["playerId"])))["can_see_flags"]
     ]
     if not found:
-        return _result(_say(ar, "No late-bloomer flags among the players you may open.",
-                            "لا علامات نضج متأخر بين اللاعبين الذين يمكنك فتح ملفاتهم."))
+        return _result(_say(ar, "No overlooked talent among the players you may open.",
+                            "لا مواهب لم يلتفت إليها أحد بين اللاعبين الذين يمكنك فتح ملفاتهم."))
 
     def why(f: dict) -> str:
         return arabic.reason(f["reason"]) if ar else f["reason"]
@@ -1235,17 +1238,17 @@ def _answer_late_bloomers(db: Session, caller: Caller, reading: Reading, ar: boo
     first = found[0]["fullName"]
     return _result(
         _say(ar,
-             "Young players the models think are behind their age group in growth, not in ability. "
-             "Federation staff review each one.",
-             "لاعبون صغار ترى النماذج أنهم متأخرون عن فئتهم العمرية في النمو، لا في القدرة. موظفو الاتحاد "
-             "يراجعون كل حالة."),
+             "Academy players who stand out on match statistics for their age and position and are on "
+             "nobody's shortlist, best first. Height plays no part. A claim to check, not a verdict.",
+             "لاعبو أكاديميات يتميزون في إحصائيات المباريات بالنسبة لسنهم ومركزهم وليسوا في قائمة أي كشاف، "
+             "الأفضل أولًا. الطول لا يدخل في الحساب. ادعاء يُتحقق منه، لا حكم."),
         columns=_say(ar, "Player|Club|Age|Why", "اللاعب|النادي|العمر|السبب").split("|"),
         rows=[
             {"player_id": f["playerId"], "cells": [f["fullName"], f["club"] or "", _age(f["ageLabel"], ar), why(f)]}
             for f in found
         ],
-        note=_say(ar, "How often the late-bloomer detector is right is in ml/README.md.",
-                  "مدى صحة كاشف النضج المتأخر منشور في ml/README.md."),
+        note=_say(ar, "How often this list is right is in ml/README.md, \"Overlooked talent\".",
+                  "مدى صحة هذه القائمة منشور في ml/README.md، قسم «Overlooked talent»."),
         blocks=[{
             "type": "people", "title": None,
             "items": [
@@ -1253,7 +1256,7 @@ def _answer_late_bloomers(db: Session, caller: Caller, reading: Reading, ar: boo
                     "player_id": f["playerId"], "name": f["fullName"],
                     "sub": _sub(f["position"], _age(f["ageLabel"], ar), f["club"]),
                     "text": why(f),
-                    "tags": _tags(["late bloomer", *(["confirmed"] if f["status"] == "confirmed" else [])], ar),
+                    "tags": _tags(["overlooked talent", *(["confirmed"] if f["status"] == "confirmed" else [])], ar),
                 }
                 for f in found
             ],
@@ -1337,7 +1340,7 @@ _ANSWERS = {
     "similar": _answer_similar,
     "compare": _answer_compare,
     "breakouts": _answer_breakouts,
-    "late_bloomers": _answer_late_bloomers,
+    "overlooked": _answer_overlooked,
     "pro_leaders": _answer_pro_leaders,
 }
 

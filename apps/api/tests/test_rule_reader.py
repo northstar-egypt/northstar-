@@ -63,7 +63,7 @@ def test_what_the_records_cannot_answer_is_unsupported(question):
 
 
 def test_the_flag_lists_and_ages_use_the_same_rules_as_a_model_reading():
-    assert assistant.read_by_rule("show me the late bloomers").intent == "late_bloomers"
+    assert assistant.read_by_rule("show me the late bloomers").intent == "overlooked"
     assert assistant.read_by_rule("who broke out this season").intent == "breakouts"
     reading = assistant.read_by_rule("best 13 year old players")
     assert (reading.intent, reading.age_from, reading.age_to) == ("leaders", 13, 13)

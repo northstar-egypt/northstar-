@@ -96,11 +96,15 @@ class FlagType(StrEnum):
     """What a flag claims. One queue, three kinds of claim.
 
     Fraud, duplicate and anomaly are different models with different evidence, but they are
-    the same job for the person reviewing: look, decide, move on. `late_bloomer` is here too
-    and is not an integrity concern at all; it surfaces on the player profile rather than on
-    the integrity board, and the board filters by type.
+    the same job for the person reviewing: look, decide, move on. `overlooked` and `breakout`
+    are not integrity concerns at all; they surface on the player profile and the scout's home
+    rather than on the integrity board, and the board filters by type.
+
+    `late_bloomer` is retired (docs/decisions/0015): it read height, not football. Nothing raises
+    or shows it, and the value stays so the decisions already made on old rows can be read.
     """
 
+    OVERLOOKED = "overlooked"
     LATE_BLOOMER = "late_bloomer"
     FRAUD = "fraud"
     DUPLICATE = "duplicate"
@@ -155,3 +159,22 @@ class ConsentPurpose(StrEnum):
     DATA_STORAGE = "data_storage"
     ANALYTICS = "analytics"
     SCOUTING_VISIBILITY = "scouting_visibility"
+
+
+class CaseSource(StrEnum):
+    """What put a player in front of the scout who opened the case."""
+
+    OVERLOOKED = "overlooked"
+    BREAKOUT = "breakout"
+    SCOUT = "scout"
+
+
+class CaseEntryKind(StrEnum):
+    REPORT = "report"
+    DECISION = "decision"
+
+
+class CaseVerdict(StrEnum):
+    SIGN = "sign"
+    WATCH = "watch"
+    DROP = "drop"

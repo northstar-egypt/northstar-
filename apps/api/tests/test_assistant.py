@@ -31,6 +31,17 @@ def _ask(client, auth, who="federation", question="anything"):
     return client.post("/assistant", json={"question": question}, headers=auth(who))
 
 
+def test_a_player_account_is_refused_and_staff_are_answered(client, auth, reads):
+    """Ask is a staff screen: the web app keeps players off it, and the API refuses them too.
+    The refusal comes before the question is read, so a player learns nothing from it."""
+    reads(intent="unsupported")
+    refused = _ask(client, auth, who="player_self")
+    assert refused.status_code == 403
+    assert "coaches, scouts and federation staff" in refused.json()["detail"]
+    for who in ("coach_a", "scout", "federation", "admin"):
+        assert _ask(client, auth, who=who).status_code == 200, who
+
+
 def test_leaders_are_the_explorers_leaders_with_the_reading_shown(client, auth, forwards, reads):
     reads(intent="leaders", sport="football", position_group="forward", statistic="shots")
     body = _ask(client, auth).json()
@@ -263,33 +274,35 @@ def test_this_seasons_breakouts(client, auth, world, db, reads):
     assert "team's chances" in item["text"] and item["tags"] == ["breakout"]
 
 
-def _late_bloomer_flag(db, player):
+def _overlooked_flag(db, player):
     from app.models.enums import FlagStatus, FlagType
     from app.models.flag import Flag
 
     db.add(Flag(
-        player_id=player.id, type=FlagType.LATE_BLOOMER.value, status=FlagStatus.OPEN.value,
-        confidence=0.8, reason="Small for 14 now; growth still to come.", evidence={},
+        player_id=player.id, type=FlagType.OVERLOOKED.value, status=FlagStatus.OPEN.value,
+        confidence=None, reason="Stands out on the pitch.", evidence={},
         detector_name="test", detector_version="1", dedupe_key=f"test-lb-{player.id}",
     ))
     db.flush()
 
 
-def test_late_bloomers_are_listed_for_staff_and_never_for_a_player(client, auth, db, forwards, reads):
-    _late_bloomer_flag(db, forwards[2])
-    reads(intent="late_bloomers")
+def test_overlooked_players_are_listed_for_staff_and_never_for_a_player(client, auth, db, forwards, reads):
+    _overlooked_flag(db, forwards[2])
+    reads(intent="overlooked")
     body = _ask(client, auth, who="federation").json()
     (people,) = body["blocks"]
     item = next(i for i in people["items"] if i["playerId"] == str(forwards[2].id))
-    assert item["text"] == "Small for 14 now; growth still to come." and "late bloomer" in item["tags"]
+    assert item["text"] == "Stands out on the pitch." and "overlooked talent" in item["tags"]
 
-    hidden = _ask(client, auth, who="player_self").json()
-    assert hidden["blocks"] == [] and "not shown here" in hidden["answer"]
-    assert str(forwards[2].id) not in str(hidden)
+    # A player account is refused before the question is read (the service still hides flags
+    # from players, in case a player caller ever reaches it some other way).
+    hidden = _ask(client, auth, who="player_self")
+    assert hidden.status_code == 403
+    assert str(forwards[2].id) not in hidden.text
 
 
 def test_a_flag_list_with_a_name_in_it_is_a_question_about_that_player():
-    assert assistant._clean({"intent": "late_bloomers", "players": ["Omar Hassan"]}).intent == "player"
+    assert assistant._clean({"intent": "overlooked", "players": ["Omar Hassan"]}).intent == "player"
     assert assistant._clean({"intent": "breakouts", "players": ["A B", "C D"]}).intent == "compare"
     assert assistant._clean({"intent": "breakouts"}).intent == "breakouts"
 
@@ -301,9 +314,11 @@ def test_a_flag_list_with_a_name_in_it_is_a_question_about_that_player():
         ("any breakout players", "breakouts"),
         ("which pros stepped up", "breakouts"),
         ("مين اللي ظهر الموسم ده", "breakouts"),
-        ("show me the late bloomers", "late_bloomers"),
-        ("late developers", "late_bloomers"),
-        ("مين نموه متأخر", "late_bloomers"),
+        ("show me the late bloomers", "overlooked"),
+        ("late developers", "overlooked"),
+        ("any hidden gems in the academies", "overlooked"),
+        ("مين المواهب اللي محدش واخد باله منها", "overlooked"),
+        ("مين نموه متأخر", "overlooked"),
         ("top 5 strikers for goals under 16", None),
         ("compare Ali Adel and Youssef Samir", None),
     ],
@@ -334,7 +349,7 @@ def test_a_flag_list_word_with_a_name_stays_a_question_about_the_player(monkeypa
         Reply, "read",
         lambda self: _json.dumps({"message": {"content": _json.dumps({"intent": "leaders"})}}).encode(),
     )
-    assert assistant.read_question("show me the late bloomers", url="http://x").intent == "late_bloomers"
+    assert assistant.read_question("show me the late bloomers", url="http://x").intent == "overlooked"
 
 
 # --------------------------------------------------------------------------- Arabic, governorates
@@ -368,7 +383,7 @@ def test_arabic_follow_ups_are_read_back_by_the_rules():
         assert assistant._ask(True, kind, *names) == question
         reading = read(question)
         assert reading.intent == kind and reading.players == names
-    assert read(assistant._ask(True, "late_bloomers")).intent == "late_bloomers"
+    assert read(assistant._ask(True, "overlooked")).intent == "overlooked"
     assert read(assistant._ask(True, "breakouts")).intent == "breakouts"
 
 

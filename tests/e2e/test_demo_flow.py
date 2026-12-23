@@ -49,17 +49,22 @@ def _session(email: str) -> urllib.request.OpenerDirector:
     return _sessions[email]
 
 
+def file_tab(page, name: str) -> None:
+    """Open one tab of a player's file: How they play, Similar players, Body and tests, The record."""
+    page.get_by_role("tab", name=name, exact=True).click()
+
+
 def open_profile(page, player_id: str) -> None:
     """Open a profile and wait for it to render, but not for the written summary.
 
     The summary is a separate request that can take a minute or two while a local model
     writes it, so waiting for the network to go quiet would time out whenever Ollama runs.
-    The last card on the profile appears only once the profile's own data has loaded.
+    The file's tabs appear only once the profile's own data has loaded.
     The first profile can also warm the local forecaster, so give that data request an
     explicit two-minute budget without waiting for the written summary.
     """
     page.goto(f"{WEB_URL}/players/{player_id}", wait_until="load")
-    page.get_by_text("Where this data came from").wait_for(timeout=120000)
+    page.get_by_role("tablist", name="The player's file").wait_for(timeout=120000)
     page.wait_for_timeout(SETTLE_MS)
 
 
@@ -217,9 +222,12 @@ def test_a_player_profile_renders_real_measurements(sign_in, page, identities):
     # The percentile section, which only exists when the cohort was big enough to quote one.
     profile = api(f"/players/{player['id']}/profile", identities["coach"]["email"])
     if profile["percentiles"]:
+        file_tab(page, "Body and tests")
+        body = text_of(page)
         assert "against their age group" in body or "percentile" in body
     assert profile["provenance"]["measurementCount"] > 0
-    assert "measurements" in body
+    file_tab(page, "The record")
+    assert "measurements" in text_of(page)
 
 
 def test_the_profile_states_what_is_not_known_yet(sign_in, page, identities):
@@ -261,6 +269,7 @@ def test_the_profile_draws_the_forecast_band(sign_in, page, identities):
     assert player, "no player in this squad has a forecast, so there is nothing to check"
 
     open_profile(page, player["id"])
+    file_tab(page, "Body and tests")
     body = text_of(page)
     assert "forecast, 80% range" in body
     assert "xgboost" in body or "growth has finished" in body
@@ -379,10 +388,21 @@ def _clear_shortlist(email: str) -> None:
         _session(email).open(request, timeout=10).close()
 
 
+def drop_case(email: str, player_id: str) -> None:
+    """Remove a case a test opened. The API keeps cases for good, so this goes to the database."""
+    sqlalchemy = pytest.importorskip("sqlalchemy")
+    url = os.environ.get("E2E_DATABASE_URL", "postgresql+psycopg://northstar:northstar@localhost:5432/northstar")
+    with sqlalchemy.create_engine(url).begin() as db:
+        db.execute(sqlalchemy.text(
+            'DELETE FROM scout_case WHERE player_id = :p AND organization_id = '
+            '(SELECT organization_id FROM "user" WHERE email = :e)'), {"p": player_id, "e": email})
+
+
 def test_a_scout_lands_on_their_home_and_saves_a_breakout(sign_in, page, identities):
     """The scout opens on what is new for them, and a player saved there stays on their list."""
     email = identities["scout"]["email"]
     _clear_shortlist(email)
+    had_a_case = {c["playerId"] for c in api("/cases", email)["cases"]}
     try:
         sign_in("Scout", "/scout")
         page.get_by_role("heading", name=re.compile("^Stepped up")).wait_for(timeout=30000)
@@ -390,10 +410,13 @@ def test_a_scout_lands_on_their_home_and_saves_a_breakout(sign_in, page, identit
         assert "good hunting" in body and "your shortlist" in body and "nothing saved yet" in body
         breakouts = api("/home/scout", email)["breakouts"]
         assert breakouts, "the seeded league should have breakouts this season"
-        page.get_by_role("button", name="Save", exact=True).first.click()
+        page.get_by_role("listitem").filter(has=page.get_by_role("link", name=breakouts[0]["fullName"])) \
+            .get_by_role("button", name="Save", exact=True).click()
         page.get_by_text("1 saved").wait_for(timeout=15000)
         assert api("/shortlist", email)["playerIds"] == [breakouts[0]["playerId"]]
     finally:
+        for player_id in set(api("/shortlist", email)["playerIds"]) - had_a_case:
+            drop_case(email, player_id)
         _clear_shortlist(email)
 
 
@@ -496,7 +519,7 @@ def test_signed_up_minors_are_visible_to_scouts(sign_in, page, identities):
     page.wait_for_timeout(SETTLE_MS)
 
     results = api(
-        "/search", identities["scout"]["email"], body={"query": "", "limit": 200}
+        "/search", identities["scout"]["email"], body={"query": "under 16", "limit": 200}
     )["results"]
 
     minors = [r for r in results if r["player"].get("isMinor")]
@@ -515,7 +538,7 @@ def test_oversight_shows_aggregates_that_match_the_api(sign_in, page, identities
     summary = api("/oversight", identities["federation"]["email"])
     body = text_of(page)
     assert "players tracked" in body
-    assert str(summary["playersTracked"]) in body
+    assert f"{summary['playersTracked']:,}" in body
 
 
 def test_the_integrity_board_lists_real_flags(sign_in, page, identities):
@@ -604,6 +627,7 @@ def test_adding_a_player_saves_and_opens_their_profile(sign_in, page, identities
 
     assert name.lower() in text_of(page)
     # One reading is not enough to forecast from, and the profile says so instead of drawing.
+    file_tab(page, "Body and tests")
     assert "at least two height measurements" in text_of(page)
 
     squad = api("/players", identities["coach"]["email"])
@@ -652,13 +676,13 @@ def test_a_table_tennis_profile_is_laid_out_by_its_sport_module(sign_in, page, i
     them appears anywhere in the frontend's source.
     """
     federation = identities["federation"]["email"]
-    squad = api("/players", federation)
+    found = api("/search", federation, body={"query": "", "sport": "table_tennis", "limit": 200})["results"]
     # The first table tennis player with matches. Not simply the first one: the add-player
     # test below creates table tennis players with no matches, and they sort early by name.
     player = next(
         (
             r["player"]
-            for r in squad
+            for r in found
             if r["player"]["primarySport"] == "table_tennis"
             and api(f"/players/{r['player']['id']}/profile", federation)["performance"]
         ),
@@ -1132,6 +1156,7 @@ def test_the_demo_flow_on_one_player(sign_in, page, browser, identities):
     # 2. See the profile: his, saying what one reading cannot show.
     open_profile(page, new_id)
     assert SECOND_ENTRY in page.locator("h1").first.inner_text()
+    file_tab(page, "Body and tests")
     assert "at least two height measurements" in text_of(page)
 
     # 3 and 4. Search, as a scout, by the name the coach typed, and find him: both records.
@@ -1190,6 +1215,7 @@ def test_the_demo_flow_on_one_player(sign_in, page, browser, identities):
     assert new_id not in ids and original["id"] in ids
     page.goto(f"{WEB_URL}/players/{new_id}", wait_until="load")
     page.wait_for_url(f"**/players/{original['id']}", timeout=20000)
+    file_tab(page, "The record")
     page.get_by_text("Merged into this record").wait_for(timeout=30000)
 
     # 8. And undone, from the kept record's profile, with a reason: both records are back.

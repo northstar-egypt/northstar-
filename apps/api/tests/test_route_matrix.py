@@ -233,7 +233,7 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "coach_a": "allow",
         "scout": "allow",
         "federation": "allow",
-        "player_self": "allow",
+        "player_self": "forbidden",
         "admin": "allow",
     },
     # Match events
@@ -344,6 +344,31 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "player_self": "forbidden",
         "admin": "forbidden",
     },
+    # Saying who a tracked player is: a coach, for their own players (services/video.py).
+    ("PUT", "/video/{video_id}/tracks/{track}/player"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("DELETE", "/video/{video_id}/tracks/{track}/player"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/players/{player_id}/video"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
     ("GET", "/sports"): {
         "signed_out": "unauth",
         "coach_a": "allow",
@@ -419,6 +444,39 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "admin": "forbidden",
     },
     ("DELETE", "/shortlist/{player_id}"): {
+        "signed_out": "unauth",
+        "coach_a": "forbidden",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    # Scout cases
+    ("GET", "/cases"): {
+        "signed_out": "unauth",
+        "coach_a": "forbidden",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/players/{player_id}/case"): {
+        "signed_out": "unauth",
+        "coach_a": "forbidden",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("POST", "/players/{player_id}/case/reports"): {
+        "signed_out": "unauth",
+        "coach_a": "forbidden",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("POST", "/players/{player_id}/case/decisions"): {
         "signed_out": "unauth",
         "coach_a": "forbidden",
         "scout": "allow",
@@ -614,6 +672,11 @@ def _records_for(method: str, path: str, client, auth, db, world) -> dict[str, s
     from tests.test_submissions import _payload
 
     adult = world["players"]["adult_a"]
+    if "/case" in path:
+        # A case belongs to an organisation, so writing in one needs an account that has one.
+        for who in ("scout", "federation"):
+            world["users"][who].organization_id = world["orgs"]["a"].id
+        db.flush()
     ids = {"player_id": str(adult.id), "sport": "football", "key": "finishing"}
 
     if "{event_id}" in path:
@@ -679,6 +742,11 @@ def _records_for(method: str, path: str, client, auth, db, world) -> dict[str, s
         db.add(clip)
         db.flush()
         ids["video_id"] = str(clip.id)
+        ids["track"] = "7"
+        if method == "DELETE":
+            named = client.put(f"/video/{clip.id}/tracks/7/player", headers=auth("coach_a"),
+                               json={"playerId": str(adult.id), "playedOn": MATCH_DAY.isoformat()})
+            assert named.status_code == 200, named.text
     if path == "/insights/club/{club_id}":
         ids["club_id"] = str(_club_with_matches(db).id)
     elif "{club_id}" in path:
@@ -743,8 +811,14 @@ def _request_kwargs(method: str, path: str, world: dict[str, Any]) -> dict[str, 
         return {"params": {"matchDate": MATCH_DAY.isoformat(), "matchLabel": "vs Matrix FC"}}
     if key == ("GET", "/gaps/national"):
         return {"params": {"need": ["strikers:npxg_per_90"]}}
+    if key == ("PUT", "/video/{video_id}/tracks/{track}/player"):
+        return {"json": {"playerId": adult_id, "playedOn": MATCH_DAY.isoformat()}}
     if key == ("PUT", "/shortlist/{player_id}"):
         return {"json": {"note": "Route matrix."}}
+    if key == ("POST", "/players/{player_id}/case/reports"):
+        return {"json": {"watchedOn": TODAY.isoformat(), "rating": 4, "body": "Route matrix."}}
+    if key == ("POST", "/players/{player_id}/case/decisions"):
+        return {"json": {"verdict": "watch", "reason": "Route matrix."}}
     if key in {("POST", "/results/import/preview"), ("POST", "/results/import")}:
         played = (TODAY - timedelta(days=5)).isoformat()
         return {"json": {"csv": (
