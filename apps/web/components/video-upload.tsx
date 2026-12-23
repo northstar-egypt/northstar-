@@ -303,9 +303,9 @@ function MarkPitch({ url, points, marks, frame, disabled, onFrame, onMarks, onBr
               onClick={place}
             >
               {points.filter((p) => marks[p.key]).map((p) => (
-                <g key={p.key} stroke={p.key === current ? "#ff3b48" : "#ffffff"} strokeWidth={dot / 2} fill="none">
+                <g key={p.key} stroke={p.key === current ? "#ff3b48" : "#3b8fe0"} strokeWidth={dot / 2} fill="none">
                   <circle cx={marks[p.key][0]} cy={marks[p.key][1]} r={dot * 2} />
-                  <circle cx={marks[p.key][0]} cy={marks[p.key][1]} r={dot / 3} fill="currentColor" className={p.key === current ? "text-[#ff3b48]" : "text-white"} stroke="none" />
+                  <circle cx={marks[p.key][0]} cy={marks[p.key][1]} r={dot / 3} fill="currentColor" className={p.key === current ? "text-[#ff3b48]" : "text-[#3b8fe0]"} stroke="none" />
                   <title>{p.label}</title>
                 </g>
               ))}
@@ -381,7 +381,7 @@ function PointMap({ points, marks, current }: { points: PitchPoint[]; marks: Mar
           cx={p.x * W}
           cy={p.y * H}
           r={p.key === current ? 13 : 7}
-          fill={p.key === current ? "#ff3b48" : marks[p.key] ? "#ffffff" : "#5a5a62"}
+          fill={p.key === current ? "#ff3b48" : marks[p.key] ? "#3b8fe0" : "#5a5a62"}
         />
       ))}
     </svg>
