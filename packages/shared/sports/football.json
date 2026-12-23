@@ -348,9 +348,9 @@
           { "group": "central_midfielders", "attributes": ["passes_per_90", "pass_completion"] }
         ] },
       { "key": "finishing_per_game", "stable": false, "label": "Goals above xG per game", "numerator": ["goals_for"], "minus": ["xg_for"], "denominator": ["matches"], "better": "higher",
-        "noPlayerLink": "scoring above or below xG over a season is mostly chance and rarely lasts (ml/README.md, Pro tier), so no player is proposed for it" },
+        "noPlayerLink": "scoring above or below xG over a season is mostly luck and usually evens out, so no signing is suggested for it" },
       { "key": "keeping_per_game", "stable": false, "label": "Goals conceded above xG per game", "numerator": ["goals_against"], "minus": ["xg_against"], "denominator": ["matches"], "better": "lower",
-        "noPlayerLink": "this is mostly goalkeeping and chance, and the data has no goalkeeping statistics" },
+        "noPlayerLink": "this is mostly goalkeeping and luck, so watch the goalkeeper" },
       { "key": "set_pieces_for_per_game", "stable": false, "label": "Set piece goals per game", "numerator": ["set_piece_goals_for"], "denominator": ["matches"], "better": "higher",
         "links": [
           { "group": "centre_backs", "attributes": ["aerials_won_share"] },
@@ -361,7 +361,7 @@
           { "group": "centre_backs", "attributes": ["aerials_won_share", "clearances_per_90"] }
         ] },
       { "key": "late_conceded_per_game", "stable": false, "label": "Goals conceded in the last 15 minutes per game", "numerator": ["goals_against_last_15"], "denominator": ["matches"], "better": "lower",
-        "noPlayerLink": "season totals say nothing about who is on the pitch late in games" }
+        "noPlayerLink": "this is about the end of games, so look at fitness and substitutions" }
     ],
     "basic": {
       "playerPeriod": "football.season_basic.v1",
@@ -381,7 +381,7 @@
           { "group": "midfielders", "attributes": ["np_goals_per_90", "assists_per_90"] }
         ]
       },
-      "noPlayerLink": "this league's player data is basic (appearances, minutes, goals, assists, cards), with no player statistic that answers this"
+      "noPlayerLink": "this league publishes basic player data (goals, assists, minutes, cards), so watch matches to find players for this"
     }
   },
   "scoutingReport": {
@@ -419,9 +419,9 @@
     "notInData": [
       "Contract and market value",
       "Injury history: why a player missed matches",
-      "Physical and running data: no tracking data",
-      "Off-ball movement, scanning and decision making: needs live scouting",
-      "Character and attitude: needs live scouting"
+      "Physical and running data",
+      "Off-ball movement, scanning and decision making: watch live",
+      "Character and attitude: watch live and ask the club"
     ]
   },
   "teamPeriods": {

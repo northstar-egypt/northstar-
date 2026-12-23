@@ -63,7 +63,7 @@ export default function VideoPage() {
       ) : list.length === 0 ? (
         <Card>
           <p className="text-sm text-slate-500">
-            No match video has been analysed yet.
+            No match video has been analysed yet. Upload one to see it here.
           </p>
         </Card>
       ) : (
@@ -171,8 +171,7 @@ function ClipView({ clip, track, onChange }: { clip: VideoDetail; track: number;
           onPick={(track) => setFocus({ kind: "player", track })}
         />
         <p className="mt-2 text-xs text-slate-500">
-          Only players followed for at least 30 seconds are listed. Speeds are smoothed over 2 seconds; a sprint is at
-          least 1 second above 7 m/s (25 km/h). Over one minute these are a sample, not a match total.
+          Players followed for 30 seconds or more, over the length of this clip. Speeds are smoothed over 2 seconds; a sprint is at least 1 second above 7 m/s (25 km/h).
         </p>
       </Card>
     </div>
@@ -185,10 +184,10 @@ function Accuracy({ clip }: { clip: VideoDetail }) {
   const a = clip.accuracy;
   if (!a) {
     return (
-      <Banner tone="warn" title="Not graded">
-        Nobody has drawn the players by hand on this clip, so we cannot say how accurate these numbers are.
+      <Banner tone="warn" title="Accuracy not measured on this clip">
+        Accuracy is measured on clips where the players were also marked by hand. This one was not, so read its numbers as estimates.
         {clip.mapError !== null
-          ? ` The pitch marks fit to about ${clip.mapError.toFixed(1)} m, and a wrong pitch size would not show in that.`
+          ? ` The pitch marks fit to about ${clip.mapError.toFixed(1)} m, provided the pitch size entered is right.`
           : ""}
       </Banner>
     );
@@ -253,7 +252,7 @@ function NameCard({ clip, player, onChange }: {
                 {clip.playedOn ? `, ${clip.playedOn}` : ""}.
               </>
             ) : (
-              "A coach has named this player. You cannot open their file, so the name is not shown."
+              "A coach has named this player. The name is visible to people with access to their file."
             )}
           </p>
           {player.name.removable && clip.canName ? (
@@ -267,7 +266,7 @@ function NameCard({ clip, player, onChange }: {
     );
   }
   if (!clip.canName) {
-    return <p className="mt-3 text-sm text-slate-400">Nobody has said who this is. Their coach can.</p>;
+    return <p className="mt-3 text-sm text-slate-400">Not named yet. Their coach can add the name.</p>;
   }
   const choices = (squad ?? []).filter((row) => row.player.primarySport === clip.sport);
   return (
@@ -317,7 +316,7 @@ function BallSection({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
         <Stat
           label="Ball found"
           value={pct(ball.seenFrames / Math.max(1, ball.searchedFrames))}
-          hint={`of the ${ball.searchedFrames} frames searched; it is lost in crowds and in the air`}
+          hint={`of the ${ball.searchedFrames} frames searched; hardest in crowds and in the air`}
         />
         <div className="flex flex-col gap-1 bg-slate-900 p-4">
           <span className="text-xs font-medium uppercase tracking-wide text-slate-400">Possession</span>
@@ -338,27 +337,27 @@ function BallSection({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
               <span className="text-xs text-slate-500">share of the time the ball was at a team&apos;s feet</span>
             </>
           ) : (
-            <span className="text-sm text-slate-500">The ball was never seen at a player&apos;s feet.</span>
+            <span className="text-sm text-slate-500">No possession picked up in this clip.</span>
           )}
         </div>
         {ball.surePassesOnly ? (
           <Stat
             label="Sure passes"
             value={complete}
-            hint="only the passes we are fairly sure of; most real passes are left out"
+            hint="the clearest passes only; the real total is higher"
           />
         ) : (
           <Stat
             label="Passes"
             value={complete}
-            hint={`from the ball changing feet within a team; it changed team ${ball.passes.length - complete} times, which is not graded`}
+            hint={`from the ball changing feet within a team; it changed team ${ball.passes.length - complete} times (accuracy not measured)`}
           />
         )}
       </div>
       <BallReplay clip={clip} ball={ball} />
       {a ? (
         <div className="mt-4 bg-slate-900 p-4 text-sm text-slate-300">
-          <div className="mb-2 font-semibold text-slate-100">How far to trust it</div>
+          <div className="mb-2 font-semibold text-slate-100">How accurate it is</div>
           <p className="mb-2 text-xs text-slate-500">Graded against {a.gradedAgainst}: {a.events} events in this clip.</p>
           <ul className="flex flex-col gap-1.5">
             <li>
@@ -372,13 +371,12 @@ function BallSection({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
             ) : null}
             {ball.surePassesOnly ? (
               <li>
-                Passes: <b>{a.matched} of the {a.ourPasses}</b> passes shown here are real. Only the passes we are fairly sure
-                of are shown, so most real passes are left out ({a.matched} of the {a.truePasses} in this clip).
+                Passes: <b>{a.matched} of the {a.ourPasses}</b> passes shown here are real. We show the clearest ones, {a.matched} of the {a.truePasses} real passes in this clip.
               </li>
             ) : (
               <li>
                 Passes: <b>{a.matched} of the {a.truePasses}</b> real passes were found, and <b>{a.matched} of the {a.ourPasses}</b> passes
-                shown here are real. Treat a single pass as a hint, not a fact.
+                shown here are real. Look at the overall pattern more than any single pass.
               </li>
             )}
           </ul>
@@ -386,8 +384,8 @@ function BallSection({ clip, ball }: { clip: VideoDetail; ball: VideoBall }) {
         </div>
       ) : (
         <div className="mt-4">
-          <Banner tone="warn" title="Ball not graded">
-            This clip has no annotated events, so we cannot say how often the ball, possession and passes are right.
+          <Banner tone="warn" title="Ball accuracy not measured on this clip">
+            It is measured on clips with events marked by hand. This one has none, so read the ball, possession and passes as estimates.
           </Banner>
         </div>
       )}

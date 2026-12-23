@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * "The ones we'd have let go": the project's argument in one screen, and the demo's opening.
+ * "The ones worth waiting for": the project's argument in one screen, and the demo's opening.
  *
  * One boy from the synthetic dataset, chosen by a fixed rule rather than by eye (ml/figure_late_
  * bloomer.py): small enough at about 14 to fall in the shortest quarter of his age group, the day a
@@ -135,12 +135,12 @@ export default function StoryPage() {
         <PublicHeader />
 
         <section className="max-w-3xl">
-          <p className="text-lg font-medium text-gold">The ones we&apos;d have let go</p>
+          <p className="text-lg font-medium text-gold">The ones worth waiting for</p>
           <h1 className="mt-3">
             At {Math.floor(cut.age)}, {firstName} was one of the smallest boys his age.
           </h1>
           <p className="mt-4 text-lg text-slate-400">
-            Most academies cut players like him. Here is what happened next, and what NorthStar saw on the day.
+            A cut based on size would have let him go. Here is what happened next, and what NorthStar saw on the day.
           </p>
         </section>
 
@@ -274,7 +274,7 @@ export default function StoryPage() {
 
         <section className="flex flex-col gap-6">
           <div className="max-w-3xl">
-            <p className="text-lg font-medium text-gold">Not one boy. The pattern.</p>
+            <p className="text-lg font-medium text-gold">He is not the only one</p>
             <h2 className="mt-2">
               Go back to the day a size cut would have released them, and ask what NorthStar said.
             </h2>
@@ -296,12 +296,12 @@ export default function StoryPage() {
               big={pct(share(r.caughtWithoutHistory))}
               tone="text-amber-300"
               title="of late bloomers measured too rarely were flagged"
-              detail={`${r.caughtWithoutHistory.hits} of ${r.caughtWithoutHistory.total} measured fewer than ${r.minReadings} times. No model can see growth in one reading.`}
+              detail={`${r.caughtWithoutHistory.hits} of ${r.caughtWithoutHistory.total} measured fewer than ${r.minReadings} times. Growth shows up over several readings.`}
             />
           </div>
           <div className="border-s-4 border-amber-500 bg-slate-900 p-6">
             <p className="text-2xl font-semibold leading-snug">
-              The fix is not a better model. It is a tape measure: at intake, and every few months after.
+              All it takes is a tape measure: at intake, and every few months after.
             </p>
             <p className="mt-2 text-slate-400">
               That is why the coach&apos;s home opens on measuring day.

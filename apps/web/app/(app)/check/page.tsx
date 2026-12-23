@@ -6,7 +6,7 @@ export default function CheckPage() {
       step="check"
       title="To check"
       intro="Players you have watched, with a question about their record still open."
-      empty="No open questions."
+      empty="Every question is answered."
     />
   );
 }

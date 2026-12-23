@@ -170,6 +170,7 @@ def test_the_squad_shows_the_players_the_api_scopes_to_this_coach(sign_in, page,
 def test_the_squad_reports_staleness_and_consent(sign_in, page):
     """The numbers a coach opens this screen for."""
     sign_in("Coach", "/dashboard")
+    page.get_by_text("in the squad").first.wait_for(timeout=30000)
     body = text_of(page)
     assert "in the squad" in body
     assert "played in the last 90 days" in body
@@ -194,7 +195,7 @@ def test_a_coach_logs_a_height_from_measuring_day(sign_in, page, identities):
     sign_in("Coach", "/dashboard")
     page.get_by_role("heading", name="Measuring day").wait_for(timeout=30000)
     body = text_of(page)
-    assert "your squad" in body and "standouts" in body and "what the models noticed" in body
+    assert "your squad" in body and "standouts" in body and "worth a second look" in body
     assert "measuring plan" in body
 
     row = due[0]
@@ -297,7 +298,7 @@ def test_the_story_plays_without_an_account_and_shows_the_graded_numbers(page):
         (Path(__file__).resolve().parents[2] / "apps/web/public/story/late-bloomer.sample.json").read_text("utf-8")
     )
     page.goto(f"{WEB_URL}/", wait_until="networkidle")
-    page.get_by_role("link", name=re.compile("The ones we.d have let go")).click()
+    page.get_by_role("link", name=re.compile("The ones worth waiting for")).click()
     page.wait_for_url("**/story", timeout=20000)
     page.get_by_role("button", name="Play").click()
     page.get_by_role("button", name="Play again").wait_for(timeout=30000)
@@ -350,7 +351,7 @@ def test_the_next_pro_story_is_public_and_shows_the_measured_stability(page):
     chances = [round(100 * p["chance"]) for p in data["pattern"]]
     assert f"{min(overlaps)}% to {max(overlaps)}%" in body
     assert f"{min(chances)}% to {max(chances)}%" in body
-    answer = "in the dataset's answer key he does" if data["boy"]["reachesProInAnswerKey"] else "not in the dataset's answer key"
+    answer = f"in this made-up dataset he {'does' if data['boy']['reachesProInAnswerKey'] else 'does not'} go on"
     assert answer in body
     for reason in data["match"]["alike"]:
         assert reason.lower() in body
@@ -440,7 +441,7 @@ def test_a_scout_reads_a_scouting_report_from_the_profile(sign_in, page, identit
     page.wait_for_url(f"**/players/{player_id}/report", timeout=20000)
     page.get_by_text("What would change this verdict").wait_for(timeout=30000)
     body = text_of(page)
-    assert report["recommendation"].lower() in body and "what this data cannot see" in body
+    assert report["recommendation"].lower() in body and "what to find out next" in body
     assert f"graded against {report['population']}" in body
 
 
@@ -460,7 +461,7 @@ def test_a_professional_profile_places_his_age_on_the_curve(sign_in, page, ident
     open_profile(page, player_id)
     page.get_by_text(f"{curve['age']} in {curve['season']}.").wait_for(timeout=30000)
     text = text_of(page)
-    assert "as a forecast of next season" in text and "not a prediction for him" in text
+    assert "as a forecast of next season" in text and "context for his age" in text
     assert f"{curve['curve']['players']} " in text and curve["league"].lower() in text
 
 
@@ -1225,7 +1226,8 @@ def test_the_demo_flow_on_one_player(sign_in, page, browser, identities):
     page.locator(f"[data-flag-id='{case['id']}']").click()
     page.get_by_text("Field by field").wait_for(timeout=20000)
     body = text_of(page)
-    assert SECOND_SHOWN.lower() in body.lower() and ORIGINAL_SHOWN.lower() in body.lower()
+    # The two spellings side by side, as they were typed: that is what the reviewer compares.
+    assert SECOND_ENTRY in body and ORIGINAL in body
     assert "has more history" in body
     # The original has years of history, so it is the one kept by default.
     page.get_by_placeholder("Rang the academy").fill("E2E: same boy, registered at two academies.")
@@ -1253,7 +1255,7 @@ def test_the_demo_flow_on_one_player(sign_in, page, browser, identities):
     row.get_by_role("button", name="Undo merge").click()
     page.get_by_label("Why undo the merge").fill("E2E: undoing the rehearsal.")
     row.get_by_role("button", name="Undo merge").click()
-    page.wait_for_timeout(SETTLE_MS)
+    row.wait_for(state="detached", timeout=30000)  # the profile reloads once the undo is saved
     assert api(f"/players/{new_id}/profile", federation)["player"]["id"] == new_id
     assert api(f"/players/{original['id']}/profile", federation)["latest"]["heightCm"] == last
     assert case["id"] in {f["id"] for f in api(f"/integrity/flags?player={new_id}", federation)}

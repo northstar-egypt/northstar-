@@ -201,7 +201,7 @@ export default function OversightPage() {
           <Card>
             <h2>Results</h2>
             <p className="mb-3 text-sm text-slate-400">
-              Ratings only count confirmed matches. A results file counts directly; a result a player submits counts
+              Ratings are built on confirmed matches. A results file counts directly; a result a player submits counts
               once it is confirmed.
             </p>
             <Link href="/results/import">
@@ -228,8 +228,7 @@ export default function OversightPage() {
             ))}
           </ul>
           <p className="mt-2 text-xs text-slate-500">
-            Players aged 18 to 23 whose share of their team&apos;s chances clearly rose on the season before. A claim to
-            check, not a verdict.
+            Players aged 18 to 23 who clearly took on a bigger share of their team&apos;s chances than the season before.
           </p>
         </Card>
       ) : null}
@@ -239,7 +238,7 @@ export default function OversightPage() {
           <SectionTitle>Strongest rated players</SectionTitle>
           {!strongest || strongest.length === 0 ? (
             <p className="text-sm text-slate-400">
-              No ratings to show yet: a rating appears once a player has enough confirmed matches.
+              Ratings appear here once players have enough confirmed matches.
             </p>
           ) : (
             <div className="grid gap-5 md:grid-cols-2">
@@ -266,8 +265,7 @@ export default function OversightPage() {
             </div>
           )}
           <p className="mt-3 text-xs text-slate-500">
-            Share of points against an average opponent of the same gender, with its range. Players are only compared
-            within one gender.
+            Share of points against an average opponent of the same gender, with its range. Boys and girls are ranked separately.
           </p>
         </Card>
       ) : null}
@@ -277,8 +275,7 @@ export default function OversightPage() {
           <SectionTitle>Coverage by governorate</SectionTitle>
           {noCoverage ? (
             <p className="text-sm text-slate-400">
-              No {SPORTS.find((s) => s.key === sport)?.label} players are at a club with a governorate on record, so there
-              is no coverage to show. Players here register themselves or come from results files.
+              No {SPORTS.find((s) => s.key === sport)?.label} players are linked to a club with a governorate yet. Link their clubs and the map fills in.
             </p>
           ) : (
           <>
@@ -314,11 +311,11 @@ export default function OversightPage() {
           <StackedAges rows={data.byAgeTier} />
           <p className="mt-3 text-xs text-slate-500">
             {firstPro(data.byAgeTier) !== null
-              ? `The professional tier begins at ${firstPro(data.byAgeTier)} here, which is expected. `
+              ? `The professional tier begins at ${firstPro(data.byAgeTier)}. `
               : ""}
             {football
-              ? "A collapse in the youth bars before then would mean the platform is losing players, not that the players stopped existing."
-              : "Tiers are football's, so this sport is shown by age alone."}
+              ? "A sudden drop in the youth bars before then shows the ages where we lose track of players."
+              : "Every tracked player, by age."}
           </p>
         </Card>
       </div>
@@ -373,9 +370,7 @@ export default function OversightPage() {
           </tbody>
         </Table>
         <p className="mt-3 text-xs text-slate-500">
-          Sorted worst first on purpose. A federation officer opens this to find who needs a phone
-          call, and sorting by size would bury the problem under the well run academies. Measuring
-          dates count only players under 18, because an adult&apos;s height does not change.
+          The academies that need a call come first. Measuring dates count players under 18.
         </p>
       </Card>
       ) : null}

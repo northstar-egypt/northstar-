@@ -85,11 +85,10 @@ export default function ScoutHomePage() {
             <Card className="self-start">
               <h2 className="mb-1">Overlooked talent</h2>
               <p className="mb-5 mt-2 max-w-prose text-sm text-slate-400">
-                Academy players who stand out on match statistics for their age and position, and are on nobody&apos;s
-                shortlist. Height plays no part. A claim to check, not a verdict.
+                Academy players performing well above their age and position who are on nobody&apos;s shortlist. Be the first to watch them.
               </p>
               {data.overlooked.length === 0 ? (
-                <p className="text-sm text-slate-400">Nobody new among the players you can see.</p>
+                <p className="text-sm text-slate-400">You are up to date. New names appear as matches are logged.</p>
               ) : (
                 <ul className="sheet">
                   {data.overlooked.map((l) => (
@@ -145,11 +144,10 @@ export default function ScoutHomePage() {
                 Stepped up{data.breakoutSeason ? ` in ${data.breakoutSeason}` : ""}
               </h2>
               <p className="mb-5 mt-2 max-w-prose text-sm text-slate-400">
-                Players aged 18 to 23 whose share of their team&apos;s chances clearly rose on the season before. A
-                claim to check, not a verdict.
+                Players aged 18 to 23 who clearly took on a bigger share of their team&apos;s chances than the season before.
               </p>
               {data.breakouts.length === 0 ? (
-                <p className="text-sm text-slate-400">No breakouts this season among the players you can see.</p>
+                <p className="text-sm text-slate-400">No breakouts so far this season.</p>
               ) : (
                 <ul className="sheet">
                   {data.breakouts.slice(0, allBreakouts ? undefined : PREVIEW).map((b) => (

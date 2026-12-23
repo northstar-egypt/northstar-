@@ -41,7 +41,7 @@ export default function InsightsPage() {
         error ? null : <Skeleton className="h-40" />
       ) : options.competitions.length === 0 ? (
         <Card>
-          <p className="text-sm text-slate-500">No matches on record yet, so there is nothing to compare.</p>
+          <p className="text-sm text-slate-500">No matches on record yet. Add some and the insights appear here.</p>
         </Card>
       ) : (
         <Picker options={options} />
@@ -50,8 +50,7 @@ export default function InsightsPage() {
         Expected chances (xG) come from a team rating that, before every match, knows only the matches played before it:
         the opponent&apos;s strength and who is at home. A card appears when the gap is bigger than chance alone usually
         gives (at least one spread of chance-to-chance noise, &quot;clear&quot; at two). Whether cards like it carried
-        on into the following matches was measured on real Premier League seasons, and each card says so. A card is a
-        reason to look closer, not a verdict.
+        on into the following matches was measured on real Premier League seasons, and each card says so. Use a card to decide what to look at next.
       </p>
     </div>
   );
@@ -141,8 +140,7 @@ function Insights({ data }: { data: ClubInsights }) {
         </SectionTitle>
         {data.cards.length === 0 ? (
           <p className="text-sm text-slate-400">
-            Nothing stands out. On every measure here, {data.club.name} are within what chance alone usually gives, so
-            there is no card to show.
+            {data.club.name} are playing as expected on every measure here. A card appears when something changes.
           </p>
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
@@ -250,7 +248,7 @@ function Recent({ data }: { data: ClubInsights }) {
       </Table>
       <p className="mt-3 text-xs text-slate-500">
         The bar is what happened; the tick is what the rating expected before the match. Green is better than expected,
-        red worse. One match says little on its own: chances vary a lot from match to match.
+        red worse. Look for a pattern over several matches.
       </p>
     </Card>
   );

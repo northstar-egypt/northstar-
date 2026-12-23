@@ -32,7 +32,7 @@ export function PlayerClipsCard({ playerId }: { playerId: string }) {
         {clips.map((c) => <ClipRow key={`${c.videoId}-${c.player.track}`} clip={c} />)}
       </ul>
       <p className="mt-3 text-xs text-slate-500">
-        A coach said which player this is. Shading is time spent in each 5 m square.
+        Named by a coach. Shading is time spent in each 5 m square.
       </p>
     </Card>
   );
@@ -73,9 +73,9 @@ function ClipRow({ clip: c }: { clip: PlayerClip }) {
         </dl>
         <p className="mt-3 text-xs text-slate-400">
           {a
-            ? `On this clip distance is typically off by ${(a.distanceErrorMedian * 100).toFixed(1)}% and top speed by ${a.topSpeedErrorMedianMs.toFixed(2)} m/s. The tracker kept to the same player ${Math.round(a.idf1 * 100)}% of the time, so part of this can be someone else.`
-            : "This clip was not graded, so we cannot say how accurate these numbers are."}{" "}
-          They cover only the minutes seen, not the whole match.
+            ? `On this clip distance is typically off by ${(a.distanceErrorMedian * 100).toFixed(1)}% and top speed by ${a.topSpeedErrorMedianMs.toFixed(2)} m/s. The tracker kept to the same player ${Math.round(a.idf1 * 100)}% of the time, so a small part may belong to a teammate or opponent.`
+            : "Accuracy was not measured on this clip, so read these as estimates."}{" "}
+          They cover the minutes seen in the clip.
         </p>
       </div>
     </li>

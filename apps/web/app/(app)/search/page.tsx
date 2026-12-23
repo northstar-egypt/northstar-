@@ -353,7 +353,7 @@ export default function SearchPage() {
                           ) : null}
                           {/* Every result of a filter-only search scores 100%, which says nothing. */}
                           {r.matchScore < 0.995 ? (
-                            <Chip tone={r.matchScore > 0.9 ? "brand" : "default"} title="Similarity score, not a probability.">
+                            <Chip tone={r.matchScore > 0.9 ? "brand" : "default"} title="How closely this player fits your description">
                               {pct(r.matchScore)} match
                             </Chip>
                           ) : null}

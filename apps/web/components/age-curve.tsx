@@ -200,11 +200,11 @@ function Footnotes({ data, group }: { data: PlayerAgeCurve; group: string }) {
       </li>
       {otherLeague ? (
         <li>
-          He plays in the {data.competition}. Whether careers there follow the same shape is not measured.
+          He plays in the {data.competition}. This curve comes from another league, so read it as a guide.
         </li>
       ) : null}
-      {forecast ? <li>{forecast} It is context for his age, not a prediction for him.</li> : null}
-      <li>His own share is not placed on the curve: that needs his league&apos;s number of rounds.</li>
+      {forecast ? <li>{forecast} Use it as context for his age.</li> : null}
+      
     </ul>
   );
 }

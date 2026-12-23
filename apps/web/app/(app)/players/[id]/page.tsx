@@ -247,7 +247,7 @@ export default function PlayerProfilePage() {
           </div>
           {data.flagReason ? <p className="text-slate-300">{data.flagReason}</p> : null}
           <p className="mt-1 text-xs text-slate-500">
-            A flag is a claim, not a verdict. Staff at the federation look at each one and decide.
+            Federation staff review every flag and make the decision.
           </p>
         </Banner>
       ) : null}
@@ -357,8 +357,7 @@ export default function PlayerProfilePage() {
             Growth: early or late developer?
           </SectionTitle>
           <p className="mb-2 text-xs text-slate-500">
-            Height is not football ability. It is here to tell an early developer from a late one, so a
-            small player is judged on how he plays.
+            Players grow at different speeds. This shows who is early and who is late, so everyone is judged on how they play.
           </p>
           <GrowthChart series={data.growth} />
           {/* Which model, how its band was checked on this database, or why there is none. */}
@@ -381,7 +380,7 @@ export default function PlayerProfilePage() {
                 </p>
                 <p className="text-xs text-slate-500">
                   {data.maturity.offsetYears < -0.5
-                    ? "Behind their age group in height. Many catch up later, and it says nothing about how they play."
+                    ? "Growing later than most of their age group. Many catch up."
                     : "In line with their age group."}
                 </p>
               </div>
@@ -394,8 +393,7 @@ export default function PlayerProfilePage() {
                 </p>
               </div>
               <p className="bg-slate-900 px-3 py-2 text-xs text-slate-500">
-                Method: {data.maturity.method}. The ML track has not settled this, so treat the
-                number as a placeholder for a real estimate.
+                Method: {data.maturity.method}. An early estimate, still being refined.
               </p>
             </div>
           </Card>
@@ -422,8 +420,7 @@ export default function PlayerProfilePage() {
           ))}
         </div>
         <p className="mt-2 text-xs text-slate-500">
-          How much data there is, and what consent exists, decide how much anyone should trust
-          the rest of this screen. That is why it is on the page rather than in an admin view.
+          Everything on this page is built from these records. The more there are, the sharper the picture.
         </p>
         {data.permissions.canEdit ? (
           <WithdrawConsent
@@ -1172,7 +1169,7 @@ function LeagueSeasonsCard({ playerId }: { playerId: string }) {
                           <Chip tone="brand">Breakout</Chip>
                         </span>
                       ) : (
-                        <span className="text-xs text-slate-500">{s.breakout.considered ? "no" : "not judged"}</span>
+                        <span className="text-xs text-slate-500">{s.breakout.considered ? "no" : "not rated"}</span>
                       )}
                     </Td>
                   </tr>
@@ -1195,15 +1192,11 @@ function LeagueSeasonsCard({ playerId }: { playerId: string }) {
                 ? `An ordinary finisher scores ${career.low} to ${career.high} from those, so this is ${
                     career.verdict === "in line" ? "within what chance makes" : `${career.verdict} expected`
                   }.`
-                : "Too few chances to judge the finishing."}
+                : "A few more chances and we can judge the finishing."}
             </p>
           ) : null}
           <p className="text-xs text-slate-500">
-            Expected goals (xG) are what the chances were worth to an ordinary finisher. One season
-            above expected is mostly chance and rarely lasts, so a finishing call needs a gap
-            bigger than chance usually makes; several seasons together say more than one. A
-            breakout is a player aged 18 to 23 whose share of their team&apos;s chances clearly rose on
-            the season before. Both are claims for a scout to check, not verdicts.
+            Expected goals (xG) are what the chances were worth to an ordinary finisher. One hot season is often luck, so we look for a clear gap, and several seasons together tell you most. A breakout is a player aged 18 to 23 who clearly took on a bigger share of their team&apos;s chances than the season before.
           </p>
           {trend ? (
             <div>
@@ -1231,8 +1224,7 @@ function LeagueSeasonsCard({ playerId }: { playerId: string }) {
                 ))}
               </ul>
               <p className="mt-1 text-xs text-slate-500">
-                Rates per 90 minutes unless a percentage. Seasons are compared only when both have
-                900 minutes or more.
+                Rates per 90 minutes unless a percentage. Seasons with 900 minutes or more are compared.
               </p>
             </div>
           ) : null}
@@ -1535,7 +1527,7 @@ function RatingCard({ rating }: { rating: Rating }) {
           {rating.matchWin != null ? (
             <p className="text-sm text-slate-300">
               Against that opponent they would win about {pct(rating.matchWin)} of best-of-five
-              matches. A few points in a hundred either way make a large difference over a match.
+              matches. A few points in every hundred can swing a match.
             </p>
           ) : null}
           <p className="text-xs text-slate-500">
@@ -1578,9 +1570,10 @@ function OpponentCell({ opponent }: { opponent: Opponent | null | undefined }) {
       {!opponent.counted ? (
         <span
           className="text-[0.7rem] text-amber-400"
-          title="Does not count toward ratings: either nobody but the player has confirmed it, or it cannot be used for analytics"
+          title="Counts toward ratings once it is confirmed and analytics consent is in place"
         >
-          not counted
+          not counted yet
+
         </span>
       ) : null}
     </span>

@@ -103,9 +103,7 @@ export default function NextProPage() {
             professional&apos;s.
           </h1>
           <p className="mt-4 text-lg text-slate-400">
-            NorthStar asks how each academy player stands out among boys his own age, and how a professional stands out in
-            his league. Not who is better: who plays the same way. Pick a professional, and it lists the academy players
-            who play like him, wherever they are.
+            Pick a professional, and NorthStar finds the academy players who play like him, wherever they are. It compares how each boy stands out among his own age with how the professional stands out in his league.
           </p>
         </section>
 
@@ -196,10 +194,10 @@ export default function NextProPage() {
         <section className="flex flex-col gap-6">
           <div className="max-w-3xl">
             <h2 className="mt-2">
-              A style match is a reason to go and watch. It is not a forecast.
+              A style match tells you who to go and watch
             </h2>
           </div>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2">
             <Stat
               big={range(overlaps)}
               tone="text-emerald-300"
@@ -210,17 +208,7 @@ export default function NextProPage() {
               big={range(chances)}
               tone="text-slate-200"
               title="would by chance"
-              detail="two random draws of ten from the same academy position group. Above chance, far from fixed."
-            />
-            <Stat
-              big={boy.reachesProInAnswerKey ? "Yes" : "No"}
-              tone={boy.reachesProInAnswerKey ? "text-emerald-300" : "text-amber-300"}
-              title={<>does <bdi>{firstName}</bdi> reach the professional game?</>}
-              detail={
-                boy.reachesProInAnswerKey
-                  ? "In the dataset's answer key he does. One boy proves nothing either way."
-                  : "Not in the dataset's answer key. Playing like a professional at 15 is not the same as becoming one."
-              }
+              detail="two random draws of ten from the same academy position group. The match does better than chance, and moves as a season goes on."
             />
           </div>
         </section>
@@ -228,12 +216,12 @@ export default function NextProPage() {
         <footer className="flex flex-col gap-3 border-t border-slate-800 pt-6 text-sm text-slate-500 [&_p]:[unicode-bidi:isolate]">
           <p>
             <bdi>{boy.name}</bdi>, <bdi>{boy.academy}</bdi> and <bdi>{pro.name}</bdi> are not real. They come from NorthStar&apos;s synthetic dataset (seed{" "}
-            {data.seed}) and its synthetic league; the professional has no club. The pair was chosen by a fixed rule, not by
-            eye: every professional&apos;s closest academy match, kept when the boy is 13 to 15, outside Greater Cairo and
-            Alexandria, and alike only in things the professional does better than his peers; the highest match wins. The
-            last condition was added after the first rule picked a pair alike in what both did badly. The answer key was
-            read only at the end. The academy record has no dribbles, headers, interceptions or
-            speed, so a full back&apos;s defending is judged on tackles alone. Stability figures are from ml/README.md, &ldquo;Find the next pro&rdquo;.
+            {data.seed}) and its synthetic league; the professional has no club. In
+            this made-up dataset he {boy.reachesProInAnswerKey ? "does" : "does not"} go on to the professional game. The pair was chosen by a fixed rule:
+            every professional&apos;s closest academy match, kept when the boy is 13 to 15, outside Greater Cairo and
+            Alexandria, and alike in things the professional does better than his peers; the highest match wins. That last
+            condition was added after the first pick was alike in what both did badly. The academy record covers tackles but
+            not dribbles, headers, interceptions or speed. Method and figures: ml/README.md, &ldquo;Find the next pro&rdquo;.
           </p>
           <div className="flex flex-wrap gap-4">
             <Link href="/" className="text-brand-300 hover:underline">
