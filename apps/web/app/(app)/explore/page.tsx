@@ -22,8 +22,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ScatterPlot } from "@/components/charts";
-import { Card, Field, SectionTitle, Skeleton, Td, Th, inputClass } from "@/components/ui";
+import { Shirt, kitFor, shirtText } from "@/components/brand";
+import { Radar } from "@/components/charts";
+import {
+  HeatKey,
+  HeatTable,
+  PICK_COLOURS,
+  PlayerPlot,
+  Spread,
+  aboveOnBoth,
+  describe,
+  unbeaten,
+  type ExplorePoint,
+} from "@/components/explore-charts";
+import { Card, Chip, Field, SectionTitle, Skeleton, inputClass } from "@/components/ui";
 import { GOVERNORATE_PATHS } from "@/components/egypt-map-data";
 import { getLeaders, getScatter } from "@/lib/api";
 import { cx, ordinal } from "@/lib/format";
@@ -68,8 +80,6 @@ export default function ExplorePage() {
   const [leaders, setLeaders] = useState<Leaders | null>(null);
   const [region, setRegion] = useState(() => params.get("region") ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [showAll, setShowAll] = useState(false);
   // A phone gets a squarer, smaller drawing, so its axis text stays readable when scaled.
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
@@ -117,7 +127,6 @@ export default function ExplorePage() {
   // Every control sends the filters the API last echoed, plus the one change, so a focus
   // player's sport and group stay put when only a statistic is changed.
   const change = (patch: ScatterQuery) => {
-    setShowAll(false);
     setQuery({
       sport: data?.sport,
       gender: data?.gender,
@@ -134,27 +143,6 @@ export default function ExplorePage() {
     });
   };
 
-  const marked = useMemo(() => {
-    const ids = new Set<string>();
-    if (data?.focus) ids.add(data.focus);
-    const wanted = name.trim().toLowerCase();
-    if (data && wanted.length >= 2) {
-      for (const p of data.points) if (p.fullName.toLowerCase().includes(wanted)) ids.add(p.playerId);
-    }
-    return ids;
-  }, [data, name]);
-
-  const stat = (key: string) => data?.stats.find((s) => s.key === key);
-  const axisLabel = (key: string) => {
-    const s = stat(key);
-    return s ? `${s.label} (${s.unit})${s.higherIsBetter ? "" : ", lower is better"}` : key;
-  };
-  const listed = useMemo(() => {
-    if (!data) return [];
-    const better = data.stats.find((s) => s.key === data.y)?.higherIsBetter ?? true;
-    return [...data.points].sort((a, b) => (better ? b.y - a.y : a.y - b.y));
-  }, [data]);
-
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -162,7 +150,7 @@ export default function ExplorePage() {
           <h1>Explore players</h1>
           <p className="text-sm text-slate-400">
             {view === "plot"
-              ? "Comparable players on any two match statistics. Each point opens that player's profile."
+              ? "Find who stands out on any two statistics, then put up to three of them side by side."
               : "The best players on each match statistic, among the group you pick."}
           </p>
         </div>
@@ -198,7 +186,6 @@ export default function ExplorePage() {
               className={inputClass}
               value={data?.sport ?? query.sport ?? "football"}
               onChange={(e) => {
-                setShowAll(false);
                 setQuery({ sport: e.target.value });
               }}
             >
@@ -307,84 +294,240 @@ export default function ExplorePage() {
       ) : view === "leaders" ? (
         leaders ? <LeaderBoards leaders={leaders} /> : <Skeleton className="h-96" />
       ) : (
-        <>
-          <Card>
-            <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-              <p className="text-sm text-slate-300">
-                {data.points.length} shown of {data.population}.
-              </p>
-              <div className="w-full sm:w-64">
-                <Field label="Mark a player by name">
-                  <input
-                    className={inputClass}
-                    value={name}
-                    placeholder="Type part of a name"
-                    onChange={(e) => setName(e.target.value)}
-                  />
-                </Field>
-              </div>
-            </div>
-            {data.points.length === 0 ? (
-              <p className="text-sm text-slate-500">No players here you may open.</p>
-            ) : (
-              <ScatterPlot
-                dots={data.points.map((p) => ({
-                  id: p.playerId,
-                  name: p.fullName,
-                  x: p.x,
-                  y: p.y,
-                  href: `/players/${p.playerId}`,
-                }))}
-                xLabel={axisLabel(data.x)}
-                yLabel={axisLabel(data.y)}
-                medians={data.medians}
-                marked={marked}
-                width={narrow ? 380 : 640}
-                height={narrow ? 380 : 420}
-              />
-            )}
-            <p className="mt-2 text-xs text-slate-500">{data.note}</p>
-          </Card>
-
-          {listed.length > 0 ? (
-            <Card>
-              <SectionTitle>Players by {stat(data.y)?.label.toLowerCase() ?? data.y}</SectionTitle>
-              <table className="w-full border-collapse text-sm">
-                <thead>
-                  <tr>
-                    <Th>Player</Th>
-                    <Th className="hidden sm:table-cell">Position</Th>
-                    <Th className="hidden sm:table-cell">Age</Th>
-                    <Th className="text-right">{stat(data.x)?.label ?? data.x}</Th>
-                    <Th className="text-right">{stat(data.y)?.label ?? data.y}</Th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(showAll ? listed : listed.slice(0, LIST_LENGTH)).map((p) => (
-                    <tr key={p.playerId} className={marked.has(p.playerId) ? "bg-gold/10" : undefined}>
-                      <Td>
-                        <Link href={`/players/${p.playerId}`} className="text-brand-300 hover:underline">
-                          <bdi>{p.fullName}</bdi>
-                        </Link>
-                      </Td>
-                      <Td className="hidden sm:table-cell">{p.position ?? "n/a"}</Td>
-                      <Td className="hidden sm:table-cell">{p.ageLabel}</Td>
-                      <Td className="text-right tabular-nums">{p.x}</Td>
-                      <Td className="text-right tabular-nums">{p.y}</Td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {listed.length > LIST_LENGTH && !showAll ? (
-                <button className="mt-3 text-sm text-brand-300 hover:underline" onClick={() => setShowAll(true)}>
-                  Show all {listed.length}
-                </button>
-              ) : null}
-            </Card>
-          ) : null}
-        </>
+        <Dashboard
+          key={[data.sport, data.gender, data.group, data.focus].join()}
+          data={data}
+          onAxis={(key) => change({ y: key })}
+          onAges={(ageFrom, ageTo) => change({ ageFrom, ageTo })}
+          narrow={narrow}
+        />
       )}
     </div>
+  );
+}
+
+const PICKS = PICK_COLOURS.length;
+
+const AGES: { label: string; from?: number; to?: number }[] = [
+  { label: "Every age" },
+  { label: "Under 15", to: 14 },
+  { label: "15 to 17", from: 15, to: 17 },
+  { label: "18 and over", from: 18 },
+];
+
+/** How strongly two statistics go together, in words. The number is printed beside it. */
+function together(r: number): string {
+  const size = Math.abs(r);
+  if (size < 0.2) return "Hardly related: being good at one says little about the other";
+  const word = size < 0.5 ? "Loosely related" : "Closely related";
+  return r > 0 ? `${word}: they rise together` : `${word}: as one rises the other falls`;
+}
+
+/** The plot, the players picked on it, and the same players across every statistic. */
+function Dashboard({ data, onAxis, onAges, narrow }: {
+  data: Scatter;
+  onAxis: (key: string) => void;
+  onAges: (from: number | undefined, to: number | undefined) => void;
+  narrow: boolean;
+}) {
+  const [picks, setPicks] = useState<string[]>(data.focus ? [data.focus] : []);
+  const [name, setName] = useState("");
+  const [sort, setSort] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+
+  const x = data.stats.find((s) => s.key === data.x) ?? data.stats[0];
+  const y = data.stats.find((s) => s.key === data.y) ?? data.stats[0];
+  const byId = useMemo(() => new Map(data.points.map((p) => [p.playerId, p])), [data]);
+  // A pick the new ages leave out is not on the plot, so it is not compared either.
+  const picked = picks.map((id) => byId.get(id)).filter((p): p is ExplorePoint => p !== undefined);
+  const pickedIds = picked.map((p) => p.playerId);
+  const toggle = (id: string) =>
+    setPicks(pickedIds.includes(id) ? pickedIds.filter((p) => p !== id) : [...pickedIds, id].slice(-PICKS));
+
+  const marked = useMemo(() => {
+    const wanted = name.trim().toLowerCase();
+    if (wanted.length < 2) return new Set<string>();
+    return new Set(data.points.filter((p) => p.fullName.toLowerCase().includes(wanted)).map((p) => p.playerId));
+  }, [data, name]);
+
+  const best = useMemo(() => unbeaten(data.points, x.higherIsBetter, y.higherIsBetter), [data, x, y]);
+  const both = data.medians ? aboveOnBoth(data.points, data.medians, x.higherIsBetter, y.higherIsBetter) : null;
+
+  const sorted = sort ?? data.y;
+  const listed = useMemo(() => {
+    const stat = data.stats.find((s) => s.key === sorted);
+    const value = (p: ExplorePoint) => p.values[sorted];
+    return data.points
+      .filter((p) => value(p) != null)
+      .sort((a, b) => (stat?.higherIsBetter === false ? value(a) - value(b) : value(b) - value(a)));
+  }, [data, sorted]);
+
+  if (data.points.length === 0) {
+    return (
+      <Card>
+        <p className="text-slate-300">No players here you may open.</p>
+        <p className="mt-2 text-xs text-slate-500">{data.note}</p>
+      </Card>
+    );
+  }
+
+  const spreads = data.distributions;
+  return (
+    <div className="flex flex-col gap-12">
+      <Card>
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+          <p className="max-w-2xl text-slate-300">{data.points.length} shown of {data.population}.</p>
+          <div className="w-full sm:w-64">
+            <Field label="Find a player on the plot">
+              <input className={inputClass} value={name} placeholder="Type part of a name" onChange={(e) => setName(e.target.value)} />
+            </Field>
+          </div>
+        </div>
+        <div className="mb-5 flex flex-wrap items-center gap-2">
+          {AGES.map((a) => (
+            <Chip
+              key={a.label}
+              active={(data.ageFrom ?? undefined) === a.from && (data.ageTo ?? undefined) === a.to}
+              onClick={() => onAges(a.from, a.to)}
+            >
+              {a.label}
+            </Chip>
+          ))}
+          {data.ageFrom === null && data.ageTo === null ? (
+            <span className="text-sm text-slate-400">
+              Children and adults are mixed here, and each plays against their own age. Pick an age to compare like with
+              like.
+            </span>
+          ) : null}
+        </div>
+        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="min-w-0">
+            <PlayerPlot points={data.points} x={x} y={y} medians={data.medians} picks={pickedIds} marked={marked} onPick={toggle} narrow={narrow} />
+            <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-400">
+              <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-gold" />nobody shown beats them on both</li>
+              <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-slate-500" />everyone else</li>
+              {data.medians ? <li className="flex items-center gap-1.5"><span className="w-4 border-t border-dashed border-slate-400" />the middle of the group</li> : null}
+            </ul>
+          </div>
+          <Picked picked={picked} data={data} best={best} onToggle={toggle} />
+        </div>
+        <dl className="mt-8 grid gap-6 border-t border-slate-700 pt-6 sm:grid-cols-3">
+          {both ? <Fact value={String(both.length)} label={`of ${data.points.length} are above the middle on both`} /> : null}
+          <Fact value={String(best.length)} label={`${best.length === 1 ? "is" : "are"} beaten by nobody on both: ${nameSome(best)}`} />
+          {data.relation !== null ? (
+            <Fact value={data.relation.toFixed(2)} label={`${together(data.relation)} (rank correlation, from -1 to 1)`} />
+          ) : null}
+        </dl>
+        <p className="mt-6 text-xs text-slate-500">{data.note}</p>
+      </Card>
+
+      {spreads.length ? (
+        <Card>
+          <SectionTitle>How the group spreads</SectionTitle>
+          <p className="mb-5 max-w-2xl text-sm text-slate-400">
+            Each bar is how many players are at that level, everyone in the group counted. Choose one to put it up the
+            side of the plot.
+          </p>
+          <div className="grid grid-cols-2 gap-x-6 gap-y-7 md:grid-cols-3 xl:grid-cols-4">
+            {spreads.map((d) => {
+              const stat = data.stats.find((s) => s.key === d.key);
+              return stat ? (
+                <Spread key={d.key} spread={d} stat={stat} picks={picked} active={d.key === data.x || d.key === data.y} onSelect={() => onAxis(d.key)} />
+              ) : null;
+            })}
+          </div>
+        </Card>
+      ) : null}
+
+      <Card>
+        <SectionTitle action={<HeatKey />}>Every player, every statistic</SectionTitle>
+        <p className="mb-4 max-w-2xl text-sm text-slate-400">
+          Percentiles in the group: 80 means better than 80 of every 100 players in it. Choose a heading to sort by it, or + to compare
+          a player.
+        </p>
+        <HeatTable
+          points={showAll ? listed : listed.slice(0, LIST_LENGTH)}
+          stats={data.stats}
+          sort={sorted}
+          onSort={setSort}
+          picks={pickedIds}
+          onPick={toggle}
+        />
+        {listed.length > LIST_LENGTH && !showAll ? (
+          <button className="mt-3 text-sm text-brand-300 hover:underline" onClick={() => setShowAll(true)}>
+            Show all {listed.length}
+          </button>
+        ) : null}
+      </Card>
+    </div>
+  );
+}
+
+function nameSome(points: ExplorePoint[]): string {
+  const names = points.slice(0, 3).map((p) => p.fullName);
+  return points.length > 3 ? `${names.join(", ")} and ${points.length - 3} more` : names.join(", ");
+}
+
+function Fact({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="flex flex-col-reverse justify-end">
+      <dt className="mt-1 text-sm text-slate-400">{label}</dt>
+      <dd className="display text-5xl tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+/** Up to three players from the plot, side by side on every statistic. */
+function Picked({ picked, data, best, onToggle }: {
+  picked: ExplorePoint[];
+  data: Scatter;
+  best: ExplorePoint[];
+  onToggle: (id: string) => void;
+}) {
+  // A radar needs a percentile to draw; statistics the group is too small for are left off it.
+  const axes = data.stats.filter((s) => data.distributions.some((d) => d.key === s.key));
+  return (
+    <aside aria-label="Players compared" className="min-w-0">
+      <h3 className="mb-3">Compare</h3>
+      {picked.length === 0 ? (
+        <>
+          <p className="text-sm text-slate-400">Pick up to {PICKS} players on the plot. To start, the ones nobody beats on both:</p>
+          <ul className="mt-3 flex flex-col">
+            {best.slice(0, 6).map((p) => (
+              <li key={p.playerId}>
+                <button type="button" onClick={() => onToggle(p.playerId)} className="flex w-full items-center gap-3 border-b border-slate-800 py-2 text-start hover:bg-slate-900">
+                  <Shirt size={34} kit={kitFor(p.tier)} big={shirtText(p.position, p.fullName)} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold text-white"><bdi>{p.fullName}</bdi></span>
+                    <span className="block truncate text-xs text-slate-500">{describe(p)}</span>
+                  </span>
+                  <span aria-hidden className="text-lg text-slate-400">+</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <>
+          <ul className="flex flex-col">
+            {picked.map((p, i) => (
+              <li key={p.playerId} className="flex items-center gap-3 border-b border-slate-800 py-2">
+                <span className="grid h-6 w-6 shrink-0 place-items-center text-xs font-bold text-white" style={{ background: PICK_COLOURS[i] }}>{i + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <Link href={`/players/${p.playerId}`} className="block truncate font-semibold text-white hover:underline"><bdi>{p.fullName}</bdi></Link>
+                  <span className="block truncate text-xs text-slate-500">{describe(p)}</span>
+                </span>
+                <button type="button" aria-label={`Remove ${p.fullName}`} onClick={() => onToggle(p.playerId)} className="px-2 text-lg text-slate-400 hover:text-white">&times;</button>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-4">
+            <Radar axes={axes} series={picked.map((p) => ({ name: p.fullName, values: p.percentiles }))} size={270} labelSize={12} />
+            <p className="mt-1 text-xs text-slate-500">Percentiles in this group. The edge is the best, the rings are 25, 50 and 75.</p>
+          </div>
+        </>
+      )}
+    </aside>
   );
 }
 
@@ -415,7 +558,7 @@ function LeaderBoards({ leaders }: { leaders: Leaders }) {
               ) : (
                 <>
                   <p className="mb-2 text-xs text-slate-500">
-                    Median {b.median} among {b.comparedWith} players.
+                    Median {b.median} among {b.comparedWith} players, the white line on each bar.
                   </p>
                   {b.leaders.length === 0 ? (
                     <p className="text-sm text-slate-500">
@@ -424,31 +567,26 @@ function LeaderBoards({ leaders }: { leaders: Leaders }) {
                         : "None of them are players you may open."}
                     </p>
                   ) : (
-                    <ol className="flex flex-col gap-1 text-sm">
+                    <ol className="flex flex-col gap-3 text-sm">
                       {b.leaders.map((l, i) => (
-                        <li
-                          key={l.playerId}
-                          className={cx(
-                            "flex items-baseline justify-between gap-3 rounded px-1",
-                            l.playerId === leaders.focus && "bg-gold/10",
-                          )}
-                        >
-                          <span className="min-w-0 truncate">
-                            <span className="mr-2 inline-block w-4 text-slate-500">{i + 1}</span>
-                            <Link href={`/players/${l.playerId}`} className="text-brand-300 hover:underline">
-                              <bdi>{l.fullName}</bdi>
-                            </Link>
-                            <span className="ml-2 text-xs text-slate-500">
-                              {l.position ? `${l.position}, ` : ""}
-                              {l.ageLabel}
+                        <li key={l.playerId} className={cx("min-w-0", l.playerId === leaders.focus && "bg-gold/10")}>
+                          <span className="flex items-baseline justify-between gap-3">
+                            <span className="min-w-0 truncate">
+                              <span className="me-2 inline-block w-4 text-slate-500">{i + 1}</span>
+                              <Link href={`/players/${l.playerId}`} className="font-semibold text-white hover:underline">
+                                <bdi>{l.fullName}</bdi>
+                              </Link>
+                              <span className="ms-2 text-xs text-slate-500">
+                                {l.position ? `${l.position}, ` : ""}
+                                {l.ageLabel}
+                              </span>
+                            </span>
+                            <span className="shrink-0 tabular-nums">
+                              <span className="font-semibold text-white">{l.value}</span>
+                              <span className="ms-2 inline-block w-10 text-end text-slate-400">{ordinal(l.percentile)}</span>
                             </span>
                           </span>
-                          <span className="shrink-0 tabular-nums text-slate-400">
-                            {l.value}
-                            <span className="ml-2 inline-block w-12 text-right font-semibold text-slate-100">
-                              {ordinal(l.percentile)}
-                            </span>
-                          </span>
+                          <LeaderBar value={l.value} median={b.median ?? 0} max={Math.max(b.median ?? 0, ...b.leaders.map((o) => o.value))} />
                         </li>
                       ))}
                     </ol>
@@ -466,5 +604,15 @@ function LeaderBoards({ leaders }: { leaders: Leaders }) {
         })}
       </div>
     </div>
+  );
+}
+
+function LeaderBar({ value, median, max }: { value: number; median: number; max: number }) {
+  const share = (v: number) => `${max > 0 ? Math.max(0, (v / max) * 100) : 0}%`;
+  return (
+    <span className="relative ms-6 mt-1.5 block h-2 bg-slate-800" aria-hidden="true">
+      <span className="block h-full bg-brand-500" style={{ width: share(value) }} />
+      <span className="absolute -inset-y-1 w-0.5 bg-white" style={{ insetInlineStart: `calc(${share(median)} - 1px)` }} />
+    </span>
   );
 }

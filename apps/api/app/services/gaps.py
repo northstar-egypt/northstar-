@@ -207,6 +207,20 @@ def _needs(needs: list[engine.Need], people, clubs, basic: set[str] = frozenset(
     return out
 
 
+def _history(teams: list[engine.TeamRow], club: str, competition: str) -> list[dict]:
+    """The club's strength rank in each season on record in this league, oldest first."""
+    seasons: dict[str, dict[str, dict]] = defaultdict(dict)
+    for t in teams:
+        if t.competition == competition:
+            seasons[t.season][t.club] = t.metrics
+    out = []
+    for season in sorted(seasons):
+        found = team_strength.season_strength(seasons[season]).get(club)
+        if found:
+            out.append({"season": season, **found})
+    return out
+
+
 def club(db: Session, caller: Caller, club_id: uuid.UUID, season: str | None) -> dict:
     teams = _team_rows(db)
     mine = [t for t in teams if t.club == str(club_id)]
@@ -225,12 +239,13 @@ def club(db: Session, caller: Caller, club_id: uuid.UUID, season: str | None) ->
     ids = {p.player_id for g in coverage for p in g.players}
     ids |= {c.player_id for ns in needs.values() for n in ns for c in [*n.candidates, *n.unranked]}
     people = _people(db, caller, ids)
-    clubs = _club_names(db, {team.club} | {c.club for ns in needs.values() for n in ns
-                                           for c in n.candidates if c.club})
     league = {t.club: t.metrics for t in teams if t.competition == team.competition and t.season == season}
+    clubs = _club_names(db, set(league) | {c.club for ns in needs.values() for n in ns
+                                           for c in n.candidates if c.club})
+    strengths = team_strength.season_strength(league)
     return {
         "club": {"id": team.club, "name": clubs.get(team.club), "competition": team.competition, "season": season},
-        "strength": team_strength.season_strength(league).get(team.club),
+        "strength": strengths.get(team.club),
         "basic": basic,
         "profile": [
             {"key": m.key, "label": m.label, "value": m.value, "rank": m.rank, "of": m.of, "better": m.better,
@@ -239,6 +254,12 @@ def club(db: Session, caller: Caller, club_id: uuid.UUID, season: str | None) ->
              "needs": _needs(needs.get(m.key, []), people, clubs, set(config.groups) if basic else set())}
             for m in profile
         ],
+        "league": [
+            {"id": club_id, "name": clubs.get(club_id, "Unknown club"), "strength": strengths.get(club_id),
+             "values": {m.key: m.value(metrics) for m in config.metrics}}
+            for club_id, metrics in league.items()
+        ],
+        "history": _history(teams, team.club, team.competition),
         "coverage": [
             {"group": g.group, "label": g.label, "attributes": g.attributes, "population": g.population,
              "players": [{"playerId": p.player_id, "fullName": people[p.player_id].full_name,

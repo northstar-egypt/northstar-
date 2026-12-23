@@ -97,6 +97,12 @@ def test_the_weak_club_is_offered_strikers_from_other_clubs(client, auth, league
     assert names[0] == "Gap Striker 8" and "Gap Striker 0" not in names
     assert set(need["candidates"][0]["percentiles"]) == {"npxg_per_90", "shots_per_90"}
 
+    # Every club of the league, to draw this one among them, and its rank by season.
+    assert {c["name"] for c in body["league"]} == {f"Gap Club {i}" for i in range(9)}
+    mine = next(c for c in body["league"] if c["id"] == str(clubs[0].id))
+    assert mine["values"]["xg_for_per_game"] == chances["value"] and mine["strength"] == body["strength"]
+    assert [(h["season"], h["rank"]) for h in body["history"]] == [(SEASON, body["strength"]["rank"])]
+
     coverage = next(g for g in body["coverage"] if g["group"] == "strikers")
     assert [p["fullName"] for p in coverage["players"]] == ["Gap Striker 0"]
 

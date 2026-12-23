@@ -18,8 +18,8 @@ import { Hero } from "@/components/brand";
 import { PlayerLine } from "@/components/player-line";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { RatioBars, StackedAges } from "@/components/charts";
-import { EgyptMap } from "@/components/egypt-map";
+import { StackedAges } from "@/components/charts";
+import { CoverageBars, CoverageGaps, EgyptMap } from "@/components/egypt-map";
 import {
   Button,
   Card,
@@ -99,6 +99,8 @@ export default function OversightPage() {
     .filter((a) => (a.lastSubmissionDays ?? 0) >= STALE_DAYS || a.consentCompletePct < 70)
     .slice(0, 3);
   const noCoverage = data.byRegion.every((r) => r.players === 0);
+  const coverage = data.byRegion.map((r) => ({ ...r, label: r.region }));
+  const uncovered = data.byRegion.filter((r) => r.players === 0).length;
   const football = sport === "football";
 
   return (
@@ -280,28 +282,25 @@ export default function OversightPage() {
             </p>
           ) : (
           <>
-          <div className="grid items-start gap-6 md:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
-            <EgyptMap
-              rows={data.byRegion.map((r) => ({
-                code: r.code,
-                label: r.region,
-                players: r.players,
-                populationM: r.populationM,
-              }))}
-            />
-            <RatioBars
-              rows={data.byRegion.map((r) => ({
-                label: r.region,
-                value: r.players,
-                per: r.populationM,
-              }))}
-            />
+          <div className="grid items-start gap-8 md:grid-cols-[minmax(0,6fr)_minmax(0,6fr)]">
+            <EgyptMap rows={coverage} />
+            <div className="flex flex-col gap-7">
+              <div>
+                <h3 className="mb-3 text-slate-300">Where the players are</h3>
+                <CoverageBars rows={coverage} />
+              </div>
+              {uncovered > 0 ? (
+                <div>
+                  <h3 className="mb-3 text-slate-300">Most people, nobody tracked</h3>
+                  <CoverageGaps rows={coverage} />
+                </div>
+              ) : null}
+            </div>
           </div>
           <p className="mt-4 text-xs text-slate-500">
-            Players tracked per million people, by where their club is: all 27 governorates, so
-            the ones the platform has not reached show as the gaps they are (
-            {data.byRegion.filter((r) => r.players === 0).length} with no tracked players). On the map and in the list, amber
-            marks thin coverage, and &ldquo;none&rdquo; a governorate with no tracked players at all. Populations are 2023 estimates.
+            Players counted where their club is. All 27 governorates are on the map, {uncovered} with no tracked players.
+            Amber means some players, but under a quarter of the national rate for the people who live there. Populations
+            are 2023 estimates.
             {data.playersWithoutGovernorate > 0
               ? ` ${data.playersWithoutGovernorate} players are at clubs with no governorate set and are not counted here.`
               : ""}

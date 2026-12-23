@@ -251,3 +251,29 @@ def test_a_governorate_with_nobody_in_it_lists_nobody_and_an_unknown_one_is_400(
     assert all(b["leaders"] == [] for b in body["boards"]) and body["listed"] == 0
     response = _leaders(client, auth, group="forward", region="EG-XX")
     assert response.status_code == 400 and "governorate" in response.json()["detail"]
+
+
+def test_the_plot_sends_every_statistic_and_how_the_group_spreads(client, auth, forwards):
+    body = _scatter(client, auth, group="forward", ageFrom=15, ageTo=15).json()
+    shots = next(d for d in body["distributions"] if d["key"] == "shots")
+    assert sum(shots["counts"]) == len(forwards)
+    assert (shots["low"], shots["high"]) == (1, len(forwards))
+    assert shots["low"] < shots["median"] < shots["high"]
+    # Evenly spread shots fill the steps evenly, in the units on the axis: none is left out.
+    assert max(shots["counts"]) <= 2
+    best = max(body["points"], key=lambda p: p["x"])
+    assert best["values"]["shots"] == best["x"]
+    assert best["percentiles"]["shots"] == max(p["percentiles"]["shots"] for p in body["points"])
+    assert best["club"] == "Test Academy A"
+
+
+def test_a_statistic_related_to_itself_or_to_a_constant_has_no_relation(client, auth, forwards):
+    assert _scatter(client, auth, group="forward", x="shots", y="shots").json()["relation"] is None
+    r = _scatter(client, auth, group="forward", ageFrom=15, ageTo=15).json()["relation"]
+    assert r is None or -1 <= r <= 1
+
+
+def test_a_coach_sees_the_spread_but_no_players_from_another_club(client, auth, forwards):
+    body = _scatter(client, auth, who="coach_b", group="forward").json()
+    assert body["points"] == [] and body["distributions"]
+    assert not any(p.full_name in str(body) for p in forwards)

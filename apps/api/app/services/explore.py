@@ -28,6 +28,7 @@ At national scale this belongs in a batch job.
 from __future__ import annotations
 
 import statistics
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from datetime import date
 
@@ -51,6 +52,8 @@ DEFAULT_AXES = {
     "table_tennis": ("point_share", "unforced_errors"),
 }
 LEADERS = 5
+# Steps in a distribution.
+BINS = 12
 ADULT_AGE = radar.ADULT_AGE
 
 
@@ -267,9 +270,27 @@ def scatter(
     members = [pid for pid in g.members if x in raw[pid].raw and y in raw[pid].raw]
     shown = [pid for pid in members if pid in g.shown]
 
+    # Each statistic over the whole group, for the percentiles and the distributions: the same
+    # values, and the same minimum, as the leaders.
+    group_values = {}
+    for key in keys:
+        values = sorted(raw[pid].raw[key] for pid in g.members if key in raw[pid].raw)
+        if len(values) >= MIN_COHORT and values[0] != values[-1]:
+            group_values[key] = values
+    higher = {s[0]: s[3] for s in g.stats}
+
+    def percentile(key: str, value: float) -> int:
+        found = percentile_of(group_values[key], value)
+        return found if higher[key] else 100 - found
+
+    clubs = _clubs(db, shown)
     points = [
         {
             **g.person(pid, today),
+            "tier": g.players[pid].tier,
+            "club": clubs.get(pid),
+            "values": {k: radar._display(k, raw[pid].raw[k]) for k in keys if k in raw[pid].raw},
+            "percentiles": {k: percentile(k, raw[pid].raw[k]) for k in group_values if k in raw[pid].raw},
             "x": radar._display(x, raw[pid].raw[x]),
             "y": radar._display(y, raw[pid].raw[y]),
         }
@@ -310,11 +331,55 @@ def scatter(
         "y": y,
         "points": points,
         "medians": medians,
+        "distributions": [_distribution(k, v) for k, v in group_values.items()],
+        "relation": _relation([(raw[p].raw[x], raw[p].raw[y]) for p in members]) if x != y else None,
         "total": len(members),
         "population": g.words(len(members)),
         "focus": g.focus if g.focus in shown else None,
         "note": note,
     }
+
+
+def _clubs(db: Session, player_ids) -> dict[str, str]:
+    """Each player's club now (an affiliation with no end date)."""
+    ids = list(player_ids)
+    if not ids:
+        return {}
+    return {str(pid): name for pid, name in db.execute(
+        select(PlayerOrganization.player_id, Organization.name)
+        .join(Organization, Organization.id == PlayerOrganization.organization_id)
+        .where(PlayerOrganization.player_id.in_(ids), PlayerOrganization.end_date.is_(None))
+        .order_by(PlayerOrganization.start_date, Organization.name)
+    ).all()}
+
+
+def _distribution(key: str, values: list[float]) -> dict:
+    """`values` sorted, not all equal. Counted in the units on the screen, not the profile's own
+    scale, so the bars line up with the axis under them. Equal steps; the last includes its end."""
+    median = radar._display(key, statistics.median(values))
+    values = [radar._display(key, v) for v in values]
+    low, high = min(values), max(values)
+    counts = [0] * BINS
+    for v in values:
+        counts[min(BINS - 1, int((v - low) / ((high - low) or 1) * BINS))] += 1
+    return {"key": key, "low": low, "high": high, "median": median, "counts": counts}
+
+
+def _relation(pairs: list[tuple[float, float]]) -> float | None:
+    """How far the two statistics go together: Spearman's rank correlation, which one extreme
+    player cannot move much. None for a small group or a statistic where everyone is equal."""
+    if len(pairs) < MIN_COHORT:
+        return None
+
+    def ranks(values: list[float]) -> list[float]:
+        # Tied values share the middle of the places they take.
+        ordered = sorted(values)
+        return [bisect_left(ordered, v) + bisect_right(ordered, v) for v in values]
+
+    try:
+        return round(statistics.correlation(ranks([p[0] for p in pairs]), ranks([p[1] for p in pairs])), 2)
+    except statistics.StatisticsError:
+        return None
 
 
 def in_region(db: Session, player_ids, region: str) -> set[str]:

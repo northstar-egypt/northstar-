@@ -859,15 +859,10 @@ def test_the_explorer_plots_comparable_players_and_opens_from_a_profile(sign_in,
     players, the group is named, and changing a statistic redraws the plot."""
     sign_in("Scout", "/scout", then="/search")
     scout = identities["scout"]["email"]
-    found = api("/search", scout, body={"query": "", "sport": "football", "limit": 200})
-    pid = next(
-        (
-            r["player"]["id"]
-            for r in found["results"]
-            if not r["withheld"] and api(f"/players/{r['player']['id']}/radar", scout)["axes"]
-        ),
-        None,
-    )
+    # From the plot itself: most footballers have no match statistics, so a page of search
+    # results can hold none and the test would skip.
+    points = api("/explore/scatter?group=forward", scout)["points"]
+    pid = next((p["playerId"] for p in points if api(f"/players/{p['playerId']}/radar", scout)["axes"]), None)
     if pid is None:
         pytest.skip("the local data has no footballer with enough match time")
 
@@ -881,8 +876,16 @@ def test_the_explorer_plots_comparable_players_and_opens_from_a_profile(sign_in,
     assert plot.locator("circle[data-marked]").count() >= 1
     assert "with enough on record" in text_of(page)
 
+    # The focus player opens in the comparison; the table below adds another beside them.
+    compared = page.get_by_role("complementary", name="Players compared")
+    assert compared.get_by_role("button", name=re.compile("^Remove ")).count() == 1
+    others = page.get_by_role("button", name=re.compile("^Compare "), pressed=False)
+    if others.count():
+        others.first.click()
+        assert compared.get_by_role("button", name=re.compile("^Remove ")).count() == 2
+
     page.locator("label", has=page.get_by_text("Up", exact=True)).locator("select").select_option("assists")
-    page.locator("svg[role=img][aria-label*='Assists']").wait_for(timeout=20000)
+    page.locator("svg[role=img][aria-label*='players by'][aria-label$='and Assists']").wait_for(timeout=20000)
 
     # The same group's leaders: one board per statistic, each with its median.
     page.get_by_role("tab", name="Leaders").click()
@@ -1063,13 +1066,37 @@ def test_federation_imports_table_tennis_results(sign_in, page, identities, tmp_
     page.get_by_text("E2E Test Open").first.wait_for(timeout=20000)
 
 
+def test_team_gaps_opens_a_position_from_the_pitch_and_another_club_from_the_map(sign_in, page):
+    """The league map, the pitch and the squad follow the club and position chosen on them."""
+    sign_in("Scout", "/scout", then="/search")
+    page.goto(f"{WEB_URL}/gaps", wait_until="load")
+    page.get_by_text("Where to strengthen").wait_for(timeout=20000)
+    pitch = page.get_by_role("group", name="Position groups on a pitch")
+    zone = pitch.get_by_role("button", pressed=False).first
+    label = zone.get_attribute("aria-label").split(",")[0]
+    zone.focus()
+    page.keyboard.press("Enter")
+    page.get_by_role("heading", name=f"{label} now").wait_for(timeout=10000)
+
+    club = page.locator("label", has=page.get_by_text("Club", exact=True)).locator("select")
+    before = club.input_value()
+    page.get_by_role("button", name=re.compile("Show this club$")).first.focus()
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(SETTLE_MS)
+    assert club.input_value() != before
+
+
 def test_oversight_shows_coverage_for_every_governorate(sign_in, page):
     """All 27 governorates, with the ones the platform has not reached marked as such."""
     sign_in("Federation", "/oversight")
     page.get_by_text("Coverage by governorate").wait_for(timeout=20000)
     body = text_of(page)
-    for name in ("cairo", "alexandria", "aswan", "north sinai", "new valley"):
+    for name in ("cairo", "alexandria"):
         assert name in body
+    # Every governorate is on the map, named, whether or not anybody is tracked there.
+    names = " ".join(page.locator("path[data-code] title").all_text_contents())
+    assert page.locator("path[data-code]").count() == 27
+    assert "North Sinai: no tracked players" in names and "New Valley" in names
     assert "with no tracked players" in body
     assert "this panel needs a region field" not in body
 

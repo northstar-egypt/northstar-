@@ -560,8 +560,8 @@ export interface OversightSummary {
   academiesReporting: number;
   stalePct: number;
   openFlags: number;
-  /** All 27 governorates, empty ones included, by players per million. */
-  byRegion: { code: string; region: string; regionAr: string; players: number; populationM: number }[];
+  /** All 27 governorates, empty ones included, most players first. */
+  byRegion: { code: string; region: string; regionAr: string; players: number; clubs: number; populationM: number }[];
   /** Players at an Egyptian club with no governorate set. */
   playersWithoutGovernorate: number;
   /** `other`: players with no tier, since tiers are football's. */
@@ -756,9 +756,18 @@ export interface Scatter {
     fullName: string;
     position: string | null;
     ageLabel: string;
+    tier: string | null;
+    club: string | null;
     x: number;
     y: number;
+    /** Every statistic on record, and its percentile among the whole group (higher is better). */
+    values: Record<string, number>;
+    percentiles: Record<string, number>;
   }[];
+  /** The whole group's spread on each statistic, in equal steps from low to high. */
+  distributions: { key: string; low: number; high: number; median: number; counts: number[] }[];
+  /** Rank correlation of x and y over the group, -1 to 1; null when the group is small. */
+  relation: number | null;
   /** Null when the group is too small for median lines to mean anything. */
   medians: { x: number; y: number } | null;
   total: number;
@@ -1021,6 +1030,10 @@ export interface ClubGaps {
     noPlayerLink: string | null;
     needs: GapNeed[];
   }[];
+  /** Every club of the league season, this one included. `values` is by statistic key. */
+  league: { id: string; name: string; strength: ClubStrength | null; values: Record<string, number | null> }[];
+  /** This club's strength in each season on record in this league, oldest first. */
+  history: (ClubStrength & { season: string })[];
   coverage: {
     group: string;
     label: string;
