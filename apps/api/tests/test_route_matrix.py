@@ -344,6 +344,31 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "player_self": "forbidden",
         "admin": "forbidden",
     },
+    # Saying who a tracked player is: a coach, for their own players (services/video.py).
+    ("PUT", "/video/{video_id}/tracks/{track}/player"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("DELETE", "/video/{video_id}/tracks/{track}/player"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/players/{player_id}/video"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
     ("GET", "/sports"): {
         "signed_out": "unauth",
         "coach_a": "allow",
@@ -714,6 +739,11 @@ def _records_for(method: str, path: str, client, auth, db, world) -> dict[str, s
         db.add(clip)
         db.flush()
         ids["video_id"] = str(clip.id)
+        ids["track"] = "7"
+        if method == "DELETE":
+            named = client.put(f"/video/{clip.id}/tracks/7/player", headers=auth("coach_a"),
+                               json={"playerId": str(adult.id), "playedOn": MATCH_DAY.isoformat()})
+            assert named.status_code == 200, named.text
     if path == "/insights/club/{club_id}":
         ids["club_id"] = str(_club_with_matches(db).id)
     elif "{club_id}" in path:
@@ -778,6 +808,8 @@ def _request_kwargs(method: str, path: str, world: dict[str, Any]) -> dict[str, 
         return {"params": {"matchDate": MATCH_DAY.isoformat(), "matchLabel": "vs Matrix FC"}}
     if key == ("GET", "/gaps/national"):
         return {"params": {"need": ["strikers:npxg_per_90"]}}
+    if key == ("PUT", "/video/{video_id}/tracks/{track}/player"):
+        return {"json": {"playerId": adult_id, "playedOn": MATCH_DAY.isoformat()}}
     if key == ("PUT", "/shortlist/{player_id}"):
         return {"json": {"note": "Route matrix."}}
     if key == ("POST", "/players/{player_id}/case/reports"):

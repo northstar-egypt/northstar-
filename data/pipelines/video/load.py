@@ -10,7 +10,9 @@ report with any number that fails is not written, and the reasons are printed. N
 in: a report without an accuracy block is stored without one, and the screen then says the clip
 was not graded.
 
-It can be run again: the row with the same source and external id is replaced.
+It can be run again: the row with the same source and external id is replaced. The names coaches
+gave its tracked players go with it, because a new analysis numbers its tracks differently and an
+old name could land on the wrong player. How many went is printed.
 
 Reports from outside footage (SoccerTrack) stay on your machine and in your local database. They
 are never committed (CLAUDE.md, "No real player data in this repo").
@@ -27,10 +29,11 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "apps" / "api"))
 
-from sqlalchemy import create_engine, delete  # noqa: E402
+from sqlalchemy import create_engine, delete, select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app import sports  # noqa: E402
+from app.models.performance_entry import PerformanceEntry  # noqa: E402
 from app.models.video_analysis import VideoAnalysis  # noqa: E402
 
 PLAYER_SCHEMA = "football.video_player.v1"
@@ -48,6 +51,8 @@ def problems(report: dict) -> list[str]:
             found.append(f"track {p.get('track')}: team {p.get('team')} is not in the report")
     for t in report.get("teams", []):
         found += [f"team {t.get('team')}: {msg}" for msg in sports.validate(t.get("metrics", {}), TEAM_SCHEMA)]
+    if "named" in report:
+        found.append("the report already names players: names are given in the app, never loaded")
     found += ball_problems(report)
     return found
 
@@ -89,6 +94,19 @@ def row(report: dict, *, title: str, source: str, external_id: str,
     )
 
 
+def remove(db: Session, source: str, external_id: str) -> int:
+    """Delete the stored analysis, and the records of the players named on it. Returns how many."""
+    old = db.execute(select(VideoAnalysis).where(VideoAnalysis.source == source,
+                                                 VideoAnalysis.external_id == external_id)).scalar_one_or_none()
+    if old is None:
+        return 0
+    entries = list(old.report.get("named", {}).values())
+    gone = db.execute(delete(PerformanceEntry).where(PerformanceEntry.id.in_(entries))).rowcount if entries else 0
+    db.delete(old)
+    db.flush()
+    return gone
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--report", required=True, type=Path)
@@ -107,12 +125,13 @@ def main(argv: list[str] | None = None) -> int:
             print("  " + p)
         return 1
     with Session(create_engine(args.database_url)) as db:
-        db.execute(delete(VideoAnalysis).where(VideoAnalysis.source == args.source,
-                                               VideoAnalysis.external_id == args.external_id))
+        unnamed = remove(db, args.source, args.external_id)
         db.add(row(report, title=args.title, source=args.source, external_id=args.external_id,
                    start_seconds=args.start_seconds, match_id=args.match_id))
         db.commit()
     print(f"written: {args.title} ({len(report['players'])} players, {len(report['teams'])} teams)")
+    if unnamed:
+        print(f"{unnamed} named player(s) have to be named again on the new analysis")
     return 0
 
 

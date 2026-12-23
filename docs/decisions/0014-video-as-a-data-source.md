@@ -38,3 +38,15 @@ viewer. Fed into profiles it is the platform's largest source of measurements.
 - Mostly connecting parts that exist: the jobs system, the sport module, profiles, detectors,
   search. The new parts are the upload screen and the naming step.
 - Pass and possession numbers are the weakest video metrics; see ml/vision/README.md.
+
+## Progress
+
+- 2026-12-22: point 2 and the first part of point 3. A coach names a tracked player on the match
+  video screen, and the clip, its numbers and its accuracy show in that player's file, where a
+  scout can start a match report from it. Naming is by choosing from the squad: shirt numbers
+  are not read or stored. The numbers are stored under the existing
+  `football.video_player.v1` period rather than a new schema. Touches, passes and possession per
+  player are not measured yet.
+- Not built: upload (point 1), and the forecasts, detectors, search and oversight of point 4. A
+  clip belongs to no academy yet, so every coach can open every clip; that has to change with
+  upload.

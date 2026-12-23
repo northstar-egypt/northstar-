@@ -58,3 +58,8 @@ def test_a_ball_block_with_a_bad_share_or_an_unknown_team_is_refused() -> None:
     found = problems(bad)
     assert any("do not add up to 1" in p for p in found)
     assert any("team 3 is not in the report" in p for p in found)
+
+
+def test_a_report_that_arrives_with_names_is_refused() -> None:
+    """Names are given in the app by a coach and audited, so a file may not bring its own."""
+    assert any("names are given in the app" in p for p in problems(_report() | {"named": {"4": "x"}}))

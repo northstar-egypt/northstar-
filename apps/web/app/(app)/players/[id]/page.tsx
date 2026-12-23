@@ -17,6 +17,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AgeCurveCard } from "@/components/age-curve";
 import { CasePanel } from "@/components/case-panel";
+import { PlayerClipsCard } from "@/components/player-clips";
 import { SubmittedSeasonsCard } from "@/components/submitted-seasons";
 import { LogTestDayCard, TestDayCard } from "@/components/test-day";
 import { GrowthChart, PercentileBar, PercentileRangeBar, Pitch, Radar, ShareRange, TennisTable } from "@/components/charts";
@@ -283,6 +284,7 @@ export default function PlayerProfilePage() {
       {data.rating ? <RatingCard rating={data.rating} /> : null}
 
       <RadarCard playerId={playerId} />
+      <PlayerClipsCard playerId={playerId} />
 
       {data.player.primarySport === "football" ? <EstimatesCard playerId={playerId} /> : null}
       {data.player.primarySport === "football" ? <LeagueSeasonsCard playerId={playerId} /> : null}

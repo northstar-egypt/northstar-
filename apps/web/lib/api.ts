@@ -25,6 +25,7 @@ import type {
   CaseList,
   CaseVerdict,
   PlayerCase,
+  PlayerClip,
   VideoDetail,
   VideoListItem,
   AssistantAnswer,
@@ -816,4 +817,26 @@ export async function getVideos(): Promise<VideoListItem[]> {
 
 export async function getVideo(id: string): Promise<VideoDetail> {
   return request<VideoDetail>(`/video/${encodeURIComponent(id)}`);
+}
+
+/** A coach says which of their players a tracked player is. */
+export async function nameTrack(id: string, track: number, playerId: string, playedOn: string): Promise<VideoDetail> {
+  return request<VideoDetail>(`/video/${encodeURIComponent(id)}/tracks/${track}/player`, {
+    method: "PUT",
+    body: JSON.stringify({ playerId, playedOn }),
+  });
+}
+
+export async function unnameTrack(id: string, track: number): Promise<VideoDetail> {
+  return request<VideoDetail>(`/video/${encodeURIComponent(id)}/tracks/${track}/player`, { method: "DELETE" });
+}
+
+/** The clips a player is named on; none for a role that has no match video. */
+export async function getPlayerClips(playerId: string): Promise<PlayerClip[]> {
+  try {
+    return await request<PlayerClip[]>(`/players/${encodeURIComponent(playerId)}/video`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) return [];
+    throw error;
+  }
 }

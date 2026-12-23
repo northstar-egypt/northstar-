@@ -272,8 +272,13 @@ One analysed stretch of match video from a fixed camera (decision 0013, `ml/visi
 numbers are JSON in `report`, each block validated by the sport module's `videoPeriods`
 (football: `football.video_player.v1` per tracked player: minutes, distance, metres per minute,
 top speed, sprints; `football.video_team.v1` per team: width, depth, compactness, line height).
-A tracked player is a track, not a named person. The report layout is in
-`data/pipelines/video/README.md`.
+The report layout is in `data/pipelines/video/README.md`.
+
+A tracked player is a track until a coach says which of their players it is (decision 0014,
+`app/services/video.py`). That writes an ordinary `PerformanceEntry` with the track's numbers,
+under the clip's player schema and source, and keeps its id in `report.named`:
+`{"<track>": "<performance entry id>"}`. The name is always read through the entry, so it follows
+a merged record and goes when the player is deleted.
 
 | Field                | Type        | Notes                                                       |
 | -------------------- | ----------- | ----------------------------------------------------------- |
