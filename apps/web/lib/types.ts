@@ -1444,6 +1444,8 @@ export interface VideoDetail {
   players: VideoPlayer[];
   teams: VideoTeam[];
   accuracy: VideoAccuracy | null;
+  /** Uploaded clips: how far the camera map misses the coach's own pitch marks, in metres. */
+  mapError: number | null;
   /** The ball, when the clip was run through the ball detector (ml/vision/ball.py). */
   ball: VideoBall | null;
   sport: string;
@@ -1453,9 +1455,52 @@ export interface VideoDetail {
   canName: boolean;
 }
 
+/** A point of the pitch a coach marks on their video. x and y are shares of its length and width. */
+export interface PitchPoint {
+  key: string;
+  label: string;
+  required: boolean;
+  x: number;
+  y: number;
+}
+
+/** A match video a coach sent in (app/services/video_upload.py). */
+export interface VideoUpload {
+  id: string;
+  title: string;
+  playedOn: string;
+  sizeBytes: number;
+  status: "receiving" | "waiting" | "processing" | "done" | "failed";
+  /** When failed: why, in words for the coach. */
+  problem: string | null;
+  videoId: string | null;
+  createdAt: string;
+}
+
+export interface VideoUploads {
+  /** False when this server has nowhere to keep videos. */
+  enabled: boolean;
+  maxBytes: number;
+  points: PitchPoint[];
+  uploads: VideoUpload[];
+}
+
+export interface VideoUploadInput {
+  title: string;
+  playedOn: string;
+  sizeBytes: number;
+  pitchLength: number;
+  pitchWidth: number;
+  frameWidth: number;
+  frameHeight: number;
+  points: Record<string, [number, number]>;
+}
+
 /** One player's part of one clip, in their file (GET /players/{id}/video). */
 export interface PlayerClip {
   videoId: string;
+  /** False when the clip is another academy's: this player's part is all the reader may see. */
+  canOpen: boolean;
   title: string;
   source: string;
   playedOn: string;

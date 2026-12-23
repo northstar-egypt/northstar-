@@ -140,6 +140,27 @@ bends straight lines. Error in metres at marked points left out of the fit (clip
 So a fixed camera needs one careful setup (points along every line), then holds across matches.
 A quick four-corner setup is not enough for speeds or shape.
 
+### A coach's marks (2026-12-23)
+
+A coach uploading a match clicks 7 to 19 points on a still of their own video, not 65. `PitchMap`
+is wrong for that: its spline follows every slip of the hand. `CameraMap` (`stats.py --few-marks`)
+is an ordinary camera instead, a homography and one number for lens bend. Median error in metres
+between where a point is and where the map puts it, at points that were not marked:
+
+| camera | marks | `PitchMap` | `CameraMap` | what the map says of itself |
+| --- | --- | --- | --- | --- |
+| simulated, 12 m high | 7 | 1.6 | **0.7** | 1.2 |
+| simulated, 12 m high | 19 | 2.4 | **0.4** | 1.4 |
+| simulated, 6 m high | 19 | 6.0 | **0.7** | 2.6 |
+| simulated, 12 m high, strong lens bend | 19 | 2.7 | **1.7** | 2.8 |
+| SoccerTrack panoramas (10 matches) | 17 | 5.0 to 6.4 | 3.2 to 5.6 | 7.4 to 9.1 |
+
+- The worker refuses a video whose map says more than 4 m of itself, so these panoramas are refused.
+- **The ordinary cameras are simulated**, with clicks 3 px off in a 1920 px picture. We have no
+  footage from one with known positions, so this is not yet shown on a real one.
+- A wrong pitch size hides: a pitch entered 10 m too short says 1.5 m of itself instead of 1.4 m.
+- The numbers published above all use `PitchMap` and did not change.
+
 ### Stats against the hand-drawn boxes
 
 Per player: distance, metres per minute, top speed, sprints (at least 1 s above 7 m/s), heatmap.

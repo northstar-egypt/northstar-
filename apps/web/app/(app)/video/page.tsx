@@ -9,15 +9,18 @@
  * opens on one clip and player. Every clip says how accurate the
  * numbers were against hand-drawn boxes, or that it was not graded. Names and units of every
  * number come from the sport module (packages/shared/sports/football.json, videoPeriods).
+ * A coach sends their own match video from here (components/video-upload.tsx).
  * When the clip was run through the ball detector, the ball section replays where the ball went,
  * which team had it, and the passes, next to how those graded against the match's annotated events.
  */
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Banner, Button, Card, Chip, Field, SectionTitle, Skeleton, Stat, Table, Td, Th, inputClass } from "@/components/ui";
 import { getSquad, getVideo, getVideos, nameTrack, unnameTrack } from "@/lib/api";
+import { VideoUploads } from "@/components/video-upload";
+import { useAuth } from "@/lib/auth";
 import { PitchLines, TEAM_COLOURS, VideoPitch, teamName } from "@/components/video-pitch";
 import { cx } from "@/lib/format";
 import type { SquadRow, VideoBall, VideoDetail, VideoField, VideoListItem, VideoPlayer, VideoTeam } from "@/lib/types";
@@ -33,14 +36,16 @@ export default function VideoPage() {
   const askedClip = params.get("clip");
   const askedTrack = Number(params.get("track") ?? NaN);
 
-  useEffect(() => {
+  const { user } = useAuth();
+  const load = useCallback(() => {
     getVideos()
       .then((rows) => {
         setList(rows);
-        if (rows.length) setChosen(rows.find((v) => v.id === askedClip)?.id ?? rows[0].id);
+        setChosen((now) => rows.find((v) => v.id === now)?.id ?? rows.find((v) => v.id === askedClip)?.id ?? rows[0]?.id ?? null);
       })
       .catch((e) => setError(e.message));
   }, [askedClip]);
+  useEffect(load, [load]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -51,13 +56,14 @@ export default function VideoPage() {
           the ball went.
         </p>
       </div>
+      {user?.role === "coach" ? <VideoUploads onOpen={setChosen} onRemoved={load} /> : null}
       {error ? <Banner tone="warn" title="Could not load">{error}</Banner> : null}
       {!list ? (
         error ? null : <Skeleton className="h-40" />
       ) : list.length === 0 ? (
         <Card>
           <p className="text-sm text-slate-500">
-            No match video has been analysed yet. data/pipelines/video/README.md says how to load one.
+            No match video has been analysed yet.
           </p>
         </Card>
       ) : (
@@ -181,6 +187,9 @@ function Accuracy({ clip }: { clip: VideoDetail }) {
     return (
       <Banner tone="warn" title="Not graded">
         Nobody has drawn the players by hand on this clip, so we cannot say how accurate these numbers are.
+        {clip.mapError !== null
+          ? ` The pitch marks fit to about ${clip.mapError.toFixed(1)} m, and a wrong pitch size would not show in that.`
+          : ""}
       </Banner>
     );
   }

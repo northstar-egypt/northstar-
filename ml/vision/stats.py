@@ -33,7 +33,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ml.vision.pitch import PITCH_LENGTH, PITCH_WIDTH, PitchMap, feet
+from ml.vision.pitch import PITCH_LENGTH, PITCH_WIDTH, CameraMap, PitchMap, feet
 
 SPRINT_SPEED = 7.0  # m/s
 SPRINT_SECONDS = 1.0
@@ -62,7 +62,7 @@ class PlayerStats:
     sprints: int
 
 
-def series_from_rows(rows: Iterable[dict], pitch: PitchMap) -> dict[int, Series]:
+def series_from_rows(rows: Iterable[dict], pitch: PitchMap | CameraMap) -> dict[int, Series]:
     """track.py rows -> one Series per track (officials dropped), in pitch metres."""
     grouped: dict[int, list[dict]] = defaultdict(list)
     for r in rows:
@@ -129,14 +129,18 @@ def player_stats(track: int, s: Series, step: float, smooth_seconds: float = 2.0
                        round(distance / minutes, 1) if minutes else 0.0, round(top, 2), sprints)
 
 
-def heatmap(s: Series) -> np.ndarray:
+FULL_SIZE = (PITCH_LENGTH, PITCH_WIDTH)
+
+
+def heatmap(s: Series, size: tuple[float, float] = FULL_SIZE) -> np.ndarray:
     """Samples per 5 m cell (rows across the pitch, columns along it)."""
-    bins = [np.arange(0, PITCH_WIDTH + CELL, CELL), np.arange(0, PITCH_LENGTH + CELL, CELL)]
-    grid, _, _ = np.histogram2d(np.clip(s.xy[:, 1], 0, PITCH_WIDTH), np.clip(s.xy[:, 0], 0, PITCH_LENGTH), bins=bins)
+    length, width = size
+    bins = [np.arange(0, width + CELL, CELL), np.arange(0, length + CELL, CELL)]
+    grid, _, _ = np.histogram2d(np.clip(s.xy[:, 1], 0, width), np.clip(s.xy[:, 0], 0, length), bins=bins)
     return grid
 
 
-def own_goal(tracks: dict[int, Series], team: int) -> float:
+def own_goal(tracks: dict[int, Series], team: int, length: float = PITCH_LENGTH) -> float:
     """x of the goal line a team defends: its keeper's end if seen, else the end its players
     stand nearer on average."""
     keepers = [s for s in tracks.values() if s.role == "keeper" and s.team == team]
@@ -144,7 +148,7 @@ def own_goal(tracks: dict[int, Series], team: int) -> float:
     if not pool:
         return 0.0
     mean_x = float(np.mean(np.concatenate([s.xy[:, 0] for s in pool])))
-    return 0.0 if mean_x < PITCH_LENGTH / 2 else PITCH_LENGTH
+    return 0.0 if mean_x < length / 2 else length
 
 
 def team_shape(positions: np.ndarray, goal_x: float) -> dict[str, float]:
@@ -163,7 +167,7 @@ def team_shape(positions: np.ndarray, goal_x: float) -> dict[str, float]:
 
 
 def shapes_by_frame(tracks: dict[int, Series], smooth_seconds: float = 2.0,
-                    step: float = 0.2) -> dict[int, dict[float, dict[str, float]]]:
+                    step: float = 0.2, length: float = PITCH_LENGTH) -> dict[int, dict[float, dict[str, float]]]:
     """team -> seconds -> team_shape, outfield players only, from smoothed positions."""
     window = max(1, round(smooth_seconds / step)) | 1
     at: dict[tuple[int, float], list[np.ndarray]] = defaultdict(list)
@@ -173,7 +177,7 @@ def shapes_by_frame(tracks: dict[int, Series], smooth_seconds: float = 2.0,
         for seg in _segments(s.seconds, gap=1.5 * step):
             for t, p in zip(s.seconds[seg], _smooth(s.xy[seg], window)):
                 at[(s.team, round(float(t), 2))].append(p)
-    goals = {team: own_goal(tracks, team) for team in {s.team for s in tracks.values() if s.team >= 0}}
+    goals = {team: own_goal(tracks, team, length) for team in {s.team for s in tracks.values() if s.team >= 0}}
     out: dict[int, dict[float, dict[str, float]]] = defaultdict(dict)
     for (team, t), ps in sorted(at.items()):
         shape = team_shape(np.array(ps), goals[team])
@@ -185,14 +189,15 @@ def shapes_by_frame(tracks: dict[int, Series], smooth_seconds: float = 2.0,
 SHAPE_KEYS = ("width", "depth", "compactness", "line_height")
 
 
-def report(tracks: dict[int, Series], step: float, min_seconds: float = 30.0) -> dict:
+def report(tracks: dict[int, Series], step: float, min_seconds: float = 30.0,
+           size: tuple[float, float] = FULL_SIZE) -> dict:
     """Everything the match video screen shows, as plain JSON (data/pipelines/video loads it).
 
     players: tracks seen at least `min_seconds` (shorter ones are fragments of a player whose
     track broke; they still count in team shape), each with its numbers (the sport module's
     video_player schema), mean position and heatmap. teams: mean shape (video_team schema), the
     goal line it defends, shape once a second, and a heatmap of its outfield players.
-    Positions are pitch metres, x 0 to 105 along, y 0 to 68 across.
+    Positions are pitch metres, x along and y across, on a pitch of `size` (105 by 68).
     """
     players = []
     for track, s in sorted(tracks.items()):
@@ -205,24 +210,24 @@ def report(tracks: dict[int, Series], step: float, min_seconds: float = 30.0) ->
                         "metres_per_minute": stats.metres_per_minute,
                         "top_speed_ms": stats.top_speed_ms, "sprints": stats.sprints},
             "mean_xy": [round(float(v), 1) for v in s.xy.mean(axis=0)],
-            "heatmap": heatmap(s).astype(int).tolist(),
+            "heatmap": heatmap(s, size).astype(int).tolist(),
         })
-    shapes = shapes_by_frame(tracks, step=step)
+    shapes = shapes_by_frame(tracks, step=step, length=size[0])
     teams = []
     for team in sorted(shapes):
         frames = shapes[team]
-        grid = sum((heatmap(s) for s in tracks.values() if s.team == team and s.role == "player"),
-                   start=np.zeros_like(heatmap(next(iter(tracks.values())))))
+        grid = sum((heatmap(s, size) for s in tracks.values() if s.team == team and s.role == "player"),
+                   start=np.zeros_like(heatmap(next(iter(tracks.values())), size)))
         timeline = [{"t": t, **{k: round(f[k], 1) for k in (*SHAPE_KEYS, "centre_x", "centre_y")}}
                     for t, f in frames.items() if abs(t - round(t)) < 1e-6]
         teams.append({
             "team": team,
-            "own_goal_x": own_goal(tracks, team),
+            "own_goal_x": own_goal(tracks, team, size[0]),
             "metrics": {k: round(float(np.mean([f[k] for f in frames.values()])), 1) for k in SHAPE_KEYS},
             "timeline": timeline,
             "heatmap": grid.astype(int).tolist(),
         })
-    return {"pitch": {"length": PITCH_LENGTH, "width": PITCH_WIDTH, "cell": CELL},
+    return {"pitch": {"length": size[0], "width": size[1], "cell": CELL},
             "step_seconds": step, "players": players, "teams": teams}
 
 
@@ -256,6 +261,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tracks", required=True, type=Path)
     parser.add_argument("--pitch-map", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--pitch-size", default=None,
+                        help="LENGTHxWIDTH in metres, when the pitch is not 105x68")
+    parser.add_argument("--few-marks", action="store_true",
+                        help="the points are a coach's few clicks: fit an ordinary camera (pitch.CameraMap) "
+                             "and add how far it misses them to the report")
     parser.add_argument("--truth", type=Path, default=None,
                         help="hand-drawn boxes (MOT) for this clip: adds the measured accuracy")
     parser.add_argument("--ball", type=Path, default=None, help="ball.py's output for the same tracks")
@@ -270,8 +280,11 @@ def main(argv: list[str] | None = None) -> int:
         rows = list(csv.DictReader(handle))
     times = sorted({float(r["seconds"]) for r in rows})
     step = float(np.median(np.diff(times))) if len(times) > 1 else 0.2
-    pitch = PitchMap.from_file(args.pitch_map)
-    out = report(series_from_rows(rows, pitch), step)
+    pitch = (CameraMap if args.few_marks else PitchMap).from_file(args.pitch_map)
+    length, width = (float(v) for v in args.pitch_size.split("x")) if args.pitch_size else FULL_SIZE
+    out = report(series_from_rows(rows, pitch), step, size=(length, width))
+    if isinstance(pitch, CameraMap):
+        out["pitch"]["map_error_m"] = round(pitch.error_m, 2)
     if args.truth:
         from ml.vision.evaluate import evaluate, read_tracks, read_truth
         from ml.vision.evaluate_stats import grade

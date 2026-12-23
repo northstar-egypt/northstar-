@@ -47,6 +47,5 @@ viewer. Fed into profiles it is the platform's largest source of measurements.
   are not read or stored. The numbers are stored under the existing
   `football.video_player.v1` period rather than a new schema. Touches, passes and possession per
   player are not measured yet.
-- Not built: upload (point 1), and the forecasts, detectors, search and oversight of point 4. A
-  clip belongs to no academy yet, so every coach can open every clip; that has to change with
-  upload.
+- 2026-12-23: point 1, upload (decision 0017). An uploaded clip belongs to the coach's academy.
+- Not built: the forecasts, detectors, search and oversight of point 4.

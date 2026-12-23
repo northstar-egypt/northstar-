@@ -17,6 +17,10 @@ at the door with 422 and says why, on every route, including routes added later.
 What is checked: the path, the query string, and a JSON body. In JSON a NUL can only arrive
 escaped as \\u0000 (JSON forbids a raw control character in a string), and the check counts
 the backslashes in front of it, so a text that merely mentions "\\u0000" is not refused.
+
+One route is let past: the file of a coach's match video (`PUT /video/uploads/{id}/file`). Video is
+full of zero bytes, none of it is text or reaches the database, and this guard holds a body in
+memory, which gigabytes would exhaust. Its path and query string are still checked.
 Tested by tests/test_request_guards.py.
 """
 
@@ -28,6 +32,9 @@ import re
 # A JSON escape for NUL that is not itself escaped: \u0000 after an even number of
 # backslashes (zero included).
 _JSON_NUL = re.compile(rb"(?<!\\)(?:\\\\)*\\u0000")
+
+# The one body that is a file and not text. It streams to disk (services/video_upload.py).
+_VIDEO_FILE = re.compile(r"/video/uploads/[0-9a-fA-F-]{36}/file")
 
 NUL_REFUSED = "Text sent to NorthStar may not contain a NUL character (code 0). Nothing was saved."
 
@@ -45,6 +52,10 @@ class RefuseNulCharacters:
 
         if "\x00" in scope.get("path", "") or b"%00" in scope.get("query_string", b""):
             await _refuse(send)
+            return
+
+        if scope["method"] == "PUT" and _VIDEO_FILE.fullmatch(scope.get("path", "")):
+            await self.app(scope, receive, send)
             return
 
         # Read the body once, check it, then hand the same bytes on to the app.

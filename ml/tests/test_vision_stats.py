@@ -76,3 +76,60 @@ def test_ball_block_shares_possession_by_time_held() -> None:
     assert block["passes"] == [{"t": 3.8, "team": 0, "complete": False, "from_xy": [50.0, 30.0], "to_xy": [60.0, 30.0]}]
     assert block["seen_frames"] == 50 and block["searched_frames"] == 60
     assert block["sure_passes_only"] is False  # older ball.py output has no flag
+
+
+def _camera(points: np.ndarray, bend: float = 0.0) -> np.ndarray:
+    """An invented camera beside the pitch, 1920 pixels wide, with a lens that may bend lines."""
+    h = np.array([[9.0, -6.0, 700.0], [0.2, 3.5, 250.0], [0.0004, -0.0065, 1.0]])
+    seen = np.c_[points, np.ones(len(points))] @ h.T
+    seen = seen[:, :2] / seen[:, 2:]
+    off = (seen - seen.mean(axis=0)) / 1000
+    return seen + bend * off * (off ** 2).sum(axis=1, keepdims=True) * 1000
+
+
+MARKED = np.array([(0, 0), (52.5, 0), (105, 0), (105, 68), (52.5, 68), (0, 68), (52.5, 34), (52.5, 24.85),
+                   (52.5, 43.15), (16.5, 13.84), (16.5, 54.16), (88.5, 13.84), (88.5, 54.16)], float)
+
+
+@pytest.mark.parametrize("bend", [0.0, -0.05])
+def test_a_camera_map_beats_the_spline_on_a_few_shaky_marks(bend: float) -> None:
+    pytest.importorskip("cv2")
+    pytest.importorskip("scipy")
+    from ml.vision.pitch import CameraMap, PitchMap
+
+    grid = np.array([(x, y) for x in range(5, 105, 10) for y in range(4, 68, 10)], float)
+    rng = np.random.default_rng(3)
+    wins, errors = 0, []
+    for _ in range(10):
+        clicks = _camera(MARKED, bend) + rng.normal(0, 3, MARKED.shape)
+        new, old = (np.median(np.linalg.norm(m(clicks, MARKED).to_metres(_camera(grid, bend)) - grid, axis=1))
+                    for m in (CameraMap, PitchMap))
+        wins += new < old
+        errors.append(new)
+    assert wins >= 9 and np.median(errors) < 1.0
+
+
+def test_a_camera_map_says_when_the_marks_are_not_a_flat_pitch() -> None:
+    pytest.importorskip("cv2")
+    pytest.importorskip("scipy")
+    from ml.vision.pitch import CameraMap
+
+    good = _camera(MARKED)
+    assert CameraMap(good, MARKED).error_m < 0.05
+    muddled = good.copy()
+    muddled[[7, 9, 11]] = muddled[[9, 11, 7]]  # three marks on the wrong points
+    assert CameraMap(muddled, MARKED).error_m > 4
+    with pytest.raises(ValueError):
+        CameraMap(good[:6], MARKED[:6])
+
+
+def test_a_smaller_pitch_keeps_its_own_goal_lines_and_grid() -> None:
+    from ml.vision.stats import report
+
+    t = np.arange(0, 40, 0.2)
+    tracks = {i: Series(t, np.stack([np.full_like(t, x), 10.0 * i + 0 * t], axis=1), "player", team)
+              for i, (x, team) in enumerate([(60, 0), (70, 0), (20, 1), (30, 1)], start=1)}
+    out = report(tracks, 0.2, size=(80.0, 50.0))
+    assert out["pitch"]["length"] == 80.0
+    assert {team["team"]: team["own_goal_x"] for team in out["teams"]} == {0: 80.0, 1: 0.0}
+    assert (len(out["players"][0]["heatmap"]), len(out["players"][0]["heatmap"][0])) == (10, 16)

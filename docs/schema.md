@@ -286,13 +286,33 @@ a merged record and goes when the player is deleted.
 | sport                | text        | Whose module validates the report.                          |
 | title                | text        | What the screen calls the clip.                             |
 | match_id             | UUID FK, null | To Match, when the clip is of a match on record.          |
+| organization_id      | UUID FK, null | To Organization: the academy whose match it is. Only its coaches may open it. Empty for outside footage loaded by hand, which every coach may open. Deleted with the academy. |
 | start_seconds, duration_seconds | float | Which stretch of the video. Duration above 0.        |
 | player_schema_ref, team_schema_ref | text | The module's video periods.                      |
 | report               | JSONB       | Players, teams, pitch size, and the measured accuracy if graded. |
-| source               | text        | `soccertrack` for the public test footage (local only).     |
+| source               | text        | `soccertrack` for the public test footage (local only), `academy_video` for a coach's upload. |
 | external_id          | text, null  | Clip id and stretch, so a reload replaces the row.          |
 
 Unique on (source, external_id).
+
+## VideoUpload
+
+A match video a coach sent in, from its arrival to its analysis (decision 0017,
+`app/services/video_upload.py`). The file is on disk under `VIDEO_DIR`, named by this id, never in
+the database.
+
+| Field             | Type          | Notes                                                        |
+| ----------------- | ------------- | ------------------------------------------------------------ |
+| id                | UUID PK       | Also the file's name.                                        |
+| organization_id   | UUID FK       | To Organization. Only its coaches see the upload.            |
+| uploaded_by_user_id | UUID FK, null | To User.                                                   |
+| video_analysis_id | UUID FK, null | To VideoAnalysis, once processed.                            |
+| sport             | text          | `football`, the one sport with a tracker.                    |
+| title, played_on  | text, date    | What the coach calls the match, and its day.                 |
+| size_bytes        | bigint        | Announced before the file is sent; a file of another size is refused. |
+| camera            | JSONB         | Pitch `length` and `width` in metres, `frame` size, and `points`: the pitch points the coach marked, in pixels. |
+| status            | text          | `receiving`, `waiting`, `processing`, `done` or `failed`.    |
+| problem           | text, null    | When failed: why, in words for the coach.                    |
 
 ## User
 
@@ -532,6 +552,9 @@ Flag ----- Player            (related_player_id, the other half of a duplicate p
 FlagEvent >---- User         (who decided, null for system)
 Player --- Player            (merged_into self-reference for dedup)
 Match --< VideoAnalysis      (optional: a clip need not be of a match on record)
+Organization --< VideoAnalysis   (optional: outside footage belongs to nobody)
+Organization --< VideoUpload
+VideoUpload --- VideoAnalysis    (once processed)
 ```
 
 `--<` means one-to-many, `>--` the many side, `---` a link.

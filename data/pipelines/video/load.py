@@ -29,12 +29,12 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "apps" / "api"))
 
-from sqlalchemy import create_engine, delete, select  # noqa: E402
+from sqlalchemy import create_engine, select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app import sports  # noqa: E402
-from app.models.performance_entry import PerformanceEntry  # noqa: E402
 from app.models.video_analysis import VideoAnalysis  # noqa: E402
+from app.services.video import remove_clip  # noqa: E402
 
 PLAYER_SCHEMA = "football.video_player.v1"
 TEAM_SCHEMA = "football.video_team.v1"
@@ -100,11 +100,7 @@ def remove(db: Session, source: str, external_id: str) -> int:
                                                  VideoAnalysis.external_id == external_id)).scalar_one_or_none()
     if old is None:
         return 0
-    entries = list(old.report.get("named", {}).values())
-    gone = db.execute(delete(PerformanceEntry).where(PerformanceEntry.id.in_(entries))).rowcount if entries else 0
-    db.delete(old)
-    db.flush()
-    return gone
+    return remove_clip(db, old)
 
 
 def main(argv: list[str] | None = None) -> int:

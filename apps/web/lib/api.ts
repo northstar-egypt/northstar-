@@ -29,6 +29,9 @@ import type {
   PlayerClip,
   VideoDetail,
   VideoListItem,
+  VideoUpload,
+  VideoUploadInput,
+  VideoUploads,
   AssistantAnswer,
   TestDefinition,
   EventAnalysis,
@@ -838,6 +841,48 @@ export async function nameTrack(id: string, track: number, playerId: string, pla
 
 export async function unnameTrack(id: string, track: number): Promise<VideoDetail> {
   return request<VideoDetail>(`/video/${encodeURIComponent(id)}/tracks/${track}/player`, { method: "DELETE" });
+}
+
+/** The academy's own uploads, and what a new one needs. Coaches only. */
+export async function getUploads(): Promise<VideoUploads> {
+  return request<VideoUploads>("/video/uploads");
+}
+
+export async function removeUpload(id: string): Promise<void> {
+  return request<void>(`/video/uploads/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+/**
+ * Send a match video: first what it is, then the file, reporting how much has gone (0 to 1).
+ * XMLHttpRequest because fetch cannot report upload progress. A video that does not arrive is
+ * taken back, so it does not hold a place in the queue.
+ */
+export async function uploadVideo(input: VideoUploadInput, file: File, onProgress: (share: number) => void): Promise<void> {
+  const made = await request<VideoUpload>("/video/uploads", { method: "POST", body: JSON.stringify(input) });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", `${API_URL}/video/uploads/${encodeURIComponent(made.id)}/file`);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+      xhr.onerror = () => reject(new ApiError(0, "The connection broke before the whole video arrived. Try again."));
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) return resolve();
+        let detail: unknown = null;
+        try {
+          detail = JSON.parse(xhr.responseText)?.detail;
+        } catch {
+          // Not JSON: the status alone has to do.
+        }
+        reject(new ApiError(xhr.status, typeof detail === "string" ? detail : "The video could not be saved."));
+      };
+      xhr.send(file);
+    });
+  } catch (error) {
+    await removeUpload(made.id).catch(() => undefined);
+    throw error;
+  }
 }
 
 /** The clips a player is named on; none for a role that has no match video. */

@@ -52,6 +52,8 @@ services:
       # "rules" to never ask the model (a demo machine where it is too slow). Set it in the shell
       # before `up`: ASSISTANT_READER=rules (bash) or $env:ASSISTANT_READER="rules" (PowerShell).
       ASSISTANT_READER: ${ASSISTANT_READER:-model}
+      # Where coaches' match videos are kept: the folder mounted below.
+      VIDEO_DIR: /videos
     ports:
       - "8000:8000"
     volumes:
@@ -61,6 +63,9 @@ services:
       - ../packages/shared/sports:/shared/sports:ro
       # The ML package, for the profile's height forecast (app/services/forecast.py).
       - ../ml:/opt/northstar/ml:ro
+      # Match videos are real footage, so they are kept beside the repository and never in it.
+      # Set NORTHSTAR_VIDEO_DIR to keep them somewhere else.
+      - ${NORTHSTAR_VIDEO_DIR:-../../northstar-video}:/videos
     depends_on:
       db:
         condition: service_healthy
