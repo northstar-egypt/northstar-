@@ -20,7 +20,7 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -578,12 +578,15 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
 
 
 def _registered_routes() -> set[tuple[str, str]]:
+    # Since FastAPI 0.16x, app.routes holds each included router as one node instead of its
+    # routes, so the routes are read through iter_route_contexts, which gives each one with its
+    # full path (prefixes applied).
     out: set[tuple[str, str]] = set()
-    for route in app.routes:
-        if not isinstance(route, APIRoute):
+    for context in iter_route_contexts(app.routes):
+        if not isinstance(context.original_route, APIRoute):
             continue
-        for method in route.methods - {"HEAD", "OPTIONS"}:
-            out.add((method, route.path))
+        for method in set(context.methods or ()) - {"HEAD", "OPTIONS"}:
+            out.add((method, context.path))
     return out
 
 

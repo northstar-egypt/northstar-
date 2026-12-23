@@ -25,7 +25,7 @@ router = APIRouter(tags=["submissions"], prefix="/submissions")
 
 
 def _refused(exc: submissions.Rejected) -> HTTPException:
-    return HTTPException(status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+    return HTTPException(status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
                          detail={"message": "Nothing was saved.", "problems": exc.problems})
 
 

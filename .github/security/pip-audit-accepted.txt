@@ -5,15 +5,6 @@
 # pip-audit as --ignore-vuln; any other advisory fails the check.
 # The ids match the version listed. Once the package is upgraded, delete its lines.
 
-# starlette 0.46.2: 7 advisories
-PYSEC-2026-161  starlette==0.46.2  starlette-via-fastapi
-PYSEC-2026-1941  starlette==0.46.2  starlette-via-fastapi
-PYSEC-2026-1942  starlette==0.46.2  starlette-via-fastapi
-PYSEC-2026-2280  starlette==0.46.2  starlette-via-fastapi
-PYSEC-2026-2281  starlette==0.46.2  starlette-via-fastapi
-PYSEC-2026-248  starlette==0.46.2  starlette-via-fastapi
-PYSEC-2026-249  starlette==0.46.2  starlette-via-fastapi
-
 # pillow 11.3.0: 60 advisories
 CVE-2026-112390  pillow==11.3.0  pillow-via-fastembed
 CVE-2026-112391  pillow==11.3.0  pillow-via-fastembed
