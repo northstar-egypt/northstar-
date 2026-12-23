@@ -162,7 +162,7 @@ export default function NewPlayerPage() {
   return (
     <div className="mx-auto flex max-w-md flex-col gap-5">
       <div className="flex items-center justify-between">
-        <h1 className="text-lg font-bold tracking-tight">Add player</h1>
+        <h1>Add player</h1>
         <Label>Step {step} of 2</Label>
       </div>
 
@@ -284,17 +284,17 @@ export default function NewPlayerPage() {
             </span>
           </div>
 
-          <label className="flex items-center justify-between rounded-md border border-slate-800 bg-slate-900/40 px-3 py-2">
+          <label className="flex items-center justify-between bg-slate-900 px-3 py-2">
             <span className="text-sm">Also eligible for Egypt</span>
             <input
               type="checkbox"
               checked={egyptEligible}
               onChange={(e) => setEgyptEligible(e.target.checked)}
-              className="h-4 w-4 accent-sky-500"
+              className="h-4 w-4 accent-brand-500"
             />
           </label>
 
-          <div className="flex flex-col gap-2 rounded-md border border-slate-800 bg-slate-900/40 px-3 py-3">
+          <div className="flex flex-col gap-2 bg-slate-900 px-3 py-3">
             <Label>Sign-up consent</Label>
             {minor === true ? (
               <div className="flex flex-col gap-1">
@@ -313,7 +313,7 @@ export default function NewPlayerPage() {
                 type="checkbox"
                 checked={consentSigned}
                 onChange={(e) => setConsentSigned(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-sky-500"
+                className="mt-0.5 h-4 w-4 accent-brand-500"
               />
               <span>
                 {minor === true ? "The guardian has" : "The player has"} signed the consent form

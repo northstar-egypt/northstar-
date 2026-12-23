@@ -28,9 +28,7 @@ import {
 } from "@/components/pro-charts";
 import { Avatar, Banner, Button, Skeleton } from "@/components/ui";
 import { getProfile, getScoutingReport } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
 import { cx } from "@/lib/format";
-import { ROLE_IDENTITY } from "@/lib/roles";
 import type { PlayerProfile, ReportEvidence, ScoutingReport } from "@/lib/types";
 
 const GRADE_COLOUR: Record<string, string> = {
@@ -43,11 +41,11 @@ const GRADE_COLOUR: Record<string, string> = {
 const CASE_STYLE = {
   strength: { mark: "+", box: "bg-emerald-950 text-emerald-400" },
   weakness: { mark: "−", box: "bg-amber-950 text-amber-400" },
-  caution: { mark: "!", box: "bg-sky-950 text-sky-300" },
+  caution: { mark: "!", box: "bg-brand-950 text-brand-300" },
 } as const;
 
 // min-w-0: a card in a grid must not grow to its widest child (the seasons table scrolls instead).
-const panel = "min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70";
+const panel = "report-panel min-w-0 border-t-2 border-white";
 
 function amount(e: ReportEvidence): string {
   return e.unit === "%" ? `${e.value}%` : e.value.toFixed(2);
@@ -56,21 +54,20 @@ function amount(e: ReportEvidence): string {
 function barColour(p: number): string {
   if (p >= 70) return "bg-emerald-400";
   if (p <= 30) return "bg-amber-500";
-  return "bg-sky-400";
+  return "bg-brand-400";
 }
 
 function Stat({ label, value, accent }: { label: string; value: string; accent?: string }) {
   return (
-    <div className="rounded-lg bg-slate-950/70 px-3 py-2.5">
-      <div className="text-[11px] text-slate-400">{label}</div>
-      <div className={cx("font-mono text-xl font-bold tabular-nums", accent)}>{value}</div>
+    <div>
+      <div className={cx("display text-3xl tabular-nums", accent)}>{value}</div>
+      <div className="text-xs text-slate-400">{label}</div>
     </div>
   );
 }
 
 export default function ScoutingReportPage() {
   const playerId = String(useParams().id ?? "");
-  const { user } = useAuth();
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [report, setReport] = useState<ScoutingReport | null | "loading">("loading");
   const [note, setNote] = useState<string | null>(null);
@@ -114,9 +111,8 @@ export default function ScoutingReportPage() {
     };
   }, [playerId, choice]);
 
-  const accent = ROLE_IDENTITY[user?.role ?? "scout"];
   const back = (
-    <Link href={`/players/${playerId}`} className="text-sm text-sky-300 hover:underline">
+    <Link href={`/players/${playerId}`} className="text-sm text-brand-300 hover:underline">
       Back to the profile
     </Link>
   );
@@ -158,12 +154,12 @@ export default function ScoutingReportPage() {
       {/* The verdict: who, how good, and the three lines a scout reads first. */}
       <section aria-label="Verdict" className={cx(panel, "overflow-hidden")}>
         <div className="grid lg:grid-cols-2">
-          <div className="flex flex-col gap-5 p-6 sm:p-8">
+          <div className="flex flex-col gap-5 py-6 lg:pe-10">
             <div className="flex items-center gap-5">
-              <Avatar size={80} name={name} />
+              <Avatar size={110} name={name} position={profile?.player.position} tier={profile?.player.tier} />
               <div className="min-w-0">
-                <p className={cx("text-xs font-semibold uppercase tracking-[0.14em]", accent.text)}>Scouting report</p>
-                <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl"><bdi>{name}</bdi></h1>
+                <p className="text-sm text-slate-400">Scouting report</p>
+                <h1><bdi>{name}</bdi></h1>
                 <p className="text-sm text-slate-400">
                   {[profile?.player.position, report.club, profile?.ageLabel ? (/^\d/.test(profile.ageLabel) ? `age ${profile.ageLabel}` : profile.ageLabel) : null]
                     .filter(Boolean)
@@ -182,9 +178,9 @@ export default function ScoutingReportPage() {
                     title={s.gradable ? undefined : "Too few minutes to grade"}
                     onClick={() => setChoice({ competition: s.competition, season: s.season })}
                     className={cx(
-                      "min-h-[44px] rounded-lg border px-3.5 py-2 text-left",
+                      "min-h-11 border-2 px-3.5 py-2 text-start",
                       s.selected
-                        ? "border-amber-500 bg-amber-950/60 text-amber-100"
+                        ? "border-white bg-white text-black"
                         : s.gradable
                           ? "border-slate-700 text-slate-200 hover:border-slate-500"
                           : "cursor-not-allowed border-slate-800 text-slate-500",
@@ -206,19 +202,19 @@ export default function ScoutingReportPage() {
             </p>
           </div>
 
-          <div className="flex flex-col gap-5 border-t border-slate-800 bg-slate-950/40 p-6 sm:p-8 lg:border-l lg:border-t-0">
+          <div className="flex flex-col gap-5 border-t border-slate-800 py-6 lg:border-s lg:border-t-0 lg:ps-10">
             <div className="flex flex-wrap items-center gap-6">
-              <div className="flex h-28 w-28 flex-col items-center justify-center rounded-2xl border border-slate-700 bg-slate-950">
-                <span className={cx("text-6xl font-bold leading-none", GRADE_COLOUR[report.levelGrade ?? ""] ?? "text-slate-300")}>
+              <div className="flex flex-col items-start">
+                <span className={cx("display text-[7rem] leading-[.8]", GRADE_COLOUR[report.levelGrade ?? ""] ?? "text-slate-300")}>
                   {report.levelGrade ?? "n/a"}
                 </span>
                 {report.level != null ? (
-                  <span className="mt-1.5 text-[11px] tracking-wider text-slate-400">LEVEL {Math.round(report.level)}/100</span>
+                  <span className="mt-1.5 text-sm text-slate-400">Level {Math.round(report.level)}/100</span>
                 ) : null}
               </div>
               <div>
-                <p className="text-xs uppercase tracking-wider text-slate-400">Recommendation</p>
-                <p className="text-3xl font-bold text-amber-200">{report.recommendation ?? "None"}</p>
+                <p className="text-sm text-slate-400">Recommendation</p>
+                <p className="display text-5xl text-white">{report.recommendation ?? "None"}</p>
                 <p className="text-sm capitalize text-slate-300">{report.confidence} confidence</p>
               </div>
             </div>
@@ -228,7 +224,7 @@ export default function ScoutingReportPage() {
                   <li key={line.headline} className="flex items-start gap-3.5">
                     <span
                       aria-hidden
-                      className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm font-bold", CASE_STYLE[line.kind].box)}
+                      className={cx("flex h-7 w-7 shrink-0 items-center justify-center text-sm font-bold", CASE_STYLE[line.kind].box)}
                     >
                       {CASE_STYLE[line.kind].mark}
                     </span>
@@ -250,13 +246,13 @@ export default function ScoutingReportPage() {
       {/* Every statistic against the position. */}
       <section aria-label="Against the position" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="text-xl font-bold tracking-tight">
+          <h2>
             Against {report.population} {report.competition} {report.groupLabel.toLowerCase()}
           </h2>
           <span className="text-sm text-slate-400">Percentile: higher is better on every statistic.</span>
         </div>
-        <div className="grid gap-5 xl:grid-cols-2">
-          <div className={cx(panel, "flex flex-col gap-3 p-5")}>
+        <div className="grid gap-x-12 gap-y-10 xl:grid-cols-2">
+          <div className={cx(panel, "flex flex-col gap-4 pt-4")}>
             <PercentilePizza areas={report.areas} />
             <div className="flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-xs text-slate-300">
               {report.areas.map((a, i) => (
@@ -268,13 +264,13 @@ export default function ScoutingReportPage() {
               <span className="text-slate-500">dashed ring = middle of the group</span>
             </div>
           </div>
-          <div className={cx(panel, "flex flex-col gap-5 p-5")}>
+          <div className={cx(panel, "flex flex-col gap-5 pt-4")}>
             {ordered.map((area, i) => (
               <div key={area.key} className={cx("flex flex-col gap-2", i === report.areas.filter((a) => a.graded).length && "border-t border-slate-800 pt-4")}>
                 <div className="flex items-baseline justify-between">
                   <span className={cx("text-sm font-semibold", !area.graded && "text-slate-300")}>
                     {area.label}
-                    {area.graded ? <span className={cx("ml-2 text-[11px] font-medium tracking-wider", accent.text)}>GRADED</span> : null}
+                    {area.graded ? <span className="ms-2 text-xs font-medium text-slate-400">graded</span> : null}
                   </span>
                   <span className={cx("text-sm font-bold tabular-nums", GRADE_COLOUR[area.grade ?? ""] ?? "text-slate-400")}>
                     {area.grade ?? "n/a"}
@@ -287,12 +283,12 @@ export default function ScoutingReportPage() {
                       {e.label}
                       {e.lowReliability ? "*" : ""}
                     </span>
-                    <span className="font-mono tabular-nums text-slate-100">{amount(e)}</span>
+                    <span className="tabular-nums text-slate-100">{amount(e)}</span>
                     <span data-percentile-track className="relative block h-2 rounded bg-slate-800" title={`median ${e.unit === "%" ? `${e.median}%` : e.median}`}>
                       <span data-percentile-fill className={cx("absolute inset-y-0 left-0 rounded", barColour(e.percentile))} style={{ width: `${e.percentile}%` }} />
                       <span className="absolute -inset-y-1 left-1/2 w-px bg-slate-500" aria-hidden />
                     </span>
-                    <span className="text-right font-mono font-semibold tabular-nums">{e.percentile}</span>
+                    <span className="text-right font-semibold tabular-nums">{e.percentile}</span>
                   </div>
                 ))}
               </div>
@@ -309,7 +305,7 @@ export default function ScoutingReportPage() {
       {/* The pitch: where the season happened, when the data has locations. */}
       <section aria-label="On the pitch" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="text-xl font-bold tracking-tight">On the pitch</h2>
+          <h2>On the pitch</h2>
           {hasPitch ? (
             <span className="text-sm text-slate-400">
               {pitch!.matches} {report.competition} matches · every event placed{fromStatsBomb ? " by StatsBomb" : ""}
@@ -317,15 +313,15 @@ export default function ScoutingReportPage() {
           ) : null}
         </div>
         {!hasPitch ? (
-          <div className={cx(panel, "p-5 text-sm text-slate-400")}>
+          <div className={cx(panel, "pt-4 text-sm text-slate-400")}>
             No event locations for {report.competition} {report.season}: this league&apos;s figures are season totals, so
             there is no shot map or heat map to draw. Leagues with event data (StatsBomb) have them.
           </div>
         ) : (
-          <div className="grid gap-5 lg:grid-cols-3">
-            <div className={cx(panel, "flex flex-col gap-3 p-5")}>
+          <div className="grid gap-x-12 gap-y-10 lg:grid-cols-3">
+            <div className={cx(panel, "flex flex-col gap-4 pt-4")}>
               <div className="flex items-baseline justify-between">
-                <h3 className="font-semibold">Shots</h3>
+                <h3>Shots</h3>
                 <span className="text-xs text-slate-400">
                   size = chance quality{pitch!.xgModel === "northstar" ? ", NorthStar xG" : ""}
                 </span>
@@ -333,28 +329,28 @@ export default function ScoutingReportPage() {
               <ShotMap shots={pitch!.shots} />
               <div className="grid grid-cols-4 gap-2">
                 <Stat label="Shots" value={String(pitch!.shots.length)} />
-                <Stat label="Goals" value={String(goals)} accent="text-amber-300" />
+                <Stat label="Goals" value={String(goals)} accent="text-gold" />
                 <Stat label="xG per shot" value={pitch!.shots.length ? (xg / pitch!.shots.length).toFixed(2) : "n/a"} />
                 <Stat label="Conversion" value={pitch!.shots.length ? `${Math.round((goals / pitch!.shots.length) * 100)}%` : "n/a"} />
               </div>
               <Legend items={[{ colour: GOAL, label: "Goal", filled: true }, { colour: CHANCE, label: "No goal" }]} />
             </div>
-            <div className={cx(panel, "flex flex-col gap-3 p-5")}>
+            <div className={cx(panel, "flex flex-col gap-4 pt-4")}>
               <div className="flex items-baseline justify-between">
-                <h3 className="font-semibold">Chances created</h3>
+                <h3>Chances created</h3>
                 <span className="text-xs text-slate-400">attacking to the right</span>
               </div>
               <KeyPassMap passes={pitch!.keyPasses} />
               <div className="grid grid-cols-3 gap-2">
                 <Stat label="Key passes" value={String(pitch!.keyPasses.length)} />
-                <Stat label="Assists" value={String(assists)} accent="text-amber-300" />
+                <Stat label="Assists" value={String(assists)} accent="text-gold" />
                 <Stat label="xA" value={xa.toFixed(2)} />
               </div>
               <Legend items={[{ colour: GOAL, label: "Assist", filled: true }, { colour: CHANCE, label: "Pass that led to a shot" }]} />
             </div>
-            <div className={cx(panel, "flex flex-col gap-3 p-5")}>
+            <div className={cx(panel, "flex flex-col gap-4 pt-4")}>
               <div className="flex items-baseline justify-between">
-                <h3 className="font-semibold">Where they play</h3>
+                <h3>Where they play</h3>
                 <span className="text-xs text-slate-400">attacking to the right</span>
               </div>
               {pitch!.touchMap ? <TouchHeatMap grid={pitch!.touchMap} /> : <p className="text-sm text-slate-400">No touch map.</p>}
@@ -369,10 +365,10 @@ export default function ScoutingReportPage() {
         )}
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <section aria-label="Plays most like" className={cx(panel, "flex flex-col gap-3 p-6")}>
+      <div className="grid gap-x-12 gap-y-10 lg:grid-cols-2">
+        <section aria-label="Plays most like" className={cx(panel, "flex flex-col gap-3 pt-4")}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-lg font-semibold">Plays most like</h2>
+            <h2>Plays most like</h2>
             <span className="text-xs text-slate-400">{report.groupLabel.toLowerCase()} with 900+ minutes</span>
           </div>
           {report.similar.length === 0 ? (
@@ -381,7 +377,7 @@ export default function ScoutingReportPage() {
             <ul className="flex flex-col">
               {report.similar.map((s) => (
                 <li key={`${s.playerId}-${s.season}`} className="grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(4rem,7rem)_3rem] items-center gap-3 border-b border-slate-800 py-2.5 last:border-0">
-                  <Avatar size={36} name={s.fullName} />
+                  <Avatar size={36} name={s.fullName} tier="pro" />
                   <div className="min-w-0">
                     <Link href={`/players/${s.playerId}/report`} className="block truncate font-semibold hover:underline">
                       <bdi>{s.fullName}</bdi>
@@ -391,9 +387,9 @@ export default function ScoutingReportPage() {
                     </p>
                   </div>
                   <span className="relative block h-2 rounded bg-slate-800">
-                    <span className="absolute inset-y-0 left-0 rounded bg-amber-500" style={{ width: `${Math.max(0, s.similarity)}%` }} />
+                    <span className="absolute inset-y-0 left-0 bg-brand-500" style={{ width: `${Math.max(0, s.similarity)}%` }} />
                   </span>
-                  <span className="text-right font-mono font-semibold tabular-nums">{s.similarity}%</span>
+                  <span className="text-right font-semibold tabular-nums">{s.similarity}%</span>
                 </li>
               ))}
             </ul>
@@ -408,20 +404,20 @@ export default function ScoutingReportPage() {
           </p>
         </section>
 
-        <section aria-label="Finishing" className={cx(panel, "flex flex-col gap-4 p-6")}>
-          <h2 className="text-lg font-semibold">Finishing against expected</h2>
+        <section aria-label="Finishing" className={cx(panel, "flex flex-col gap-4 pt-4")}>
+          <h2>Finishing against expected</h2>
           <div className="flex flex-wrap gap-8">
             <div>
               <div className="text-xs text-slate-400">Non-penalty goals</div>
-              <div className="font-mono text-4xl font-bold text-amber-300">{finishing.npGoals}</div>
+              <div className="display text-5xl text-gold">{finishing.npGoals}</div>
             </div>
             <div>
               <div className="text-xs text-slate-400">Expected (npxG)</div>
-              <div className="font-mono text-4xl font-bold text-sky-300">{finishing.npxg.toFixed(2)}</div>
+              <div className="display text-5xl text-slate-300">{finishing.npxg.toFixed(2)}</div>
             </div>
             <div>
               <div className="text-xs text-slate-400">Difference</div>
-              <div className="font-mono text-4xl font-bold">
+              <div className="display text-5xl">
                 {finishing.npGoals - finishing.npxg >= 0 ? "+" : ""}
                 {(finishing.npGoals - finishing.npxg).toFixed(1)}
               </div>
@@ -441,9 +437,9 @@ export default function ScoutingReportPage() {
         </section>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <section aria-label="Seasons on record" className={cx(panel, "flex flex-col gap-3 p-6")}>
-          <h2 className="text-lg font-semibold">Seasons on record</h2>
+      <div className="grid gap-x-12 gap-y-10 lg:grid-cols-2">
+        <section aria-label="Seasons on record" className={cx(panel, "flex flex-col gap-3 pt-4")}>
+          <h2>Seasons on record</h2>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[30rem] border-collapse text-[13px]">
               <thead>
@@ -456,9 +452,9 @@ export default function ScoutingReportPage() {
                   <th className="border-b border-slate-700 px-2.5 py-2 text-right font-medium">xA</th>
                 </tr>
               </thead>
-              <tbody className="font-mono tabular-nums">
+              <tbody className="tabular-nums">
                 {report.seasons.map((s) => (
-                  <tr key={`${s.competition}-${s.season}`} className={s.selected ? "bg-amber-950/30" : undefined}>
+                  <tr key={`${s.competition}-${s.season}`} className={s.selected ? "bg-slate-900" : undefined}>
                     <td className="border-b border-slate-800 px-2.5 py-2.5 font-sans">
                       <span className="font-semibold">
                         {s.competition} {s.season}
@@ -480,8 +476,8 @@ export default function ScoutingReportPage() {
           ) : null}
         </section>
 
-        <section aria-label="What this data cannot see" className={cx(panel, "flex flex-col gap-3 p-6")}>
-          <h2 className="text-lg font-semibold">What this data cannot see</h2>
+        <section aria-label="What this data cannot see" className={cx(panel, "flex flex-col gap-3 pt-4")}>
+          <h2>What this data cannot see</h2>
           <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-300">
             {report.notInData.map((n) => (
               <li key={n}>{n}</li>
@@ -489,7 +485,7 @@ export default function ScoutingReportPage() {
           </ul>
           {report.wouldChange.length > 0 ? (
             <>
-              <h3 className="mt-2 text-sm font-semibold">What would change this verdict</h3>
+              <h3 className="mt-2">What would change this verdict</h3>
               <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-300">
                 {report.wouldChange.map((w) => (
                   <li key={w}>{w}</li>

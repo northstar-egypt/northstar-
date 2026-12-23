@@ -99,3 +99,15 @@ export function flagsByType<F extends { type: string; label: string; confidence?
 export function times(count: number): string {
   return count > 1 ? ` ×${count}` : "";
 }
+
+/** First letters of the first and last names. In Arabic a zero-width non-joiner keeps the two
+ * letters apart, as initials, instead of joining them into a word. */
+export function initials(name: string | null | undefined): string {
+  const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "";
+  const first = Array.from(words[0])[0];
+  const last = words.length > 1 ? Array.from(words[words.length - 1])[0] : "";
+  const arabic = [first, last].some((c) => c && c.charCodeAt(0) >= 0x0600 && c.charCodeAt(0) <= 0x06ff);
+  const zeroWidthNonJoiner = String.fromCharCode(0x200c);
+  return arabic ? [first, last].filter(Boolean).join(zeroWidthNonJoiner) : (first + last).toUpperCase();
+}

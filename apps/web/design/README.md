@@ -18,9 +18,26 @@ This first step of section 6.2 delivers shared design tokens, components and a p
 
 ## Design contract
 
-`app/tokens.css` defines surfaces, text, semantic colours, type, spacing, radius and shadow. `tailwind.config.ts` maps existing slate utilities to the stronger palette so screens share it without changing their data requests. `components/ui.tsx` owns cards, buttons, inputs, tables, tags, tabs and states. SVG charts remain hand written. No production dependency was added.
+The interface wears the Egypt football kit: red, black and white, with gold kept for standouts. `app/tokens.css` defines the colours, type sizes and spacing. `tailwind.config.ts` maps the utility classes onto them, so a screen changes with the tokens. `components/ui.tsx` owns buttons, inputs, tables, chips, tabs and states. SVG charts remain hand written. The only added packages are three font files served from our own site: Barlow, Barlow Condensed and Cairo (Arabic).
 
-Role accents keep their meaning: green for the coach, amber for the scout, violet for the federation and rose for the player. An alert does not become a role accent. Forecast bands, uncertain comparisons, withheld values, consent and source caveats remain visible.
+**What each colour means.** Do not use one for another job.
+
+| Colour | Job |
+| --- | --- |
+| Red | The brand: hero bands, main buttons, where you are in the menu. Never text on black, it is too hard to read |
+| Gold | A standout: a top percentile, a goal, a star on the map |
+| Green, amber, rose | Good, needs attention, wrong |
+| White | Text, rules and links (with a red underline) |
+
+**Three ideas repeat, and they carry meaning** (`components/brand.tsx`).
+
+- **Shirts.** A player is drawn as a shirt with their position on it: red for the academy tier, white for the professionals, black and gold for players abroad. Each role's home page also wears one: red for the coach and the player, white for the scout, black and gold for the federation.
+- **The star.** The five pointed star painted on ancient Egyptian tomb ceilings is the logo, and marks talent on the map.
+- **The ripple.** The hem of each coloured band is the zigzag that stands for water in hieroglyphs.
+
+**Layout.** Sections are separated by a rule and space, not put in boxes. Corners are square. Big numbers are set in the display font and Arabic is never slanted, because Arabic type has no italic. On a phone the menu is a bar at the bottom.
+
+Forecast bands, uncertain comparisons, withheld values, consent and source caveats remain visible in every theme.
 
 ## Review material and reproduction
 

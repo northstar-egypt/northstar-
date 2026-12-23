@@ -84,7 +84,7 @@ export default function ImportResultsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-xl font-bold tracking-tight">Import table tennis results</h1>
+        <h1>Import table tennis results</h1>
         <p className="text-sm text-slate-500">
           Match results copied from the official ITTF or WTT results, saved as CSV. Nothing is
           saved until you press Import.
@@ -183,7 +183,7 @@ export default function ImportResultsPage() {
           ) : (
             <p className="mt-3 text-xs text-slate-500">
               The imported matches count toward the table tennis rating at once.{" "}
-              <Link href="/oversight" className="text-sky-300">Back to oversight</Link>
+              <Link href="/oversight" className="text-brand-300">Back to oversight</Link>
             </p>
           )}
         </Card>

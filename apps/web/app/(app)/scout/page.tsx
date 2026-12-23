@@ -11,6 +11,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Hero } from "@/components/brand";
 import { PlayerLine } from "@/components/player-line";
 import { Banner, Button, Card, Chip, Skeleton } from "@/components/ui";
 import { getCases, getScoutHome, saveToShortlist } from "@/lib/api";
@@ -52,52 +53,47 @@ export default function ScoutHomePage() {
   const refresh = () => setVersion((v) => v + 1);
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className={cx("text-3xl font-bold tracking-tight", scout.text)}>{scout.greeting(firstName)}</h1>
-        <p className="mt-1 text-slate-400">{scout.tagline}</p>
-      </div>
-
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {SCOUT_STEPS.map((q) => (
-          <Link
-            key={q.href}
-            href={q.href}
-            className={cx(
-              "rounded-lg border bg-slate-900/60 px-4 py-3 transition hover:bg-slate-900",
-              scout.border,
-            )}
-          >
-            <span className="flex items-baseline justify-between gap-2 font-semibold text-slate-100">
-              {q.label}
-              {q.waiting && cases ? (
-                <span className={cx("text-2xl font-bold leading-none tabular-nums", scout.text)}>
-                  {cases.filter((c) => c.step === q.waiting).length}
-                </span>
-              ) : null}
-            </span>
-            <span className="block text-xs text-slate-500">{q.hint}</span>
-          </Link>
-        ))}
-      </div>
+    <div className="flex flex-col gap-10">
+      <Hero kit={scout.kit} title={scout.greeting(firstName)} lead={scout.tagline}>
+        {/* The scout's job, in order: each step opens its list, with how many cases wait there. */}
+        <nav aria-label="Your steps" className="mt-8">
+          <ol className="grid grid-cols-2 gap-x-1 gap-y-1 lg:grid-cols-4">
+            {SCOUT_STEPS.map((q) => {
+              const count = q.waiting && cases ? cases.filter((c) => c.step === q.waiting).length : null;
+              return (
+                <li key={q.href}>
+                  <Link href={q.href} className="group relative isolate flex h-full min-h-32 flex-col justify-between gap-3 px-6 py-4 text-white">
+                    <span aria-hidden="true" className={cx("absolute inset-0 -z-10 -skew-x-6 transition-colors group-hover:bg-brand-500", count ? "bg-brand-600" : "bg-slate-950")} />
+                    <span className="flex items-start justify-between gap-2">
+                      <span className="display text-4xl">{q.label}</span>
+                      {count != null ? <span className="display text-4xl tabular-nums">{count}</span> : null}
+                    </span>
+                    <span className="text-sm leading-snug text-slate-200">{q.hint}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+      </Hero>
 
       {error ? <Banner tone="warn" title="Could not load your home">{error}</Banner> : null}
       {!data && !error ? <Skeleton className="h-72" /> : null}
 
       {data ? (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
-            <Card className={cx("self-start border-l-4", scout.border)}>
-              <h2 className="mb-1 text-lg font-semibold">Overlooked talent</h2>
-              <p className="mb-3 text-xs text-slate-500">
+        <div className="grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
+            <Card className="self-start">
+              <h2 className="mb-1">Overlooked talent</h2>
+              <p className="mb-5 mt-2 max-w-prose text-sm text-slate-400">
                 Academy players who stand out on match statistics for their age and position, and are on nobody&apos;s
                 shortlist. Height plays no part. A claim to check, not a verdict.
               </p>
               {data.overlooked.length === 0 ? (
                 <p className="text-sm text-slate-400">Nobody new among the players you can see.</p>
               ) : (
-                <ul className="flex flex-col gap-3">
+                <ul className="sheet">
                   {data.overlooked.map((l) => (
-                    <li key={l.playerId} className="flex flex-col gap-1">
+                    <li key={l.playerId} className="flex flex-col gap-2">
                       <div className="flex items-start justify-between gap-2">
                         <PlayerLine player={l} />
                         <div className="flex shrink-0 items-center gap-1.5">
@@ -105,25 +101,25 @@ export default function ScoutHomePage() {
                           <SaveButton playerId={l.playerId} saved={saved.has(l.playerId)} onChange={refresh} />
                         </div>
                       </div>
-                      <p className="text-xs text-slate-400">{l.reason}</p>
+                      <p className="text-sm text-slate-300 sm:ps-[3.9rem]">{l.reason}</p>
                     </li>
                   ))}
                 </ul>
               )}
             </Card>
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-12">
           <Card>
-            <h2 className="mb-3 flex items-baseline justify-between gap-2">
-              <span className="text-lg font-semibold">Your shortlist</span>
-              <span className="text-sm text-slate-500">{data.shortlist.length} saved</span>
-            </h2>
+            <div className="mb-3 flex items-baseline justify-between gap-2">
+              <h2>Your shortlist</h2>
+              <span className="text-sm text-slate-400">{data.shortlist.length} saved</span>
+            </div>
             {data.shortlist.length === 0 ? (
               <p className="text-sm text-slate-400">
                 Nothing saved yet. Open any player and press <span className="font-semibold">Save to shortlist</span>,
                 or save a breakout from the list here.
               </p>
             ) : (
-              <ul className="flex flex-col divide-y divide-slate-800">
+              <ul className="sheet">
                 {data.shortlist.slice(0, PREVIEW).map((item) => (
                   <li key={item.playerId} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0">
                     <PlayerLine player={item} />
@@ -133,7 +129,7 @@ export default function ScoutHomePage() {
               </ul>
             )}
             {data.shortlist.length > 0 ? (
-              <Link href="/shortlist" className="mt-3 inline-block text-sm text-sky-300 hover:underline">
+              <Link href="/shortlist" className="mt-3 inline-block text-sm text-brand-300 hover:underline">
                 {data.shortlist.length > PREVIEW ? `See all ${data.shortlist.length}, with your notes` : "Open your shortlist and notes"}
               </Link>
             ) : null}
@@ -145,24 +141,24 @@ export default function ScoutHomePage() {
             ) : null}
           </Card>
             <Card>
-              <h2 className="mb-1 text-lg font-semibold">
+              <h2 className="mb-1">
                 Stepped up{data.breakoutSeason ? ` in ${data.breakoutSeason}` : ""}
               </h2>
-              <p className="mb-3 text-xs text-slate-500">
+              <p className="mb-5 mt-2 max-w-prose text-sm text-slate-400">
                 Players aged 18 to 23 whose share of their team&apos;s chances clearly rose on the season before. A
                 claim to check, not a verdict.
               </p>
               {data.breakouts.length === 0 ? (
                 <p className="text-sm text-slate-400">No breakouts this season among the players you can see.</p>
               ) : (
-                <ul className="flex flex-col gap-3">
+                <ul className="sheet">
                   {data.breakouts.slice(0, allBreakouts ? undefined : PREVIEW).map((b) => (
-                    <li key={b.playerId} className={cx("rounded-md border-l-2 bg-slate-900/50 py-2 pl-3 pr-2", scout.border)}>
+                    <li key={b.playerId} className="flex flex-col gap-2">
                       <div className="flex items-start justify-between gap-2">
                         <PlayerLine player={b} />
                         <SaveButton playerId={b.playerId} saved={saved.has(b.playerId)} onChange={refresh} />
                       </div>
-                      <p className="mt-1 text-xs text-slate-400">{b.reason}.</p>
+                      <p className="text-sm text-slate-300 sm:ps-[3.9rem]">{b.reason}.</p>
                     </li>
                   ))}
                 </ul>
@@ -182,7 +178,7 @@ export default function ScoutHomePage() {
 
 function SaveButton({ playerId, saved, onChange }: { playerId: string; saved: boolean; onChange: () => void }) {
   const [busy, setBusy] = useState(false);
-  if (saved) return <span className={cx("shrink-0 text-xs", scout.text)}>On your list</span>;
+  if (saved) return <span className="shrink-0 text-sm text-gold">On your list</span>;
   return (
     <Button
       size="sm"

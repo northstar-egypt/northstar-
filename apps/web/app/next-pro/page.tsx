@@ -15,6 +15,9 @@
  */
 
 import Link from "next/link";
+import { Shirt, type Kit } from "@/components/brand";
+import { withEnglishNames } from "@/lib/english-names";
+import { PublicHeader } from "@/components/public-header";
 import { useEffect, useState } from "react";
 
 interface Row {
@@ -34,7 +37,6 @@ interface NextPro {
     position: string;
     academy: string;
     governorate: string;
-    governorateAr: string;
     peers: number;
     peersAllAges: boolean;
     reachesProInAnswerKey: boolean;
@@ -68,7 +70,7 @@ export default function NextProPage() {
   useEffect(() => {
     fetch("/story/next-pro.sample.json")
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then(setData)
+      .then((d: NextPro) => setData(withEnglishNames(d)))
       .catch(() => setFailed(true));
   }, []);
 
@@ -93,20 +95,11 @@ export default function NextProPage() {
   return (
     <main dir="ltr" className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto flex max-w-5xl flex-col gap-10 px-4 py-10 sm:py-16">
-        <header className="flex items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-2 font-bold tracking-tight">
-            <span className="inline-block h-2.5 w-2.5 rotate-45 bg-sky-400" aria-hidden />
-            NorthStar
-          </Link>
-          <Link href="/login" className="text-sm text-sky-300 hover:underline">
-            Sign in
-          </Link>
-        </header>
+        <PublicHeader />
 
         <section className="max-w-3xl">
-          <p className="text-sm font-medium uppercase tracking-widest text-emerald-400">Find the next pro</p>
-          <h1 className="mt-3 text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-            <Ar>{firstName}</Ar> is a {Math.floor(boy.age)} year old {position} in {boy.governorate}. His game is shaped like a
+          <h1 className="mt-3">
+            <bdi>{firstName}</bdi> is a {Math.floor(boy.age)} year old {position} in {boy.governorate}. His game is shaped like a
             professional&apos;s.
           </h1>
           <p className="mt-4 text-lg text-slate-400">
@@ -119,12 +112,13 @@ export default function NextProPage() {
         {/* The pair */}
         <section className="grid items-center gap-4 md:grid-cols-[1fr_auto_1fr]">
           <Person
-            tone="sky"
+            kit="home"
+            position={boy.position}
             kicker="Academy"
             name={boy.name}
             lines={[
               `${position}, ${boy.age.toFixed(1)}`,
-              <><Ar>{boy.academy}</Ar>, {boy.governorate} (<Ar>{boy.governorateAr}</Ar>)</>,
+              <><bdi>{boy.academy}</bdi>, {boy.governorate}</>,
               `compared with ${boy.peers} ${peerGroup}`,
             ]}
           />
@@ -133,7 +127,8 @@ export default function NextProPage() {
             <p className="mt-2 text-sm text-slate-400">style match</p>
           </div>
           <Person
-            tone="emerald"
+            kit="away"
+            position={pro.position}
             kicker="Professional"
             name={pro.name}
             lines={[
@@ -145,12 +140,12 @@ export default function NextProPage() {
         </section>
 
         {/* The style */}
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-6">
+        <section className="border-t-2 border-white pt-5">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h2 className="text-xl font-semibold">How each stands out among his own peers</h2>
+              <h2>How each stands out among his own peers</h2>
               <p className="mt-1 text-sm text-slate-400">
-                The centre line is the average for their peers: {peerGroup} for <Ar>{firstName}</Ar>
+                The centre line is the average for their peers: {peerGroup} for <bdi>{firstName}</bdi>
                 {boy.peersAllAges ? " (too few his own age to compare by year)" : ""}, the league&apos;s {pro.family} for
                 the professional. Right of it is more than average.
               </p>
@@ -158,7 +153,7 @@ export default function NextProPage() {
             <button
               type="button"
               onClick={() => setOverlay((o) => !o)}
-              className="rounded-full bg-emerald-500 px-5 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400"
+              className="ns-button ns-button-primary px-5 text-lg"
             >
               {overlay ? "Hide the professional" : "Lay the professional over him"}
             </button>
@@ -169,15 +164,15 @@ export default function NextProPage() {
             ))}
           </div>
           <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-500">
-            <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-4 rounded-sm bg-sky-400" /> <Ar>{firstName}</Ar></span>
+            <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-4 rounded-sm bg-brand-400" /> <bdi>{firstName}</bdi></span>
             <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rotate-45 bg-emerald-400" /> the professional</span>
             <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-4 rounded-sm border border-emerald-400/60" /> what makes them alike</span>
           </div>
         </section>
 
         <section className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-6">
-            <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">Why they match</p>
+          <div className="border-t-2 border-white pt-5">
+            <p className="display text-2xl text-white">Why they match</p>
             <ul className="mt-3 flex flex-col gap-2 text-lg">
               {match.alike.map((a) => (
                 <li key={a}>Both: {a}</li>
@@ -185,8 +180,8 @@ export default function NextProPage() {
             </ul>
             {match.differs ? <p className="mt-3 text-slate-400">Where they differ most: {match.differs}.</p> : null}
           </div>
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6">
-            <p className="text-xs font-semibold uppercase tracking-widest text-slate-400">Out of everyone</p>
+          <div className="border-t-2 border-white pt-5">
+            <p className="display text-2xl text-white">Out of everyone</p>
             <p className="mt-3 text-lg">
               The closest of {match.compared} academy {pro.family} in the dataset. The next closest match{" "}
               {match.runnersUp.slice(0, 3).map((p) => `${p}%`).join(", ")}.
@@ -200,8 +195,7 @@ export default function NextProPage() {
 
         <section className="flex flex-col gap-6">
           <div className="max-w-3xl">
-            <p className="text-sm font-medium uppercase tracking-widest text-sky-400">What a match does and does not say</p>
-            <h2 className="mt-2 text-3xl font-bold tracking-tight">
+            <h2 className="mt-2">
               A style match is a reason to go and watch. It is not a forecast.
             </h2>
           </div>
@@ -221,7 +215,7 @@ export default function NextProPage() {
             <Stat
               big={boy.reachesProInAnswerKey ? "Yes" : "No"}
               tone={boy.reachesProInAnswerKey ? "text-emerald-300" : "text-amber-300"}
-              title={<>does <Ar>{firstName}</Ar> reach the professional game?</>}
+              title={<>does <bdi>{firstName}</bdi> reach the professional game?</>}
               detail={
                 boy.reachesProInAnswerKey
                   ? "In the dataset's answer key he does. One boy proves nothing either way."
@@ -231,9 +225,9 @@ export default function NextProPage() {
           </div>
         </section>
 
-        <footer className="flex flex-col gap-3 border-t border-slate-800 pt-6 text-sm text-slate-500">
+        <footer className="flex flex-col gap-3 border-t border-slate-800 pt-6 text-sm text-slate-500 [&_p]:[unicode-bidi:isolate]">
           <p>
-            <Ar>{boy.name}</Ar>, <Ar>{boy.academy}</Ar> and <Ar>{pro.name}</Ar> are not real. They come from NorthStar&apos;s synthetic dataset (seed{" "}
+            <bdi>{boy.name}</bdi>, <bdi>{boy.academy}</bdi> and <bdi>{pro.name}</bdi> are not real. They come from NorthStar&apos;s synthetic dataset (seed{" "}
             {data.seed}) and its synthetic league; the professional has no club. The pair was chosen by a fixed rule, not by
             eye: every professional&apos;s closest academy match, kept when the boy is 13 to 15, outside Greater Cairo and
             Alexandria, and alike only in things the professional does better than his peers; the highest match wins. The
@@ -242,10 +236,10 @@ export default function NextProPage() {
             speed, so a full back&apos;s defending is judged on tackles alone. Stability figures are from ml/README.md, &ldquo;Find the next pro&rdquo;.
           </p>
           <div className="flex flex-wrap gap-4">
-            <Link href="/" className="text-sky-300 hover:underline">
+            <Link href="/" className="text-brand-300 hover:underline">
               NorthStar home
             </Link>
-            <Link href="/login" className="text-sky-300 hover:underline">
+            <Link href="/login" className="text-brand-300 hover:underline">
               Sign in to NorthStar
             </Link>
           </div>
@@ -255,16 +249,15 @@ export default function NextProPage() {
   );
 }
 
-function Person({ tone, kicker, name, lines }: { tone: "sky" | "emerald"; kicker: string; name: string; lines: React.ReactNode[] }) {
-  const border = tone === "sky" ? "border-sky-500/40" : "border-emerald-500/40";
-  const text = tone === "sky" ? "text-sky-300" : "text-emerald-300";
+function Person({ kit, position, kicker, name, lines }: { kit: Kit; position: string; kicker: string; name: string; lines: React.ReactNode[] }) {
   return (
-    <div className={`rounded-2xl border ${border} bg-slate-900/60 p-6`}>
-      <p className={`text-xs font-semibold uppercase tracking-widest ${text}`}>{kicker}</p>
-      <p className="mt-2 text-2xl font-bold" dir="rtl" lang="ar">
-        {name}
+    <div>
+      <Shirt size={230} kit={kit} big={position} small={name.split(" ").at(-1)} className="-ms-3 mb-3 h-auto w-full max-w-[14.5rem]" />
+      <p className="text-slate-400">{kicker}</p>
+      <p className="font-display text-4xl font-black leading-snug text-white">
+        <bdi>{name}</bdi>
       </p>
-      <ul className="mt-2 flex flex-col gap-0.5 text-slate-400">
+      <ul className="mt-1 flex flex-col gap-0.5 text-slate-300">
         {lines.map((l, i) => (
           <li key={i}>{l}</li>
         ))}
@@ -273,28 +266,23 @@ function Person({ tone, kicker, name, lines }: { tone: "sky" | "emerald"; kicker
   );
 }
 
-function Ar({ children }: { children: React.ReactNode }) {
-  return <bdi lang="ar">{children}</bdi>;
-}
-
 function Ring({ percent }: { percent: number }) {
   const r = 52;
   const c = 2 * Math.PI * r;
   return (
-    <svg viewBox="0 0 128 128" className="h-32 w-32" role="img" aria-label={`${percent}% style match`}>
-      <circle cx="64" cy="64" r={r} fill="none" stroke="#1e293b" strokeWidth="10" />
+    <svg viewBox="0 0 128 128" className="h-44 w-44" role="img" aria-label={`${percent}% style match`}>
+      <circle cx="64" cy="64" r={r} fill="none" stroke="#232327" strokeWidth="10" />
       <circle
         cx="64"
         cy="64"
         r={r}
         fill="none"
-        stroke="#34d399"
+        stroke="#f0c75e"
         strokeWidth="10"
-        strokeLinecap="round"
         strokeDasharray={`${(c * percent) / 100} ${c}`}
         transform="rotate(-90 64 64)"
       />
-      <text x="64" y="74" textAnchor="middle" fontSize="30" fontWeight="700" fill="#f1f5f9">
+      <text x="63" y="77" textAnchor="middle" fontSize="38" fontStyle="italic" fontWeight="800" className="font-display" fill="#fefefe">
         {percent}%
       </text>
     </svg>
@@ -320,7 +308,7 @@ function StyleRow({ row, alike, overlay, peers }: { row: Row; alike: boolean; ov
       <div role="cell" className="relative h-6">
         <div className="absolute inset-y-0 left-1/2 w-px bg-slate-600" />
         <div className="absolute top-1/2 h-px w-full -translate-y-1/2 bg-slate-800" />
-        <div className="absolute top-1 h-4 rounded-sm bg-sky-400" style={{ left: `${left}%`, width: `${width}%` }} />
+        <div className="absolute top-1 h-4 rounded-sm bg-brand-400" style={{ left: `${left}%`, width: `${width}%` }} />
         <div
           className={`absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border-2 border-slate-950 bg-emerald-400 transition-opacity duration-500 ${
             overlay ? "opacity-100" : "opacity-0"
@@ -338,8 +326,8 @@ function StyleRow({ row, alike, overlay, peers }: { row: Row; alike: boolean; ov
 
 function Stat({ big, tone, title, detail }: { big: string; tone: string; title: React.ReactNode; detail: string }) {
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6">
-      <p className={`text-4xl font-bold tabular-nums ${tone}`}>{big}</p>
+    <div className="border-t-2 border-white pt-5">
+      <p className={`display text-7xl tabular-nums ${tone}`}>{big}</p>
       <p className="mt-2 text-lg font-semibold text-slate-100">{title}</p>
       <p className="mt-1 text-sm text-slate-500">{detail}</p>
     </div>

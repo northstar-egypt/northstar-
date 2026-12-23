@@ -39,7 +39,7 @@ export function CaseWorklist({ step, title, intro, empty }: {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+        <h1>{title}</h1>
         <p className="text-sm text-slate-400">
           {intro}
           {data?.organization ? <> Shared by the scouts of <bdi>{data.organization}</bdi>.</> : null}
@@ -57,7 +57,7 @@ export function CaseWorklist({ step, title, intro, empty }: {
           {waiting.length === 0 ? (
             <p className="text-sm text-slate-400">
               {empty}{" "}
-              <Link href="/search" className="text-sky-300 hover:underline">Find a player</Link>
+              <Link href="/search" className="text-brand-300 hover:underline">Find a player</Link>
             </p>
           ) : (
             <ul className="flex flex-col divide-y divide-slate-800">
@@ -74,7 +74,7 @@ export function CaseWorklist({ step, title, intro, empty }: {
       ) : null}
       {decided.length ? (
         <Card>
-          <h2 className="mb-3 text-lg font-semibold">Decided</h2>
+          <h2 className="mb-3">Decided</h2>
           <ul className="flex flex-col divide-y divide-slate-800">
             {decided.map((c) => <CaseRow key={c.playerId} item={c} />)}
           </ul>

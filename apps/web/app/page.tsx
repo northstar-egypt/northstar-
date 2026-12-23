@@ -4,40 +4,31 @@
  * The front door. A signed-in user goes straight to their role's home (`homeFor` in lib/auth.tsx);
  * everyone else sees what NorthStar is before being asked for a password.
  *
- * It claims only what the product does and links to where each claim can be checked: the story is
- * the backtest's own numbers, and every screen behind the sign-in is the real one.
+ * It claims only what the product does and links to where each claim can be checked: the map's
+ * numbers are the graded simulation's own, and every screen behind the sign-in is the real one.
  */
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { homeFor, useAuth } from "@/lib/auth";
-import { cx } from "@/lib/format";
-import { ROLE_IDENTITY } from "@/lib/roles";
-import { LayoutDirection } from "@/components/layout-direction";
-import { Skeleton } from "@/components/ui";
+import { Ripple, Shirt, StarCeiling, type Kit } from "@/components/brand";
+import { FoundMap } from "@/components/found-map";
+import { PublicHeader } from "@/components/public-header";
+import { LinkButton, Skeleton } from "@/components/ui";
 
-const ROLES = [
-  {
-    role: "coach" as const,
-    headline: "Coaches log",
-    body: "Measuring day on a phone at the pitch side, a squad that says who is due a reading, and who is growing fastest.",
-  },
-  {
-    role: "scout" as const,
-    headline: "Scouts find",
-    body: "Search in Arabic or English, a shortlist, breakouts each season, and scouting reports that put the verdict first.",
-  },
-  {
-    role: "federation" as const,
-    headline: "The federation decides",
-    body: "Coverage across all 27 governorates, an integrity board for duplicates and fraud, and what the national team needs.",
-  },
-  {
-    role: "player" as const,
-    headline: "Players own their record",
-    body: "Their progress against their own past, in plain words, and exactly who can see their data.",
-  },
+const STEPS = [
+  { word: "Find", body: "Search every academy in Arabic or English, or start from the position a team is short of." },
+  { word: "Watch", body: "Go to the match, or open the video. Everyone's reports land in one file for the player." },
+  { word: "Check", body: "Their numbers against players of the same age and position, and any doubt about the record." },
+  { word: "Decide", body: "Sign, keep watching or pass, with the reasons kept for whoever asks next year." },
+];
+
+const ROLES: { name: string; kit: Kit; body: string }[] = [
+  { name: "Coach", kit: "home", body: "Logs matches and test days from a phone, and sees what each player is best at." },
+  { name: "Scout", kit: "away", body: "Works the four steps, with one shared file per player across the organisation." },
+  { name: "Federation", kit: "third", body: "Sees all 27 governorates, and settles duplicates and suspicious records." },
+  { name: "Player", kit: "home", body: "Reads their own record in plain words, and sees exactly who else can." },
 ];
 
 export default function Home() {
@@ -53,80 +44,88 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen">
-      <div className="mx-auto flex max-w-6xl flex-col gap-20 px-4 py-10 sm:py-14">
-        <header className="flex items-center justify-between gap-4">
-          <span className="flex items-center gap-2 text-lg font-bold tracking-tight">
-            <span className="inline-block h-3 w-3 rotate-45 bg-sky-400" aria-hidden />
-            NorthStar
-          </span>
-          <div className="flex items-center gap-3"><LayoutDirection /><Link href="/login" className="ns-button flex items-center rounded-lg border border-slate-700 px-4 py-1.5 text-sm hover:bg-slate-900">
-            Sign in
-          </Link></div>
-        </header>
-
-        <section className="max-w-3xl">
-          <p className="text-sm font-medium uppercase tracking-widest text-sky-400">Egyptian sports talent</p>
-          <h1 className="mt-4 text-4xl font-bold leading-[1.1] tracking-tight sm:text-6xl">
-            In Egypt, talent is found by chance. NorthStar finds it by system.
-          </h1>
-          <p className="mt-6 max-w-2xl text-lg text-slate-400">
-            A national record of every player, kept over years, read by models that are graded on how often they are
-            right, and shown to each person in the way their job needs.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link
-              href="/map"
-              className="rounded-full bg-sky-500 px-6 py-3 text-sm font-semibold text-slate-950 hover:bg-sky-400"
-            >
-              See where the next pros are
-            </Link>
-            <Link href="/next-pro" className="rounded-full border border-slate-700 px-6 py-3 text-sm font-semibold hover:bg-slate-900">
-              Meet a boy who plays like a pro
-            </Link>
-            <Link href="/story" className="rounded-full border border-slate-700 px-6 py-3 text-sm font-semibold hover:bg-slate-900">
-              See the boy a size cut would have released
-            </Link>
-            <Link href="/login" className="rounded-full border border-slate-700 px-6 py-3 text-sm font-semibold hover:bg-slate-900">
-              Sign in
-            </Link>
-          </div>
-        </section>
-
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {ROLES.map(({ role, headline, body }) => {
-            const identity = ROLE_IDENTITY[role];
-            return (
-              <div key={role} className={cx("rounded-2xl border border-l-4 border-slate-800 bg-slate-900/60 p-6", identity.border)}>
-                <span className={cx("inline-block h-2.5 w-2.5 rotate-45", identity.mark)} aria-hidden />
-                <h2 className="mt-3 text-lg font-semibold">{headline}</h2>
-                <p className="mt-2 text-sm leading-relaxed text-slate-400">{body}</p>
+    <main className="app-shell">
+      <section className="kit kit-home">
+        <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-8">
+          <PublicHeader onRed />
+          <div className="grid items-center gap-x-6 gap-y-8 pb-10 pt-10 lg:grid-cols-[minmax(0,6fr)_minmax(0,7fr)] lg:pb-6 lg:pt-6">
+            <div>
+              <h1 className="text-[clamp(3.5rem,8.6vw,7.25rem)] leading-[.86]">
+                <span className="rise block">Talent is no accident</span>
+              </h1>
+              <p lang="ar" dir="rtl" className="rise mt-5 text-start font-display text-4xl font-black text-[color:#f6dc97] ltr:text-right sm:text-5xl ltr:lg:text-left" style={{ animationDelay: "120ms" }}>
+                الموهبة مش صدفة
+              </p>
+              <p className="mt-6 max-w-md text-xl leading-snug">
+                In Egypt, talent gets found by chance. NorthStar finds it by system: one record for every player, kept
+                over years, from Aswan to Alexandria.
+              </p>
+              <div className="mt-8 flex flex-wrap gap-x-4 gap-y-3 ps-1">
+                <LinkButton href="/map" variant="primary">See where the next pros are</LinkButton>
+                <LinkButton href="/next-pro">Meet a boy who plays like a pro</LinkButton>
               </div>
-            );
-          })}
-        </section>
+            </div>
+            <FoundMap />
+          </div>
+        </div>
+        <Ripple className="text-[color:var(--kit-hem)]" />
+      </section>
 
-        <section className="grid gap-10 md:grid-cols-2">
+      <section className="mx-auto max-w-7xl px-4 py-20 sm:px-8 sm:py-28">
+        <h2 className="sr-only">How a scout works</h2>
+        <ol>
+          {STEPS.map((s) => (
+            <li key={s.word} className="group grid items-baseline gap-x-10 gap-y-2 border-t border-slate-700 py-5 last:border-b md:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+              <span className="display text-[clamp(4.5rem,13vw,10rem)] leading-[.8] text-white transition-[color,transform] duration-300 group-hover:translate-x-3 group-hover:text-brand-500">{s.word}</span>
+              <span className="text-lg leading-snug text-slate-300">{s.body}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="relative isolate overflow-hidden bg-slate-900">
+        <StarCeiling className="absolute inset-0 -z-10 h-full w-full text-[#f0c75e] opacity-[.09]" />
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-8">
+          <h2 className="text-5xl sm:text-7xl">One team, four shirts</h2>
+          <ul className="mt-12 grid grid-cols-2 gap-x-6 gap-y-12 lg:grid-cols-4">
+            {ROLES.map((r) => (
+              <li key={r.name}>
+                <Shirt size={220} kit={r.kit} big="" small={r.name.toUpperCase()} className="-ms-3 h-auto w-full max-w-[13.75rem] transition-transform duration-300 hover:-rotate-3" />
+                <h3 className="mt-4 text-3xl">{r.name}</h3>
+                <p className="mt-1.5 leading-snug text-slate-300">{r.body}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section className="kit kit-away">
+        <div className="mx-auto grid max-w-7xl gap-x-16 gap-y-14 px-4 py-20 sm:px-8 md:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
           <div>
-            <h2 className="text-2xl font-bold tracking-tight">Two sports, one engine</h2>
-            <p className="mt-3 text-slate-400">
-              Football and table tennis run on the same core: identity, measurements over time, consent and access. What
-              differs is a sport module, a file of definitions. Adding a sport is a configuration change, not a rebuild.
+            <h2 className="text-6xl sm:text-8xl">If we don&apos;t know, we say so</h2>
+            <p className="mt-6 max-w-xl text-xl leading-snug">
+              A forecast comes with its range or not at all. A ranking from too few players is left out. Every model is
+              marked against an answer key, and the bad marks are published with the good ones.
             </p>
           </div>
-          <div>
-            <h2 className="text-2xl font-bold tracking-tight">It never invents a number</h2>
-            <p className="mt-3 text-slate-400">
-              A forecast comes with its range or not at all. A percentile from too few players is left out. Every model is
-              scored against an answer key, and the scores that came out worse than hoped are published with the rest.
+          <div className="self-end">
+            <h2 className="text-4xl">Football and table tennis</h2>
+            <p className="mt-3 text-lg leading-snug">
+              Both run on the same engine. A sport is a file of definitions, so adding a third is a change of settings,
+              not a rebuild.
             </p>
           </div>
-        </section>
+        </div>
+        <Ripple className="text-[color:var(--kit-hem)]" />
+      </section>
 
-        <footer className="border-t border-slate-800 pt-6 text-sm text-slate-500">
-          A graduation project. Youth records are synthetic; professional data uses FootyStats and StatsBomb test sources.
-        </footer>
-      </div>
+      <footer className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-10 gap-y-4 px-4 py-10 text-slate-400 sm:px-8">
+        <p className="max-w-xl">
+          A graduation project. Youth records are synthetic. Professional data uses FootyStats and StatsBomb test
+          sources.
+        </p>
+        <Link href="/story" className="text-brand-300">The ones we&apos;d have let go</Link>
+      </footer>
     </main>
   );
 }

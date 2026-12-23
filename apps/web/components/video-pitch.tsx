@@ -3,7 +3,7 @@
 import type { VideoDetail } from "@/lib/types";
 
 /** Neutral team colours: the report knows which players belong together, not the kit colours. */
-export const TEAM_COLOURS = ["#38bdf8", "#f59e0b"];
+export const TEAM_COLOURS = ["#e5333d", "#3b8fe0"];
 export const teamName = (team: number) => `Team ${String.fromCharCode(65 + team)}`;
 
 /** A heatmap with every given player's average position on it. */
@@ -30,7 +30,7 @@ export function VideoPitch({
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={label}>
-      <rect x={0} y={0} width={W} height={H} fill="#0b1f17" />
+      <rect x={0} y={0} width={W} height={H} fill="#131315" />
       {grid.map((row, r) =>
         row.map((count, c) =>
           count > 0 ? (
@@ -57,7 +57,7 @@ export function VideoPitch({
               r={on ? 11 : 8}
               fill={TEAM_COLOURS[p.team % 2]}
               fillOpacity={selected === undefined || on ? 0.95 : 0.45}
-              stroke={on ? "#f8fafc" : p.role === "keeper" ? "#f8fafc" : "#0f172a"}
+              stroke={on ? "#ffffff" : p.role === "keeper" ? "#ffffff" : "#151517"}
               strokeWidth={on ? 3 : p.role === "keeper" ? 2.5 : 1}
               strokeDasharray={p.role === "keeper" && !on ? "3 2" : undefined}
             >
@@ -68,7 +68,7 @@ export function VideoPitch({
               y={p.meanXy[1] * m + 3.5}
               textAnchor="middle"
               fontSize={9}
-              fill="#0f172a"
+              fill="#151517"
               pointerEvents="none"
             >
               {p.track}
@@ -81,7 +81,7 @@ export function VideoPitch({
 }
 
 export function PitchLines({ W, H, m }: { W: number; H: number; m: number }) {
-  const line = { stroke: "#334155", strokeWidth: 2, fill: "none" };
+  const line = { stroke: "#3a3a40", strokeWidth: 2, fill: "none" };
   const boxTop = (H - 40.32 * m) / 2;
   return (
     <g>

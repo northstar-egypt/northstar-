@@ -87,7 +87,7 @@ export default function ComparePage() {
   if (error) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-xl font-bold tracking-tight">Compare players</h1>
+        <h1>Compare players</h1>
         <Card>
           <p className="text-sm text-slate-400">{error}</p>
         </Card>
@@ -110,7 +110,7 @@ export default function ComparePage() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold tracking-tight">
+        <h1>
           Comparing {data ? data.players.length : ""} players
         </h1>
         <div
@@ -258,7 +258,7 @@ export default function ComparePage() {
             </Table>
 
             {data.metrics.some((m) => m.indistinguishable) ? (
-              <p className="mt-3 rounded-md border border-amber-900/50 bg-amber-950/20 px-3 py-2 text-xs text-amber-200">
+              <p className="mt-3 border-s-4 border-amber-500 bg-slate-900 px-3 py-2 text-xs text-amber-200">
                 {data.metrics.find((m) => m.indistinguishable)?.note} Two forecasts that differ by
                 less than their uncertainty are not different, so this row is reported rather than
                 ranked.
@@ -498,7 +498,7 @@ function PlayerPicker({
       <input
         id="compare-add"
         dir="auto"
-        className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-sky-500 focus:outline-none"
+        className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-brand-500 focus:outline-none"
         placeholder="Type a name"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
@@ -552,7 +552,7 @@ function FromShortlist({ exclude, onPick }: { exclude: string[]; onPick: (id: st
   if (!left.length) return null;
   return (
     <Card>
-      <h2 className="mb-3 font-semibold">From your shortlist</h2>
+      <h2 className="mb-3">From your shortlist</h2>
       <ul className="flex flex-col divide-y divide-slate-800">
         {left.map((p) => (
           <li key={p.playerId} className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">

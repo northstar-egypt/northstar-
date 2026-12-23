@@ -15,7 +15,6 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Sparkline } from "@/components/charts";
 import {
   Avatar,
   Banner,
@@ -34,6 +33,11 @@ import { pct } from "@/lib/format";
 import type { ParsedQuery, SearchResult, SportModule } from "@/lib/types";
 
 const TIERS = ["pro", "youth", "diaspora"] as const;
+
+/** The API's highlights, without what the line above already says (position, tier, height). */
+function highlightsOf(r: SearchResult): string[] {
+  return r.highlights.filter((h) => h !== r.player.position && h !== `${r.player.tier} tier` && !/^\d+(\.\d+)?\s?cm at /.test(h));
+}
 
 export default function SearchPage() {
   const [query, setQuery] = useState("");
@@ -111,7 +115,7 @@ export default function SearchPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-xl font-bold tracking-tight">Search</h1>
+      <h1>Search</h1>
 
       <Card>
         <form
@@ -142,7 +146,7 @@ export default function SearchPage() {
 
       {/* The most important element on this screen: what the sentence was understood to mean. */}
       {submitted && parsed.chips.length > 0 ? (
-        <Card className="bg-slate-900/40">
+        <Card>
           <SectionTitle>How this was read</SectionTitle>
           <div className="flex flex-wrap gap-1.5">
             {parsed.chips.map((c) => (
@@ -160,7 +164,7 @@ export default function SearchPage() {
         </Card>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[13rem_1fr]">
+      <div className="grid gap-x-14 gap-y-10 lg:grid-cols-[15rem_1fr]">
         <Card className="h-fit">
           <SectionTitle>Filters</SectionTitle>
           <div className="flex flex-col gap-3.5">
@@ -234,7 +238,7 @@ export default function SearchPage() {
                 type="checkbox"
                 checked={egyptOnly}
                 onChange={(e) => setEgyptOnly(e.target.checked)}
-                className="h-4 w-4 accent-sky-500"
+                className="h-4 w-4 accent-brand-500"
               />
             </label>
 
@@ -289,7 +293,7 @@ export default function SearchPage() {
           ) : (
             <>
               <div className="flex items-center justify-between">
-                <span className="text-xs uppercase tracking-[0.12em] text-slate-500">
+                <span className="display text-2xl text-white">
                   {results.length} {results.length === 1 ? "player" : "players"}
                   {usesTier && tier ? `, ${tier} tier only` : ""}
                 </span>
@@ -297,7 +301,7 @@ export default function SearchPage() {
               </div>
 
               {picked.length > 0 ? (
-                <Card className="flex flex-wrap items-center justify-between gap-2 border-sky-800">
+                <Card className="flex flex-wrap items-center justify-between gap-2 sticky top-14 z-10 bg-slate-950 pb-3">
                   <span className="text-sm text-slate-300">
                     {picked.length} of up to 4 picked to compare
                     {picked.length < 2 ? ": pick at least one more" : ""}
@@ -309,7 +313,7 @@ export default function SearchPage() {
                     {picked.length >= 2 ? (
                       <Link
                         href={`/compare?players=${picked.map(encodeURIComponent).join(",")}`}
-                        className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-sky-500"
+                        className="ns-button ns-button-primary px-4 text-base"
                       >
                         Compare {picked.length}
                       </Link>
@@ -319,9 +323,9 @@ export default function SearchPage() {
               ) : null}
 
               {results.map((r) => (
-                <Card key={r.player.id} className={r.withheld ? "border-dashed" : undefined}>
+                <article key={r.player.id} className="border-t border-slate-700 pt-4">
                   <div className="flex flex-wrap items-start gap-3">
-                    <Avatar size={44} name={r.withheld ? null : r.player.fullName} />
+                    <Avatar size={56} name={r.withheld ? null : r.player.fullName} position={r.withheld ? null : r.player.position} tier={r.player.tier} />
                     <div className="flex min-w-[12rem] flex-1 flex-col gap-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         {r.withheld ? (
@@ -329,7 +333,7 @@ export default function SearchPage() {
                         ) : (
                           <Link
                             href={`/players/${r.player.id}`}
-                            className="font-semibold text-slate-100 hover:text-sky-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
+                            className="text-xl font-semibold text-white hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400"
                           >
                             <bdi>{r.player.fullName}</bdi>
                           </Link>
@@ -360,6 +364,7 @@ export default function SearchPage() {
                         {[
                           r.organizationName,
                           r.player.position,
+                          r.player.tier ? `${r.player.tier} tier` : null,
                           r.ageLabel,
                           r.heightCm ? `${r.heightCm} cm` : null,
                         ]
@@ -371,15 +376,14 @@ export default function SearchPage() {
                         <Banner tone="warn">{r.withheldReason}</Banner>
                       ) : (
                         <div className="flex flex-wrap items-center gap-1.5">
-                          {r.highlights.map((h) => (
+                          {highlightsOf(r).map((h) => (
                             <Chip key={h}>{h}</Chip>
                           ))}
-                          {r.trend.length > 1 ? <Sparkline values={r.trend} /> : null}
                         </div>
                       )}
                     </div>
                   </div>
-                </Card>
+                </article>
               ))}
             </>
           )}

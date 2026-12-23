@@ -50,8 +50,8 @@ function ClipRow({ clip: c }: { clip: PlayerClip }) {
         label={`Where the player went in ${c.title}`}
       />
       <div>
-        <h3 className="font-semibold">
-          <Link href={`/video?clip=${c.videoId}&track=${c.player.track}`} className="text-sky-300 hover:underline">
+        <h3>
+          <Link href={`/video?clip=${c.videoId}&track=${c.player.track}`} className="text-brand-300 hover:underline">
             <bdi>{c.title}</bdi>
           </Link>
         </h3>

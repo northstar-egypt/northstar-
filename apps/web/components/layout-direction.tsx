@@ -17,15 +17,17 @@ export function LayoutDirection() {
       type="button"
       aria-label="Arabic right-to-left layout"
       aria-pressed={direction === "rtl"}
-      className="ns-button rounded-lg border border-slate-700 px-3 text-sm text-slate-300 hover:bg-slate-800"
+      className="min-h-11 text-sm text-current opacity-80 hover:opacity-100"
       onClick={() => {
         const next = direction === "ltr" ? "rtl" : "ltr";
         setDirection(next);
         document.documentElement.dir = next;
         try { localStorage.setItem("northstar-layout", next); } catch { /* Direction still works without storage. */ }
+        // Names are converted as data arrives (lib/english-names.ts), so load it again.
+        window.location.reload();
       }}
     >
-      <span lang="ar">العربية</span><span aria-hidden="true"> / {direction.toUpperCase()}</span>
+      <span lang="ar">العربية</span><span aria-hidden="true" className="hidden sm:inline"> / {direction.toUpperCase()}</span>
     </button>
   );
 }

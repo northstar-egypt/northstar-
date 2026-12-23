@@ -159,7 +159,7 @@ export default function ExplorePage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight">Explore players</h1>
+          <h1>Explore players</h1>
           <p className="text-sm text-slate-400">
             {view === "plot"
               ? "Comparable players on any two match statistics. Each point opens that player's profile."
@@ -361,9 +361,9 @@ export default function ExplorePage() {
                 </thead>
                 <tbody>
                   {(showAll ? listed : listed.slice(0, LIST_LENGTH)).map((p) => (
-                    <tr key={p.playerId} className={marked.has(p.playerId) ? "bg-amber-500/10" : undefined}>
+                    <tr key={p.playerId} className={marked.has(p.playerId) ? "bg-gold/10" : undefined}>
                       <Td>
-                        <Link href={`/players/${p.playerId}`} className="text-sky-300 hover:underline">
+                        <Link href={`/players/${p.playerId}`} className="text-brand-300 hover:underline">
                           <bdi>{p.fullName}</bdi>
                         </Link>
                       </Td>
@@ -376,7 +376,7 @@ export default function ExplorePage() {
                 </tbody>
               </table>
               {listed.length > LIST_LENGTH && !showAll ? (
-                <button className="mt-3 text-sm text-sky-300 hover:underline" onClick={() => setShowAll(true)}>
+                <button className="mt-3 text-sm text-brand-300 hover:underline" onClick={() => setShowAll(true)}>
                   Show all {listed.length}
                 </button>
               ) : null}
@@ -430,12 +430,12 @@ function LeaderBoards({ leaders }: { leaders: Leaders }) {
                           key={l.playerId}
                           className={cx(
                             "flex items-baseline justify-between gap-3 rounded px-1",
-                            l.playerId === leaders.focus && "bg-amber-500/10",
+                            l.playerId === leaders.focus && "bg-gold/10",
                           )}
                         >
                           <span className="min-w-0 truncate">
                             <span className="mr-2 inline-block w-4 text-slate-500">{i + 1}</span>
-                            <Link href={`/players/${l.playerId}`} className="text-sky-300 hover:underline">
+                            <Link href={`/players/${l.playerId}`} className="text-brand-300 hover:underline">
                               <bdi>{l.fullName}</bdi>
                             </Link>
                             <span className="ml-2 text-xs text-slate-500">
