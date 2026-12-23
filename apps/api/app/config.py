@@ -54,6 +54,13 @@ class Settings(BaseSettings):
     # takes about 80 seconds instead of about 50. Measured in the PR that added this.
     ollama_summary_num_gpu: int | None = None
 
+    # Where coaches' match videos are kept (app/services/video_upload.py). They are real footage,
+    # so the folder must be outside the repository. Unset turns uploading off and the screen says so.
+    video_dir: str | None = None
+    # The largest video a coach may send, and the disk space an upload must leave free.
+    video_max_mb: int = 4000
+    video_keep_free_mb: int = 5000
+
     # Sessions: a signed token in an HttpOnly cookie. See app/security.py.
     jwt_secret: str = DEVELOPMENT_JWT_SECRET
     session_hours: int = 8

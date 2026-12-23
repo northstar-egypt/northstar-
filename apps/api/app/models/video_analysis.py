@@ -26,6 +26,10 @@ class VideoAnalysis(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     sport: Mapped[str] = mapped_column(Text)
     title: Mapped[str] = mapped_column(Text)
     match_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("match.id", ondelete="SET NULL"))
+    # The academy whose match it is. Only its coaches may open it. Empty for outside footage
+    # loaded by hand, which every coach may open.
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("organization.id", ondelete="CASCADE"), index=True)
     # Which stretch of the video was analysed, in seconds from its start.
     start_seconds: Mapped[float] = mapped_column(Float)
     duration_seconds: Mapped[float] = mapped_column(Float)

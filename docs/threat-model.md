@@ -402,9 +402,31 @@ Youth data often describes children under 18 (`Player.is_minor` derived from `da
    - In `POST /search`, minors without `scouting_visibility` consent come back as redacted `withheld` cards without identifying fields.
    - In table tennis match rows (`opponent_details` in `apps/api/app/services/views.py`), `may_view` decides whether the opponent's name and profile link are shown or the row says `"a registered player"`, and players viewing their own record see no opponent names.
    - A scout case (`apps/api/app/services/cases.py`) is read by the caller's own organisation and only while `may_view` allows the player. Paths name the player, never the case, so there is no case id to guess.
-   - A player named on match video (`apps/api/app/services/video.py`): only a coach of that player's academy can put the name on or take it off. A caller who may not open the player's file is told somebody is named, and not who. Any coach can open any clip, because a clip belongs to no academy yet.
+   - A player named on match video (`apps/api/app/services/video.py`): only a coach of that player's academy can put the name on or take it off. A caller who may not open the player's file is told somebody is named, and not who. A clip a coach uploaded belongs to their academy, and for a coach of another one it does not exist (404). Outside footage loaded by hand belongs to nobody and is open to every coach.
 4. **Analytics exclusion (`apps/api/app/services/cohort.py`, `apps/api/app/services/concept_filter.py`, `apps/api/app/services/views.py`, `apps/api/app/services/rating.py`, `apps/api/app/services/flags.py`, `apps/api/app/routers/players.py`, tested in `apps/api/tests/test_analytics_consent.py`)**: Withdrawing `analytics` consent removes the minor's readings from cohort percentiles (`cohort.py` and `views.py`) and search statistics (`concept_filter.py`), hides talent flags (`overlooked`, `breakout` in `flags.py`) while keeping integrity flags (`fraud`, `duplicate`, `anomaly`), excludes their matches from ratings (`rating.py`), and blocks the LLM profile summary (`players.py`).
 5. **Known retention and erasure gap**: Withdrawing `data_storage` is currently rejected because full record erasure is not implemented yet.
+
+## Match video uploads
+
+A coach can put a large file on the server (`PUT /video/uploads/{id}/file`). What stands in the way
+of abuse, in `apps/api/app/services/video_upload.py`, tested in `apps/api/tests/test_video_upload.py`:
+
+- Only a coach with an academy may upload, and only that academy's coaches see, replace or remove it.
+- The size is announced first and capped (`VIDEO_MAX_MB`, 4 GB). More bytes than announced stop the
+  transfer, fewer are refused, and a file that is not whole is deleted.
+- At most five videos on their way per academy, and an upload must leave `VIDEO_KEEP_FREE_MB` free.
+- The file is named by the server, kept outside the repository, never served back, and never opened by
+  the API, which only checks that it starts like an MP4 or MOV.
+- The NUL guard skips this one body, because video is full of zero bytes and the guard would hold
+  gigabytes in memory. The path and query are still checked.
+
+Known gaps:
+- **The worker decodes a file somebody else made**, with OpenCV's bundled FFmpeg, as the user who
+  started it. A crafted video that exploits FFmpeg would run as that user. Run the worker in a
+  container without network access before accepting videos from people we do not know.
+- Videos are not encrypted on disk and are kept until a coach removes them.
+- A coach whose connection breaks, or an API that stops half way, can leave an upload that never
+  arrives. It holds one of the five places until it is removed.
 
 ## Audit coverage and integrity guarantees
 
@@ -421,6 +443,7 @@ Youth data often describes children under 18 (`Player.is_minor` derived from `da
 | `flag.dismissed`, `flag.confirmed`, `flag.needs_info` | `apps/api/app/services/flags.py` | `apps/api/tests/test_flags.py`, `apps/api/tests/test_audit_coverage.py` |
 | `case.open`, `case.report`, `case.decision` | `apps/api/app/services/cases.py` | `apps/api/tests/test_cases.py` |
 | `video.name`, `video.unname` | `apps/api/app/services/video.py` | `apps/api/tests/test_video.py` |
+| `video.upload`, `video.remove` | `apps/api/app/services/video_upload.py` | `apps/api/tests/test_video_upload.py` |
 | `player.merge`, `player.unmerge` | `apps/api/app/services/merge.py` | `apps/api/tests/test_merge.py` |
 | `submission.create`, `submission.approve`, `submission.update`, `submission.consent`, `submission.reject`, `submission.needs_info`, `organization.create` | `apps/api/app/services/submissions.py` | `apps/api/tests/test_submissions.py`, `apps/api/tests/test_audit_coverage.py` |
 

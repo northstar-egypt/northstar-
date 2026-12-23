@@ -183,7 +183,7 @@ def on_pitch(boxes: np.ndarray, pitch: np.ndarray | None, margin: float = 10.0) 
 
 def run(video: str, model: str, fps: float, seconds: float | None,
         region: tuple[int, int, int, int] | None, pitch: np.ndarray | None = None,
-        cache: Path | None = None) -> tuple[list[dict], dict]:
+        cache: Path | None = None, frame_size: tuple[int, int] | None = None) -> tuple[list[dict], dict]:
     import cv2
 
     cap = cv2.VideoCapture(video)
@@ -207,6 +207,9 @@ def run(video: str, model: str, fps: float, seconds: float | None,
         ok, frame = cap.read()
         if not ok:
             break
+        if frame_size and (frame.shape[1], frame.shape[0]) != frame_size:
+            raise SystemExit(f"the video's picture is {frame.shape[1]}x{frame.shape[0]}, and the pitch was "
+                             f"marked on {frame_size[0]}x{frame_size[1]}")
         key = str(frame_no)
         if cached:
             boxes, scores = cached[f"b{key}"], cached[f"s{key}"]
@@ -258,12 +261,17 @@ def main(argv: list[str] | None = None) -> int:
                         help="JSON list of [x, y] points outlining the pitch, marked once per camera")
     parser.add_argument("--cache", type=Path, default=None,
                         help="detections file (.npz): written on the first run, reused after")
+    parser.add_argument("--frame-size", default=None,
+                        help="WIDTHxHEIGHT the pitch was marked on: stop if the video's picture differs")
     args = parser.parse_args(argv)
     region = tuple(int(v) for v in args.region.split(",")) if args.region else None
     pitch = np.array(json.loads(args.pitch.read_text()), dtype=float) if args.pitch else None
     rows, stats = run(args.video, args.model, args.fps, args.seconds, region,  # type: ignore[arg-type]
-                      pitch, args.cache)
+                      pitch, args.cache,
+                      tuple(int(v) for v in args.frame_size.split("x")) if args.frame_size else None)
     fields = ["frame", "seconds", "track", "role", "team", "x1", "y1", "x2", "y2", "score"]
+    if not rows:
+        raise SystemExit("nobody was found on the pitch")
     with args.out.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields)
         writer.writeheader()

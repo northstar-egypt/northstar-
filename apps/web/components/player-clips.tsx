@@ -51,9 +51,13 @@ function ClipRow({ clip: c }: { clip: PlayerClip }) {
       />
       <div>
         <h3 className="font-semibold">
-          <Link href={`/video?clip=${c.videoId}&track=${c.player.track}`} className="text-sky-300 hover:underline">
+          {c.canOpen ? (
+            <Link href={`/video?clip=${c.videoId}&track=${c.player.track}`} className="text-sky-300 hover:underline">
+              <bdi>{c.title}</bdi>
+            </Link>
+          ) : (
             <bdi>{c.title}</bdi>
-          </Link>
+          )}
         </h3>
         <p className="mb-3 text-xs text-slate-400">{c.playedOn}</p>
         <dl className="grid grid-cols-2 gap-3">

@@ -344,6 +344,39 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "player_self": "forbidden",
         "admin": "forbidden",
     },
+    # Sending a match video: an academy's coach, and only their academy sees it.
+    ("GET", "/video/uploads"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("POST", "/video/uploads"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("PUT", "/video/uploads/{upload_id}/file"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("DELETE", "/video/uploads/{upload_id}"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
     # Saying who a tracked player is: a coach, for their own players (services/video.py).
     ("PUT", "/video/{video_id}/tracks/{track}/player"): {
         "signed_out": "unauth",
@@ -725,6 +758,12 @@ def _records_for(method: str, path: str, client, auth, db, world) -> dict[str, s
         assert made.status_code == 201, made.text
         assert made.json()["status"] == ("awaiting_consent" if waiting else "pending")
         ids["submission_id"] = made.json()["id"]
+    if "{upload_id}" in path:
+        from tests.test_video_upload import body
+
+        made = client.post("/video/uploads", json=body(), headers=auth("coach_a"))
+        assert made.status_code == 201, made.text
+        ids["upload_id"] = made.json()["id"]
     if "{video_id}" in path:
         # One analysed clip, its report built the way the video tests build it.
         from app.models.video_analysis import VideoAnalysis
@@ -810,6 +849,14 @@ def _request_kwargs(method: str, path: str, world: dict[str, Any]) -> dict[str, 
         return {"params": {"need": ["strikers:npxg_per_90"]}}
     if key == ("PUT", "/video/{video_id}/tracks/{track}/player"):
         return {"json": {"playerId": adult_id, "playedOn": MATCH_DAY.isoformat()}}
+    if key == ("POST", "/video/uploads"):
+        from tests.test_video_upload import body
+
+        return {"json": body()}
+    if key == ("PUT", "/video/uploads/{upload_id}/file"):
+        from tests.test_video_upload import VIDEO
+
+        return {"content": VIDEO}
     if key == ("PUT", "/shortlist/{player_id}"):
         return {"json": {"note": "Route matrix."}}
     if key == ("POST", "/players/{player_id}/case/reports"):
@@ -838,7 +885,7 @@ def _request_kwargs(method: str, path: str, world: dict[str, Any]) -> dict[str, 
 
 
 @pytest.fixture(autouse=True)
-def _rules_only(monkeypatch: pytest.MonkeyPatch):
+def _rules_only(monkeypatch: pytest.MonkeyPatch, tmp_path):
     """No language model is asked: the assistant reads with its fixed rules and the profile
     summary is not written. Access is decided before either, and a model running on the
     developer's machine must not make this suite slow or flaky."""
@@ -846,6 +893,8 @@ def _rules_only(monkeypatch: pytest.MonkeyPatch):
     from app.services import summary
 
     monkeypatch.setenv("ASSISTANT_READER", "rules")
+    monkeypatch.setenv("VIDEO_DIR", str(tmp_path))
+    monkeypatch.setenv("VIDEO_KEEP_FREE_MB", "0")
     get_settings.cache_clear()
     monkeypatch.setattr(
         summary, "summarise_soon",

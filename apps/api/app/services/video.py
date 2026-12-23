@@ -10,6 +10,9 @@ always read through the entry, so it follows a merged record and goes when the p
 A coach names players of their own academy only, and only they or an admin can take a name off.
 Anyone else sees a name only if they could open that player's file; otherwise the track is
 said to be named and not whose it is.
+
+A clip a coach uploaded belongs to their academy: for a coach of another one it does not exist
+(`open_to`). Clips of outside footage, loaded by hand, belong to nobody and stay open.
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, delete, or_, select, true
 from sqlalchemy.orm import Session
 
 from app import sports
@@ -26,6 +29,7 @@ from app.models.match import Match
 from app.models.performance_entry import PerformanceEntry
 from app.models.player import Player
 from app.models.video_analysis import VideoAnalysis
+from app.models.video_upload import VideoUpload
 from app.services.access import Caller, may_view, permissions, visible_players
 
 NAMED = "named"
@@ -37,6 +41,30 @@ class NotFound(LookupError):
 
 class Refused(ValueError):
     """A name that cannot be given, said in words the coach can act on."""
+
+
+def open_to(caller: Caller) -> ColumnElement[bool]:
+    """The clips this caller may open. Who may read match video at all is the router's check."""
+    if caller.is_coach:
+        return or_(VideoAnalysis.organization_id.is_(None),
+                   VideoAnalysis.organization_id == caller.organization_id)
+    return true()
+
+
+def find(db: Session, caller: Caller, video_id: uuid.UUID) -> VideoAnalysis:
+    clip = db.execute(select(VideoAnalysis).where(VideoAnalysis.id == video_id, open_to(caller))).scalar_one_or_none()
+    if clip is None:
+        raise NotFound("No such video analysis.")
+    return clip
+
+
+def remove_clip(db: Session, clip: VideoAnalysis) -> int:
+    """Delete a clip and the records of the players named on it. Returns how many records."""
+    entries = list(clip.report.get(NAMED, {}).values())
+    gone = db.execute(delete(PerformanceEntry).where(PerformanceEntry.id.in_(entries))).rowcount if entries else 0
+    db.delete(clip)
+    db.flush()
+    return gone
 
 
 def _entries(db: Session, clips: list[VideoAnalysis]) -> dict[uuid.UUID, tuple[PerformanceEntry, Player]]:
@@ -57,7 +85,9 @@ def _named(db: Session, clip: VideoAnalysis) -> dict[int, tuple[PerformanceEntry
 
 def _match_day(db: Session, clip: VideoAnalysis) -> date | None:
     match = db.get(Match, clip.match_id) if clip.match_id else None
-    return match.kickoff.date() if match else None
+    if match:
+        return match.kickoff.date()
+    return db.scalar(select(VideoUpload.played_on).where(VideoUpload.video_analysis_id == clip.id))
 
 
 def names(db: Session, caller: Caller, clip: VideoAnalysis) -> tuple[dict[int, dict], date | None]:
@@ -73,9 +103,9 @@ def names(db: Session, caller: Caller, clip: VideoAnalysis) -> tuple[dict[int, d
     return out, day
 
 
-def _locked(db: Session, video_id: uuid.UUID) -> VideoAnalysis:
+def _locked(db: Session, caller: Caller, video_id: uuid.UUID) -> VideoAnalysis:
     """The clip, locked: two coaches naming at once must not overwrite each other's name."""
-    clip = db.execute(select(VideoAnalysis).where(VideoAnalysis.id == video_id).with_for_update()
+    clip = db.execute(select(VideoAnalysis).where(VideoAnalysis.id == video_id, open_to(caller)).with_for_update()
                       .execution_options(populate_existing=True)).scalar_one_or_none()
     if clip is None:
         raise NotFound("No such video analysis.")
@@ -100,7 +130,7 @@ def name_track(db: Session, caller: Caller, video_id: uuid.UUID, track: int, *,
     player = db.execute(visible_players(caller).where(Player.id == player_id)).scalar_one_or_none()
     if player is None or not permissions(db, caller, player)["can_log"]:
         raise NotFound("No such player.")
-    clip = _locked(db, video_id)
+    clip = _locked(db, caller, video_id)
     tracked = _track(clip, track)
     if player.primary_sport != clip.sport:
         raise Refused("This player plays another sport.")
@@ -137,7 +167,7 @@ def name_track(db: Session, caller: Caller, video_id: uuid.UUID, track: int, *,
 
 def unname_track(db: Session, caller: Caller, video_id: uuid.UUID, track: int) -> None:
     """Take a name off a track, and its numbers off the player's record."""
-    clip = _locked(db, video_id)
+    clip = _locked(db, caller, video_id)
     _track(clip, track)
     named = _named(db, clip)
     if track not in named:
@@ -166,5 +196,7 @@ def for_player(db: Session, caller: Caller, player_id: uuid.UUID) -> list[dict]:
             entry, who = found.get(uuid.UUID(entry_id), (None, None))
             if who is None or who.id != player.id or int(track) not in tracked:
                 continue
-            out.append({"clip": clip, "played_on": entry.period_start, "track": tracked[int(track)]})
+            # A player's file shows their own part of a clip the reader may not open.
+            can_open = not caller.is_coach or clip.organization_id in (None, caller.organization_id)
+            out.append({"can_open": can_open, "clip": clip, "played_on": entry.period_start, "track": tracked[int(track)]})
     return sorted(out, key=lambda row: row["played_on"], reverse=True)

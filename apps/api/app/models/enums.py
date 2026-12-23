@@ -82,6 +82,8 @@ class PerformanceSource(StrEnum):
     FOOTYSTATS = "footystats"
     # SoccerTrack v2 (CC BY 4.0) fixed-camera footage, analysed by ml/vision; local only.
     SOCCERTRACK = "soccertrack"
+    # A coach's own match video, uploaded and analysed by ml/vision (decision 0017).
+    ACADEMY_VIDEO = "academy_video"
 
 
 class UserRole(StrEnum):

@@ -8,24 +8,34 @@ their matches), scouts and federation staff may read them; player accounts may n
 PUT and DELETE /video/{id}/tracks/{track}/player say which player a tracked person is, and take
 that back: a coach, for their own academy's players. GET /players/{id}/video is the clips a player
 is named on (services/video.py).
+
+A coach sends their own match video with POST /video/uploads (what it is, and the pitch points they
+marked on it), then PUT /video/uploads/{id}/file (the file). GET /video/uploads is their academy's
+uploads and what one needs; DELETE takes one back with everything made from it
+(services/video_upload.py).
 """
 
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, datetime
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi import status as http_status
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app import sports
 from app.db import get_db
 from app.deps import current_user
 from app.models.video_analysis import VideoAnalysis
+from app.models.video_upload import VideoUpload
 from app.schemas.core import CamelModel
 from app.services import video as video_service
+from app.services import video_upload as uploads
 from app.services.access import Caller
 
 router = APIRouter(tags=["video"])
@@ -161,6 +171,8 @@ class VideoDetailOut(CamelModel):
     players: list[VideoPlayerOut]
     teams: list[VideoTeamOut]
     accuracy: AccuracyOut | None = None
+    # Uploaded clips: how far the camera map misses the coach's own pitch marks, in metres.
+    map_error: float | None = None
     ball: BallOut | None = None
     # The day of the match: the linked match's, or the day given with the first name.
     played_on: date | None = None
@@ -172,6 +184,8 @@ class PlayerClipOut(CamelModel):
     """One player's part of one clip, with what is needed to draw it."""
 
     video_id: str
+    # False when the clip belongs to another academy: the reader sees this player's part only.
+    can_open: bool
     title: str
     source: str
     played_on: date
@@ -198,8 +212,8 @@ def _fields(schema_ref: str) -> list[FieldOut]:
 
 
 @router.get("/video", response_model=list[VideoListItemOut])
-def list_videos(db: Session = Depends(get_db), _caller: Caller = Depends(require_video)) -> list[VideoListItemOut]:
-    rows = db.execute(select(VideoAnalysis).order_by(VideoAnalysis.title)).scalars()
+def list_videos(db: Session = Depends(get_db), caller: Caller = Depends(require_video)) -> list[VideoListItemOut]:
+    rows = db.execute(select(VideoAnalysis).where(video_service.open_to(caller)).order_by(VideoAnalysis.title)).scalars()
     return [
         VideoListItemOut(
             id=str(v.id), title=v.title, source=v.source, start_seconds=v.start_seconds,
@@ -212,9 +226,10 @@ def list_videos(db: Session = Depends(get_db), _caller: Caller = Depends(require
 
 
 def _detail(db: Session, caller: Caller, video_id: uuid.UUID) -> VideoDetailOut:
-    v = db.get(VideoAnalysis, video_id)
-    if v is None:
-        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="No such video analysis.")
+    try:
+        v = video_service.find(db, caller, video_id)
+    except video_service.NotFound as error:
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(error)) from None
     r = v.report
     pitch = _pitch(r)
     names, played_on = video_service.names(db, caller, v)
@@ -226,6 +241,7 @@ def _detail(db: Session, caller: Caller, video_id: uuid.UUID) -> VideoDetailOut:
         teams=[VideoTeamOut(**t) for t in r.get("teams", [])],
         accuracy=AccuracyOut(**r["accuracy"]) if r.get("accuracy") else None,
         ball=BallOut(**r["ball"]) if r.get("ball") else None,
+        map_error=r.get("pitch", {}).get("map_error_m"),
         played_on=played_on, can_name=caller.is_coach and caller.organization_id is not None,
     )
 
@@ -234,6 +250,137 @@ def _pitch(report: dict) -> dict:
     pitch = report.get("pitch", {})
     return {"pitch_length": pitch.get("length", 105.0), "pitch_width": pitch.get("width", 68.0),
             "cell": pitch.get("cell", 5.0)}
+
+
+# ---------------------------------------------------------------------------
+# Uploading. Declared before /video/{video_id}, which would otherwise read "uploads" as an id.
+# ---------------------------------------------------------------------------
+
+
+class PitchPointOut(CamelModel):
+    key: str
+    label: str
+    required: bool
+    # Where it is on the drawing of a pitch, as a share of its length and width.
+    x: float
+    y: float
+
+
+class UploadOut(CamelModel):
+    id: str
+    title: str
+    played_on: date
+    size_bytes: int
+    status: str
+    problem: str | None = None
+    video_id: str | None = None
+    created_at: datetime
+
+
+class UploadsOut(CamelModel):
+    enabled: bool
+    max_bytes: int
+    points: list[PitchPointOut]
+    uploads: list[UploadOut]
+
+
+Pixel = Annotated[float, Field(ge=0, le=20000, allow_inf_nan=False)]
+
+
+class UploadIn(CamelModel):
+    title: str = Field(min_length=1, max_length=120)
+    played_on: date
+    size_bytes: int = Field(gt=0)
+    pitch_length: float = Field(ge=uploads.LENGTH_M[0], le=uploads.LENGTH_M[1])
+    pitch_width: float = Field(ge=uploads.WIDTH_M[0], le=uploads.WIDTH_M[1])
+    frame_width: int = Field(ge=640, le=20000)
+    frame_height: int = Field(ge=360, le=20000)
+    # Point key (see `points` in GET /video/uploads) to [x, y] in the video's own pixels.
+    points: dict[str, tuple[Pixel, Pixel]] = Field(max_length=len(uploads.POINTS))
+
+
+def require_uploading(caller: Caller = Depends(current_user)) -> Caller:
+    if not caller.is_coach or caller.organization_id is None:
+        raise HTTPException(status_code=http_status.HTTP_403_FORBIDDEN,
+                            detail="Only an academy's coaches can upload its match video.")
+    return caller
+
+
+def _upload_error(error: Exception) -> HTTPException:
+    code = {video_service.NotFound: http_status.HTTP_404_NOT_FOUND,
+            uploads.TooLarge: 413,
+            uploads.Off: http_status.HTTP_503_SERVICE_UNAVAILABLE}.get(type(error), http_status.HTTP_409_CONFLICT)
+    return HTTPException(status_code=code, detail=str(error))
+
+
+UPLOAD_ERRORS = (video_service.NotFound, video_service.Refused, uploads.TooLarge, uploads.Off)
+
+
+def _upload(u: VideoUpload) -> UploadOut:
+    return UploadOut(id=str(u.id), title=u.title, played_on=u.played_on, size_bytes=u.size_bytes, status=u.status,
+                     problem=u.problem, video_id=str(u.video_analysis_id) if u.video_analysis_id else None,
+                     created_at=u.created_at)
+
+
+@router.get("/video/uploads", response_model=UploadsOut)
+def list_uploads(db: Session = Depends(get_db), caller: Caller = Depends(require_uploading)) -> UploadsOut:
+    """The academy's uploads, and the pitch points a new one needs."""
+    size = (105.0, 68.0)  # only for drawing where each point is
+    return UploadsOut(
+        enabled=uploads.folder() is not None, max_bytes=uploads.max_bytes(),
+        points=[PitchPointOut(key=p.key, label=p.label, required=p.required,
+                              x=p.metres(*size)[0] / size[0], y=p.metres(*size)[1] / size[1]) for p in uploads.POINTS],
+        uploads=[_upload(u) for u in uploads.listed(db, caller)])
+
+
+@router.post("/video/uploads", response_model=UploadOut, status_code=http_status.HTTP_201_CREATED)
+def start_upload(body: UploadIn, db: Session = Depends(get_db),
+                 caller: Caller = Depends(require_uploading)) -> UploadOut:
+    """Announce a match video. Send the file to PUT /video/uploads/{id}/file next."""
+    title = body.title.strip()
+    if not title:
+        raise HTTPException(status_code=422, detail="Give the match a name.")
+    try:
+        made = uploads.start(
+            db, caller, title=title, played_on=body.played_on, size_bytes=body.size_bytes, length=body.pitch_length,
+            width=body.pitch_width, frame=(body.frame_width, body.frame_height),
+            points={k: list(v) for k, v in body.points.items()})
+    except UPLOAD_ERRORS as error:
+        raise _upload_error(error) from None
+    db.commit()
+    return _upload(made)
+
+
+@router.put("/video/uploads/{upload_id}/file", response_model=UploadOut)
+async def receive_file(upload_id: uuid.UUID, request: Request, db: Session = Depends(get_db),
+                       caller: Caller = Depends(require_uploading)) -> UploadOut:
+    """The video itself, as the raw request body, written to disk as it arrives."""
+    try:
+        size = await run_in_threadpool(uploads.expected, db, caller, upload_id)
+        await run_in_threadpool(db.commit)  # hold no transaction open for the minutes this takes
+        await uploads.receive(request.stream(), upload_id, size)
+        try:
+            done = await run_in_threadpool(uploads.arrived, db, caller, upload_id)
+        except video_service.NotFound:  # taken back while it was arriving: keep nothing
+            await run_in_threadpool(uploads.path_of(upload_id).unlink, True)
+            raise
+    except UPLOAD_ERRORS as error:
+        raise _upload_error(error) from None
+    await run_in_threadpool(db.commit)
+    return await run_in_threadpool(_upload, done)
+
+
+@router.delete("/video/uploads/{upload_id}", status_code=http_status.HTTP_204_NO_CONTENT, response_model=None)
+def remove_upload(upload_id: uuid.UUID, db: Session = Depends(get_db),
+                  caller: Caller = Depends(require_uploading)) -> None:
+    """Take a video back: the file, its analysis, and the numbers it gave named players."""
+    try:
+        file = uploads.remove(db, caller, upload_id)
+    except UPLOAD_ERRORS as error:
+        raise _upload_error(error) from None
+    db.commit()
+    if file is not None:
+        file.unlink(missing_ok=True)
 
 
 @router.get("/video/{video_id}", response_model=VideoDetailOut)
@@ -285,7 +432,7 @@ def player_clips(player_id: uuid.UUID, db: Session = Depends(get_db),
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(error)) from None
     return [
         PlayerClipOut(
-            video_id=str(v.id), title=v.title, source=v.source, played_on=row["played_on"],
+            video_id=str(v.id), can_open=row["can_open"], title=v.title, source=v.source, played_on=row["played_on"],
             duration_seconds=v.duration_seconds, **_pitch(v.report), fields=_fields(v.player_schema_ref),
             player=VideoPlayerOut(**row["track"]),
             accuracy=AccuracyOut(**v.report["accuracy"]) if v.report.get("accuracy") else None,

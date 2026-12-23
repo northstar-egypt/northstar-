@@ -261,3 +261,7 @@ Thumbs.db
 # data/pipelines/synthetic/config.py, so it is regenerated rather than committed:
 #     python -m data.pipelines.synthetic.generate
 data/pipelines/synthetic/out/
+
+# Match footage is real people: it stays outside the repository (VIDEO_DIR)
+*.mp4
+*.mov
