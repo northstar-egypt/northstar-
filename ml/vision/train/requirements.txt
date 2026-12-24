@@ -1,0 +1,10 @@
+# Only for training the ball model (ml/vision/train). Not needed by the app or CI.
+# Keep it in its own environment, outside the repo.
+# With an NVIDIA card, install PyTorch first with the command from https://pytorch.org/get-started,
+# then this file. Without one, the plain install below works on any processor, only slower.
+torch>=2.6,<3
+onnx>=1.17
+onnxruntime>=1.18
+opencv-python-headless>=4.10
+scipy>=1.11
+numpy>=1.26
