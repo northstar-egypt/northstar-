@@ -136,6 +136,20 @@ def _describe(tables: dict[str, list[dict]]) -> dict[str, dict]:
     return out
 
 
+# A cell that starts with one of these is read as a formula by Excel, LibreOffice and Google
+# Sheets. Names come from the database, and some were typed by people outside the team (a
+# self-submitted profile, a club name in an import), so `=HYPERLINK(...)` as a name would run
+# when the reviewer opens pairs.csv. Tab and carriage return are on the list because some
+# spreadsheet programs skip them and read the formula after.
+FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def spreadsheet_safe(value: str) -> str:
+    """The value as a spreadsheet shows it as text: a leading apostrophe when it could start a
+    formula. The apostrophe is visible in the file, and the reviewer still reads the full name."""
+    return "'" + value if value.startswith(FORMULA_START) else value
+
+
 COLUMNS = ["pair_id", "same_person", "notes"] + [
     f"{side}_{f}" for side in ("a", "b")
     for f in ("name", "known_as", "born", "nationality", "position", "source", "clubs", "seasons")
@@ -176,7 +190,7 @@ def sample(tables: dict[str, list[dict]], out_dir: Path, per_stratum: int = PER_
             row = {"pair_id": _pair_id(a, b), "same_person": "", "notes": ""}
             for side, pid in (("a", a), ("b", b)):
                 for f_, v in who[pid].items():
-                    row[f"{side}_{f_}"] = v
+                    row[f"{side}_{f_}"] = spreadsheet_safe(v)
             w.writerow(row)
     meta = {
         "created": date.today().isoformat(), "seed": seed, "per_stratum": per_stratum,
