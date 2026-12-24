@@ -312,7 +312,7 @@ Blank cells were not measured. "All three" pools the passes (20 of 45 matched fo
   against 81% for the nearest box, too small to matter. Reaching 0.8 on all passes would need a
   pass-spotting model trained on full matches (about 10,000 labelled passes exist; the videos are
   about 3.5 GB per half), which was not started.
-- TODO: the fine-tuning scripts are not in the repo yet; only the trained model is published.
+- To train or grade the ball model yourself: `ml/vision/train/README.md`.
 
 ## Speed
 
