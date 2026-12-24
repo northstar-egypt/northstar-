@@ -68,18 +68,27 @@ class MeasurementBatchIn(CamelModel):
     acknowledge_warnings: bool = False
 
 
+# Letters of the Hangul script that draw nothing: a filler takes the place of a missing
+# letter in old encodings. They are category Lo, like real letters, so they are named here.
+_BLANK_LETTERS = frozenset("\u115f\u1160\u3164\uffa0")
+
+
 def visible_length(value: str) -> int:
-    """How many characters of `value` a person can see. Spaces, and format characters such as
-    a zero-width space (U+200B) or a right-to-left mark (U+200F), take no room: a name made of
-    nothing else looks empty on screen. Arabic text uses such marks inside real names, so they
-    are not removed, only left out of the count. Found by the import fuzzing
-    (docs/threat-model.md, "Import fuzzing"): a guardian named with one zero-width space
-    satisfied the consent rule for a minor."""
-    return sum(1 for c in value if unicodedata.category(c)[0] not in ("C", "Z"))
+    """How many letters and digits `value` holds: what a person can read as a name. Spaces,
+    format characters (a zero-width space U+200B, a right-to-left mark U+200F), blank symbols
+    (the Braille blank U+2800), marks with no letter (a variation selector, U+034F) and the
+    Hangul fillers draw nothing, so a name made of them looks empty on screen. Marks and
+    format characters are left in a name that has letters, because Arabic text uses them;
+    they are only not counted. Found by the import fuzzing (docs/threat-model.md, "Import
+    fuzzing"): a guardian named with one zero-width space satisfied the consent rule for a
+    minor."""
+    return sum(
+        1 for c in value if unicodedata.category(c)[0] in ("L", "N") and c not in _BLANK_LETTERS
+    )
 
 
 def _named(value: str | None) -> str | None:
-    """A guardian's name with its spaces tidied, or None when nothing in it can be seen."""
+    """A name with its spaces tidied, or None when it holds no letter or digit."""
     if value is None:
         return None
     value = " ".join(value.split())
@@ -122,6 +131,13 @@ class PlayerCreateIn(CamelModel):
     # player screen always sends one, and doing it in one request means a failed measurement
     # cannot leave behind a player the coach was told was not saved.
     measurements: MeasurementBatchIn | None = None
+
+    @field_validator("known_as")
+    @classmethod
+    def _known_as(cls, value: str | None) -> str | None:
+        # Shown in place of the full name where it is set (`known_as or full_name`), so an
+        # invisible one would show the player with a blank name. As in submissions.
+        return _named(value)
 
     @field_validator("full_name")
     @classmethod

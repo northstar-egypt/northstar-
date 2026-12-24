@@ -374,8 +374,8 @@ meant a refused file saved nothing. Four things did not.
 #### Finding 7: An invisible name counted as a name, including a minor's guardian
 
 - **Steps to reproduce**: add a minor, by hand or by import, with the guardian's name set to a
-  zero-width space (`\u200b`) or two right-to-left marks. Or submit a diaspora player whose name
-  or club is only zero-width spaces.
+  zero-width space (`\u200b`), two right-to-left marks, or a Hangul filler (`\u3164`). Or submit
+  a diaspora player whose name or club is only zero-width spaces.
 - **What happened**: a name was checked only for spaces, so these were accepted. For a minor,
   that met the rule that a named guardian signs the consent form, with no name a person could
   read. A player or submission could also be saved with a name that looks empty.
@@ -383,10 +383,15 @@ meant a refused file saved nothing. Four things did not.
   consent safeguard this project treats as first class. It needs a coach's account, and the
   record shows who added the child.
 - **Severity**: medium.
-- **Fix**: `visible_length` in `apps/api/app/schemas/writes.py` counts only characters a person
-  can see. A guardian's name with none is treated as no name, and a player's name needs two.
-  Diaspora submissions use the same count (`apps/api/app/schemas/submissions.py`). The marks are
-  not removed from a name that has letters, because Arabic text uses them.
+- **Fix**: `visible_length` in `apps/api/app/schemas/writes.py` counts only letters and digits
+  (Unicode categories L and N), leaving out the four Hangul fillers, which are letters that draw
+  nothing. So spaces, format characters, the Braille blank (U+2800), a variation selector and
+  marks with no letter count for nothing. A guardian's name or a `known_as` with no letter is
+  treated as none, and a player's name needs two. Diaspora submissions use the same count
+  (`apps/api/app/schemas/submissions.py`). Marks are not removed from a name that has letters,
+  because Arabic text uses them. The first version counted every character outside the space
+  and format categories; review found that the Hangul filler, the Braille blank and a lone
+  mark still passed, and that `known_as` was not checked when a player is added.
 
 #### Accepted
 

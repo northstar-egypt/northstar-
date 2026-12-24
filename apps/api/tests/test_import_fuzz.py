@@ -162,6 +162,13 @@ REJECTED_ROWS = {
     # child was added without the consent rule being met.
     "a minor whose guardian is a zero-width space": _row(guardian="\u200b"),
     "a minor whose guardian is right-to-left marks": _row(guardian="\u200f\u200f"),
+    # Found in review: blank characters outside the space and format categories.
+    "a minor whose guardian is a Hangul filler": _row(guardian="\u3164"),
+    "a minor whose guardian is a Braille blank": _row(guardian="\u2800"),
+    "a minor whose guardian is a variation selector": _row(guardian="\ufe0f"),
+    "a name of Hangul fillers only": _row(name="\u115f\u1160\uffa0"),
+    "a name of Braille blanks only": _row(name="\u2800\u2800\u2800"),
+    "a name of marks with no letter": _row(name="\u034f\u0301\u0301"),
 }
 
 
@@ -364,7 +371,11 @@ def test_a_date_of_birth_in_year_0_is_refused_not_a_500(client, auth, world):
     assert response.status_code == 422, response.text
 
 
-@pytest.mark.parametrize("guardian", ["\u200b", "\u200f\u200f", " \u200d "])
+BLANKS = ["\u200b", "\u200f\u200f", " \u200d ", "\u3164", "\u115f", "\u1160", "\uffa0", "\u2800",
+          "\ufe0f", "\u034f", "\u0301\u0301"]
+
+
+@pytest.mark.parametrize("guardian", BLANKS)
 def test_a_minor_with_an_invisible_guardian_name_is_refused(client, auth, world, db, guardian):
     from app.models.player import Player
 
@@ -376,18 +387,46 @@ def test_a_minor_with_an_invisible_guardian_name_is_refused(client, auth, world,
     assert db.query(Player).count() == before
 
 
+@pytest.mark.parametrize("blank", BLANKS)
+def test_a_new_player_named_with_blank_characters_is_refused(client, auth, world, blank):
+    body = json.dumps(_new_player(fullName=blank + blank)).encode()
+    response = client.post("/players", content=body, headers={**auth("coach_a"), "Content-Type": "application/json"})
+    assert response.status_code == 422, response.text
+
+
+@pytest.mark.parametrize("blank", BLANKS)
+def test_an_invisible_known_as_is_saved_as_none(client, auth, world, db, blank):
+    """Found in review. Screens show `known_as or full_name`, so an invisible one showed the
+    player with a blank name."""
+    from app.models.player import Player
+
+    body = json.dumps(_new_player(knownAs=blank)).encode()
+    response = client.post("/players", content=body, headers={**auth("coach_a"), "Content-Type": "application/json"})
+    assert response.status_code == 201, response.text
+    assert response.json()["player"]["knownAs"] is None
+    assert db.get(Player, response.json()["player"]["id"]).known_as is None
+
+
+def test_a_known_as_with_letters_is_kept(client, auth, world):
+    body = json.dumps(_new_player(knownAs="\u200fأبو تريكة\u200f")).encode()
+    response = client.post("/players", content=body, headers={**auth("coach_a"), "Content-Type": "application/json"})
+    assert response.status_code == 201, response.text
+    assert response.json()["player"]["knownAs"] == "\u200fأبو تريكة\u200f"
+
+
 def test_an_arabic_guardian_name_with_marks_is_still_a_name(client, auth, world):
     body = json.dumps(_new_player(consent={"signed": True, "guardianName": "\u200fهدى\u200f"})).encode()
     response = client.post("/players", content=body, headers={**auth("coach_a"), "Content-Type": "application/json"})
     assert response.status_code == 201, response.text
 
 
+@pytest.mark.parametrize("blank", ["\u200b", "\u3164", "\u2800"])
 @pytest.mark.parametrize("field", ["fullName", "clubName"])
-def test_a_submission_with_an_invisible_name_is_refused(client, auth, world, field):
+def test_a_submission_with_an_invisible_name_is_refused(client, auth, world, field, blank):
     """Found here: a diaspora submission named with zero-width spaces only was saved."""
     from tests.test_submissions import _payload
 
-    body = json.dumps(_payload(**{field: "\u200b\u200b\u200b"})).encode()
+    body = json.dumps(_payload(**{field: blank * 3})).encode()
     response = client.post("/submissions", content=body, headers={**auth("scout"), "Content-Type": "application/json"})
     assert response.status_code == 422, response.text
     assert "empty" in response.text
