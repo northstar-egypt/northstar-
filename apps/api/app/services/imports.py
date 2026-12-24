@@ -24,6 +24,8 @@ This is the most likely route for real data about real children to enter the sys
 - Limits: `MAX_CHARS` and `MAX_ROWS`. A cell that starts like a spreadsheet formula (= + @, or
   - followed by a letter) is refused, because a name like that, exported to Excel later, would
   run as a formula on a staff member's machine.
+- A file not saved as UTF-8 is refused as a whole, because its names would arrive as
+  replacement characters and could not be recovered (docs/threat-model.md, "Import fuzzing").
 - One audit record for the import (who, which organization, how many rows of each kind), plus
   the usual player.create and consent.grant records for each player it creates.
 """
@@ -119,6 +121,17 @@ def _read(
     text = text.lstrip("﻿")
     if not text.strip():
         return ["The file is empty."], []
+    if "\ufffd" in text:
+        # The browser reads the file as UTF-8 (`file.text()`). A file saved in another encoding,
+        # such as Excel's "CSV" on an Arabic Windows (Windows-1256), arrives with every Arabic
+        # letter replaced by U+FFFD, the replacement character, and would be saved as names made
+        # of nothing else. The names cannot be recovered from that, so the whole file is refused.
+        line = next(n for n, part in enumerate(text.splitlines(), start=1) if "\ufffd" in part)
+        return [
+            f"Line {line} holds characters that could not be read: the file is not saved as "
+            f"UTF-8. In Excel, use Save As and choose \"CSV UTF-8 (Comma delimited)\", then "
+            f"upload it again."
+        ], []
     first = text.splitlines()[0]
     # Excel writes ; instead of , where the decimal separator is a comma.
     delimiter = ";" if first.count(";") > first.count(",") else ","

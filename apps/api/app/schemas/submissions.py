@@ -8,14 +8,15 @@ from datetime import date, datetime
 from pydantic import Field, field_validator
 
 from app.schemas.core import CamelModel
-from app.schemas.writes import SignupConsentIn
+from app.schemas.writes import SignupConsentIn, visible_length
 
 
 def _clean(value: str | None) -> str | None:
+    """Spaces tidied, and None when nothing in it can be seen (`writes.visible_length`)."""
     if value is None:
         return None
     value = " ".join(value.split())
-    return value or None
+    return value if visible_length(value) else None
 
 
 class SubmittedSeasonIn(CamelModel):

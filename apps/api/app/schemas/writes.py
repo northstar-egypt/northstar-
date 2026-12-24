@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 import uuid
 from datetime import date
 
@@ -67,6 +68,24 @@ class MeasurementBatchIn(CamelModel):
     acknowledge_warnings: bool = False
 
 
+def visible_length(value: str) -> int:
+    """How many characters of `value` a person can see. Spaces, and format characters such as
+    a zero-width space (U+200B) or a right-to-left mark (U+200F), take no room: a name made of
+    nothing else looks empty on screen. Arabic text uses such marks inside real names, so they
+    are not removed, only left out of the count. Found by the import fuzzing
+    (docs/threat-model.md, "Import fuzzing"): a guardian named with one zero-width space
+    satisfied the consent rule for a minor."""
+    return sum(1 for c in value if unicodedata.category(c)[0] not in ("C", "Z"))
+
+
+def _named(value: str | None) -> str | None:
+    """A guardian's name with its spaces tidied, or None when nothing in it can be seen."""
+    if value is None:
+        return None
+    value = " ".join(value.split())
+    return value if visible_length(value) else None
+
+
 class SignupConsentIn(CamelModel):
     """The sign-up consent form: one signature covering storage, analytics and scouting.
 
@@ -82,10 +101,7 @@ class SignupConsentIn(CamelModel):
     @field_validator("guardian_name")
     @classmethod
     def _guardian(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        value = " ".join(value.split())
-        return value or None
+        return _named(value)
 
 
 class PlayerCreateIn(CamelModel):
@@ -111,7 +127,7 @@ class PlayerCreateIn(CamelModel):
     @classmethod
     def _name(cls, value: str) -> str:
         value = " ".join(value.split())
-        if len(value) < 2:
+        if visible_length(value) < 2:
             raise ValueError("must be at least two characters")
         return value
 
@@ -192,10 +208,7 @@ class ConsentWithdrawalIn(CamelModel):
     @field_validator("guardian_name")
     @classmethod
     def _guardian(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        value = " ".join(value.split())
-        return value or None
+        return _named(value)
 
 
 class ConsentWithdrawnOut(CamelModel):

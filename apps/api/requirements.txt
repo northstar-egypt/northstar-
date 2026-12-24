@@ -7,7 +7,9 @@ uvicorn[standard]==0.32.*
 sqlalchemy==2.0.*
 alembic==1.14.*
 psycopg[binary]==3.2.*        # PostgreSQL driver (psycopg 3)
-pydantic==2.9.*
+# At least 2.10: 2.9 raises a plain ValueError, not a validation error, on a date in year 0
+# ("0000-01-01"), and the API answered 500 (docs/threat-model.md, "Import fuzzing").
+pydantic==2.10.*
 pydantic-settings==2.6.*      # env-driven config
 python-dotenv==1.2.*
 
