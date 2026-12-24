@@ -331,6 +331,104 @@ Scanned on a local copy of main at `379e7b5`. Only the copy was tested.
 see that. Pinned versions and the lockfile limit what changes without a review. The
 optional video environment is scanned, but nothing installs it automatically.
 
+## Import fuzzing
+
+Malformed files against the two bulk imports, `POST /players/import` and `POST /results/import`
+with their previews (team plan, task 3.6), on a local copy. These two routes take a whole
+spreadsheet from a person, so they see whatever Excel, a phone or a broken export makes. The
+bar: every file is answered cleanly (a 200 with every row's verdict, or a 422 that says why,
+never a 500), and nothing is half written (what the database gains is exactly what the answer
+says was saved, and a file refused as a whole saves nothing).
+
+About 80 files were tried: other encodings (UTF-16, Windows-1256, Latin-1 mojibake, a byte
+order mark, NUL characters, lone surrogates), huge input (a 900,000 character cell, 5,000
+extra cells, 501 rows, 20,000 games in one cell, a 50,000 digit score), broken quotes and line
+ends, and Arabic edge cases (right-to-left marks, tatweel, diacritics, zero-width characters,
+Arabic-Indic digits, the Arabic comma). They are kept as tests in
+`apps/api/tests/test_import_fuzz.py`, and the 22 marked "found here" fail without the fixes
+below. They continue the numbering of "Hardening request input".
+
+Most of it already held: the NUL guard (finding 2), the formula check, the size and row limits,
+and the row checks refused each bad file or row with a reason, and the import's one transaction
+meant a refused file saved nothing. Four things did not.
+
+#### Finding 4: Half of a character (a lone surrogate) answered 500
+
+- **Steps to reproduce**: send a JSON body with a lone surrogate, the escape `\udcff` or the raw
+  bytes `ED B3 BF`, in any text. For example, without signing in, `POST /auth/login` with the
+  email `a\udcff@x.eg`, or a player import with that in a name.
+- **What happened**: Python reads it as a string, but cannot write it as UTF-8, so the API
+  answered 500 when it wrote the text to the database or back in its answer: both imports and
+  their previews, adding a player, and sign-in.
+- **What an attacker gains**: the same as finding 2. No data, but server errors at will, signed
+  in or not.
+- **Severity**: low.
+- **Fix**: `apps/api/app/request_guards.py` refuses a lone surrogate in a body with 422, next to
+  the NUL check, on every route. A whole character written as two halves (an emoji is
+  `\ud83c\udfc6`) is let through. Query strings and paths are decoded with replacement
+  characters and cannot carry one.
+
+#### Finding 5: A date in year 0 answered 500
+
+- **Steps to reproduce**: a player import with the date of birth `0000-01-01`, or
+  `POST /players` with it.
+- **What happened**: pydantic 2.9 raised a plain `ValueError` for year 0 instead of a validation
+  error, so neither the import's row check nor FastAPI's request check caught it.
+- **Severity**: low.
+- **Fix**: pydantic 2.10 (`apps/api/requirements.txt`), the first release that answers a
+  validation error for it. The full API suite gave the same result on 2.9.2 and 2.10.6: 1391
+  passed, 5 skipped, 7 warnings.
+
+#### Finding 6: A file saved in another encoding was imported with unreadable names
+
+- **Steps to reproduce**: save a players file from Excel as plain "CSV" on Windows set to Arabic,
+  which writes Windows-1256, and import it.
+- **What happened**: the browser reads the file as UTF-8 (`file.text()`), so every Arabic letter
+  arrived as U+FFFD, the replacement character. The import accepted the rows and saved players
+  named with nothing but U+FFFD, and the original names cannot be recovered from that.
+- **What an attacker gains**: nothing; this is a mistake anyone makes. But it writes wrong
+  records about real children, which is exactly what the import must not do.
+- **Severity**: medium.
+- **Fix**: both imports refuse a file that holds U+FFFD as a whole (`_read` in
+  `apps/api/app/services/imports.py`), name the first such line, and say to save as "CSV UTF-8".
+  The page itself does not mention the encoding yet; that is a small follow-up for the import
+  screens.
+
+#### Finding 7: An invisible name counted as a name, including a minor's guardian
+
+- **Steps to reproduce**: add a minor, by hand or by import, with the guardian's name set to a
+  zero-width space (`\u200b`), two right-to-left marks, or a Hangul filler (`\u3164`). Or submit
+  a diaspora player whose name or club is only zero-width spaces.
+- **What happened**: a name was checked only for spaces, so these were accepted. For a minor,
+  that met the rule that a named guardian signs the consent form, with no name a person could
+  read. A player or submission could also be saved with a name that looks empty.
+- **What an attacker gains**: a coach could add a child without naming a guardian, which is the
+  consent safeguard this project treats as first class. It needs a coach's account, and the
+  record shows who added the child.
+- **Severity**: medium.
+- **Fix**: `visible_length` in `apps/api/app/schemas/writes.py` counts only letters and digits
+  (Unicode categories L and N), leaving out the four Hangul fillers, which are letters that draw
+  nothing. So spaces, format characters, the Braille blank (U+2800), a variation selector and
+  marks with no letter count for nothing. A guardian's name or a `known_as` with no letter is
+  treated as none, and a player's name needs two. Diaspora submissions use the same count
+  (`apps/api/app/schemas/submissions.py`). Marks are not removed from a name that has letters,
+  because Arabic text uses them. The first version counted every character outside the space
+  and format categories; review found that the Hangul filler, the Braille blank and a lone
+  mark still passed, and that `known_as` was not checked when a player is added.
+
+#### Accepted
+
+- **Mojibake that is still valid text**, such as `Ã˜Â£Ã˜Â­` (a UTF-8 file read as Latin-1
+  somewhere before it reached the browser), is imported as written. It is made of real letters,
+  and no check can tell it from a real name without guessing. The coach sees each name in the
+  preview before importing.
+- **Bidirectional control characters** (U+202A to U+202E, U+2066 to U+2069) in a name are kept.
+  They can make a name display in a misleading order, but Arabic and mixed text uses them
+  legitimately, and every name is shown as plain text, never as a link or a command.
+- **One row refused, the rest saved** is how both imports are designed, not a half write: the
+  preview lists every row's verdict first, the import saves the ready rows in one transaction
+  and lists the rejected ones to fix and upload again.
+
 ## Withdrawn analytics consent
 
 A guardian signs one form at sign-up and can withdraw any part of it later. Analytics consent
