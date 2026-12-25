@@ -23,6 +23,8 @@
 
 import { inEnglish, withEnglishNames } from "@/lib/english-names";
 import type {
+  ClubChoices,
+  ClubHome,
   CaseList,
   CaseVerdict,
   PlayerCase,
@@ -319,6 +321,15 @@ export async function removeFromShortlist(playerId: string): Promise<void> {
 
 export async function getGapOptions(): Promise<GapOptions> {
   return request<GapOptions>("/gaps");
+}
+
+/** The league clubs the caller may open: a coach's own (or none), or all of them. */
+export async function getClubs(): Promise<ClubChoices> {
+  return request<ClubChoices>("/clubs");
+}
+
+export async function getClubHome(clubId: string): Promise<ClubHome> {
+  return request<ClubHome>(`/clubs/${encodeURIComponent(clubId)}`);
 }
 
 export async function getClubGaps(clubId: string, season?: string | null): Promise<ClubGaps> {

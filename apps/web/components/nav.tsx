@@ -28,6 +28,7 @@ const LINKS: MenuLink[] = [
   { href: "/me", label: "Home", icon: "home" },
   { href: "/dashboard", label: "Home", icon: "home" },
   { href: "/oversight", label: "Home", icon: "home" },
+  { href: "/club", label: "Clubs", icon: "club" },
   { href: "/search", label: "Search", icon: "find" },
   { href: "/integrity", label: "Integrity", icon: "integrity" },
   { href: "/gaps", label: "Team gaps", icon: "gaps" },
@@ -57,6 +58,8 @@ export function Nav() {
           ...SCOUT_STEPS.map((s, i) => ({ href: s.href, label: s.label, icon: s.label.toLowerCase(), step: i + 1 })),
         ]
       : LINKS.filter((l) => {
+          // A coach opens their club from their own home, which knows whether it is in the league.
+          if (l.href === "/club" && user.role === "coach") return false;
           const allowed = ROUTE_ROLES[l.href];
           return !allowed || allowed.includes(user.role);
         });

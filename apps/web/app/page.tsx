@@ -120,7 +120,7 @@ export default function Home() {
 
       <footer className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-10 gap-y-4 px-4 py-10 text-slate-400 sm:px-8">
         <p className="max-w-xl">
-          A graduation project. Youth players are made up. Professional data: FootyStats and StatsBomb test sources.
+          A graduation project. Youth players and clubs marked (demo) are made up. Egyptian league: Wikipedia (CC BY-SA) and TheSportsDB. Other leagues: FootyStats and StatsBomb test sources.
         </p>
         <Link href="/story" className="text-brand-300">The ones worth waiting for</Link>
       </footer>

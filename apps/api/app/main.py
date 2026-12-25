@@ -17,6 +17,7 @@ from app.routers import (
     assistant,
     auth,
     gaps,
+    club_home,
     insights,
     cases,
     comparison,
@@ -77,6 +78,7 @@ app.include_router(assistant.router)
 app.include_router(events.router)
 app.include_router(analysis.router)
 app.include_router(gaps.router)
+app.include_router(club_home.router)
 app.include_router(insights.router)
 app.include_router(video.router)
 app.include_router(scout.router)
