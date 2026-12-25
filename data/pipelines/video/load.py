@@ -14,6 +14,10 @@ It can be run again: the row with the same source and external id is replaced. T
 gave its tracked players go with it, because a new analysis numbers its tracks differently and an
 old name could land on the wrong player. How many went is printed.
 
+With `--video` and `--video-dir` (the API's VIDEO_DIR) the clip's own video is copied beside the other
+videos, so the screen can play it. It has to start where the analysis starts and be an H.264 MP4, which
+every browser plays. The report needs a `view` block for that (stats.py --frame-size).
+
 Reports from outside footage (SoccerTrack) stay on your machine and in your local database. They
 are never committed (CLAUDE.md, "No real player data in this repo").
 """
@@ -22,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -34,7 +39,7 @@ from sqlalchemy.orm import Session  # noqa: E402
 
 from app import sports  # noqa: E402
 from app.models.video_analysis import VideoAnalysis  # noqa: E402
-from app.services.video import remove_clip  # noqa: E402
+from app.services.video import file_name, remove_clip  # noqa: E402
 
 PLAYER_SCHEMA = "football.video_player.v1"
 TEAM_SCHEMA = "football.video_team.v1"
@@ -54,6 +59,33 @@ def problems(report: dict) -> list[str]:
     if "named" in report:
         found.append("the report already names players: names are given in the app, never loaded")
     found += ball_problems(report)
+    found += replay_problems(report)
+    view = report.get("view")
+    if view is not None and len(view.get("pixels", [])) != view["x"][2] * view["y"][2]:
+        found.append("view: the grid of the picture is not the size it says")
+    return found
+
+
+def replay_problems(report: dict) -> list[str]:
+    """The optional replay block (ml/vision/moments.py): a real step, teams that exist, and
+    positions on or just off the pitch."""
+    replay = report.get("replay")
+    if replay is None:
+        return []
+    step = replay.get("step")
+    if not isinstance(step, (int, float)) or not 0 < step <= 1:
+        return ["replay: the step is not a time between 0 and 1 second"]
+    found: list[str] = []
+    teams = {t.get("team") for t in report.get("teams", [])}
+    pitch = report.get("pitch", {})
+    length, width = pitch.get("length", 105.0) + 10, pitch.get("width", 68.0) + 10
+    for t in replay.get("tracks", []):
+        if t.get("team") not in teams:
+            found.append(f"replay: track {t.get('track')}: team {t.get('team')} is not in the report")
+        if t.get("start", -1) < 0:
+            found.append(f"replay: track {t.get('track')} starts before the clip")
+        if any(p is not None and not (-10 <= p[0] <= length and -10 <= p[1] <= width) for p in t.get("xy", [])):
+            found.append(f"replay: track {t.get('track')} leaves the pitch")
     return found
 
 
@@ -112,7 +144,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--start-seconds", type=float, default=0.0)
     parser.add_argument("--match-id", default=None)
     parser.add_argument("--database-url", required=True)
+    parser.add_argument("--video", type=Path, default=None, help="this clip's own video, to play on the screen")
+    parser.add_argument("--video-dir", type=Path, default=None, help="the API's VIDEO_DIR, outside the repository")
     args = parser.parse_args(argv)
+    if args.video and not (args.video_dir and args.video.is_file()):
+        parser.error("--video needs a file that exists, and --video-dir")
+    if args.video_dir and args.video_dir.resolve().is_relative_to(REPO):
+        parser.error("--video-dir is inside the repository: videos never go there")
     report = json.loads(args.report.read_text(encoding="utf-8"))
     found = problems(report)
     if found:
@@ -125,6 +163,12 @@ def main(argv: list[str] | None = None) -> int:
         db.add(row(report, title=args.title, source=args.source, external_id=args.external_id,
                    start_seconds=args.start_seconds, match_id=args.match_id))
         db.commit()
+    if args.video:
+        to = args.video_dir / file_name(args.source, args.external_id)
+        to.parent.mkdir(parents=True, exist_ok=True)
+        if not (to.exists() and to.samefile(args.video)):
+            shutil.copyfile(args.video, to)
+        print(f"video: {to}")
     print(f"written: {args.title} ({len(report['players'])} players, {len(report['teams'])} teams)")
     if unnamed:
         print(f"{unnamed} named player(s) have to be named again on the new analysis")

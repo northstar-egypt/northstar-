@@ -344,6 +344,31 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "player_self": "forbidden",
         "admin": "forbidden",
     },
+    ("GET", "/video/{video_id}/replay"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    # The matrix's clip has no file, so whoever is allowed in gets a 404. Playing it: test_video.py.
+    ("GET", "/video/{video_id}/file"): {
+        "signed_out": "unauth",
+        "coach_a": "not_found",
+        "scout": "not_found",
+        "federation": "not_found",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/video/{video_id}/moment"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
     # Sending a match video: an academy's coach, and only their academy sees it.
     ("GET", "/video/uploads"): {
         "signed_out": "unauth",
@@ -770,13 +795,13 @@ def _records_for(method: str, path: str, client, auth, db, world) -> dict[str, s
     if "{video_id}" in path:
         # One analysed clip, its report built the way the video tests build it.
         from app.models.video_analysis import VideoAnalysis
-        from tests.test_video import _report
+        from tests.test_video import _replay, _report
 
         clip = VideoAnalysis(
             sport="football", title="Matrix invented clip", start_seconds=0.0,
             duration_seconds=60.0, player_schema_ref="football.video_player.v1",
-            team_schema_ref="football.video_team.v1", report=_report(), source="test",
-            external_id=str(uuid.uuid4()),
+            team_schema_ref="football.video_team.v1", report={**_report(), "replay": _replay()},
+            source="test", external_id=str(uuid.uuid4()),
         )
         db.add(clip)
         db.flush()
@@ -837,6 +862,10 @@ def _request_kwargs(method: str, path: str, world: dict[str, Any]) -> dict[str, 
         return {"params": {"players": f"{adult_id},{world['players']['minor_ok_a'].id}"}}
     if key in {("GET", "/explore/scatter"), ("GET", "/explore/leaders")}:
         return {"params": {"sport": "football"}}
+    if path == "/video/{video_id}/moment":
+        from tests.test_video import PASS
+
+        return {"params": dict(pair.split("=") for pair in PASS.split("&"))}
     if key == ("POST", "/assistant"):
         return {"json": {"question": "who are the best strikers under 16"}}
     if key == ("POST", "/events"):

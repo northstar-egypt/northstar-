@@ -19,6 +19,8 @@ The report (`video_analysis.report`, JSON):
 | `step_seconds` | time between analysed frames |
 | `players` | tracks seen at least 30 s: `track`, `team`, `role` (player or keeper), `metrics` (`football.video_player.v1`), `mean_xy`, `heatmap` |
 | `teams` | `team`, `own_goal_x`, `metrics` (`football.video_team.v1`), `timeline` (shape once a second), `heatmap` of its outfield players |
+| `replay` | every tracked player over time: `step` (seconds between samples) and `tracks` (`track`, `team`, `role`, `start` sample, `xy` in metres, null where not seen). About 90 KB a minute. The screen's pitch replay and `ml/vision/moments.py` use it; a report without one has no "What opened them up?" section |
+| `view` | optional (`stats.py --frame-size`): the pixel of a grid of points on the grass, so the screen can draw rings and paths on the video itself |
 | `accuracy` | optional: scores against hand-drawn boxes for this clip (`--truth`) |
 | `ball` | optional (`--ball`, from `ml/vision/ball.py`): `path` (seconds, x, y), each team's `possession` share, `passes`, and an `accuracy` block when graded against the match's annotated events |
 
@@ -27,6 +29,11 @@ a track, not a named person: identity can switch when players cross, so nothing 
 
 SoccerTrack reports are real footage (anonymised, CC BY 4.0) and stay on your machine and in
 your local database. Never commit them.
+
+To play the footage on the screen, add `--video clip.mp4 --video-dir ../northstar-video` when loading.
+The file is copied there as `clips/<source>-<external id>.mp4`. It has to start where the analysis
+starts and be an H.264 MP4 without a huge frame rate or size; a browser that cannot play a file shows
+the drawn pitch alone. A coach's upload is already there and needs nothing.
 
 Coaches say who a tracked player is in the app, never in the file: a report that arrives with a
 `named` block is refused. Loading a clip again replaces it and removes the names given on it, with

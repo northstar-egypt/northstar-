@@ -104,6 +104,115 @@ def test_a_clip_without_a_ball_block_has_none(client, auth, clip):
 
 
 # ---------------------------------------------------------------------------
+# The replay, and explaining a marked pass
+# ---------------------------------------------------------------------------
+
+
+def _replay() -> dict:
+    """Ten seconds at 5 samples a second: a runner (team 0) going up the pitch at 7 m/s, a defender
+    (team 1) 2 m beside them at 4 m/s, and the passer (team 0) with a second defender 5 m away."""
+    def line(x, y, v):
+        return [[round(x + v * i / 5, 1), y] for i in range(51)]
+
+    def track(n, team, xy):
+        return {"track": n, "team": team, "role": "player", "start": 0, "xy": xy}
+
+    return {"step": 0.2, "tracks": [track(1, 0, line(20.0, 30.0, 7.0)), track(2, 1, line(20.0, 32.0, 4.0)),
+                                    track(3, 1, line(15.0, 10.0, 0.0)), track(4, 0, line(10.0, 10.0, 0.0))]}
+
+
+PASS = "passer=4&receiver=1&kick=2&arrive=4"
+
+
+def test_a_marked_pass_is_explained(client, auth, clip, db):
+    clip.report = {**_report(), "replay": _replay()}
+    db.flush()
+    assert client.get(f"/video/{clip.id}", headers=auth("coach_a")).json()["hasReplay"] is True
+    body = client.get(f"/video/{clip.id}/moment?{PASS}", headers=auth("coach_a")).json()
+    assert body["pressure"] == {"track": 3, "metres": 5.0, "free": True}
+    assert body["pace"]["track"] == 1 and body["pace"]["defender"] == 2 and body["pace"]["faster"] is True
+    assert body["pace"]["kmh"] == pytest.approx(25.2, abs=0.4)
+    assert body["pace"]["defenderKmh"] == pytest.approx(14.4, abs=0.4)
+
+
+def test_the_replay_comes_in_the_part_asked_for(client, auth, clip, db):
+    clip.report = {**_report(), "replay": _replay()}
+    db.flush()
+    body = client.get(f"/video/{clip.id}/replay?start=4&seconds=2", headers=auth("scout")).json()
+    assert body["tracks"][0]["start"] == 20 and len(body["tracks"][0]["xy"]) == 11
+    assert 0 < body["grade"]["pressureAgrees"] <= 1
+    assert client.get(f"/video/{clip.id}/replay?seconds=9999", headers=auth("scout")).status_code == 422
+
+
+def test_a_moment_that_is_not_a_pass_or_has_no_replay_is_refused(client, auth, clip, db):
+    assert client.get(f"/video/{clip.id}", headers=auth("scout")).json()["hasReplay"] is False
+    assert client.get(f"/video/{clip.id}/moment?{PASS}", headers=auth("scout")).status_code == 404
+    clip.report = {**_report(), "replay": _replay()}
+    db.flush()
+    backwards, to_the_other_team, to_nobody = (PASS.replace(*change) for change in (
+        ("arrive=4", "arrive=1"), ("receiver=1", "receiver=2"), ("receiver=1", "receiver=99")))
+    for wrong in (backwards, to_the_other_team, to_nobody):
+        assert client.get(f"/video/{clip.id}/moment?{wrong}", headers=auth("scout")).status_code == 422
+
+
+VIEW = {"frame": [4096, 1080], "x": [0.0, 105.0, 2], "y": [0.0, 68.0, 2],
+        "pixels": [[0.0, 0.0], [4096.0, 0.0], None, [4096.0, 1080.0]]}
+
+
+@pytest.fixture
+def video_file(clip, db, tmp_path, monkeypatch):
+    from app.config import get_settings
+    from app.services.video import file_name
+
+    monkeypatch.setenv("VIDEO_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    clip.report = {**_report(), "replay": _replay(), "view": VIEW}
+    db.flush()
+    path = tmp_path / file_name(clip.source, clip.external_id)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(bytes(range(200)))
+    yield path
+    monkeypatch.undo()
+    get_settings.cache_clear()
+
+
+def test_the_video_plays_in_parts_with_where_the_grass_is(client, auth, clip, video_file):
+    assert client.get(f"/video/{clip.id}", headers=auth("coach_a")).json()["hasVideo"] is True
+    part = client.get(f"/video/{clip.id}/file", headers={**auth("coach_a"), "Range": "bytes=10-19"})
+    assert part.status_code == 206 and part.content == bytes(range(10, 20))
+    assert part.headers["content-type"] == "video/mp4" and "private" in part.headers["cache-control"]
+    view = client.get(f"/video/{clip.id}/replay", headers=auth("coach_a")).json()["view"]
+    assert view["frame"] == [4096, 1080] and view["pixels"][2] is None
+
+
+@pytest.mark.parametrize("who", ["player_self", "admin"])
+def test_the_video_is_closed_to_players_and_admins(client, auth, clip, video_file, who):
+    assert client.get(f"/video/{clip.id}/file", headers=auth(who)).status_code == 403
+
+
+def test_a_video_this_server_does_not_have_is_404(client, auth, clip, video_file):
+    video_file.unlink()
+    assert client.get(f"/video/{clip.id}", headers=auth("scout")).json()["hasVideo"] is False
+    assert client.get(f"/video/{clip.id}/file", headers=auth("scout")).status_code == 404
+
+
+def test_a_clips_file_name_cannot_leave_the_video_folder():
+    from app.services.video import file_name
+
+    assert file_name("test", "../../etc/passwd") == "clips/test-_etc_passwd.mp4"
+    assert file_name("academy_video", "../secret") is None and file_name("test", None) is None
+
+
+def test_another_academys_clip_keeps_its_replay_to_itself(client, auth, clip, db, world, video_file):
+    clip.report = {**_report(), "replay": _replay()}
+    clip.organization_id = world["orgs"]["b"].id
+    db.flush()
+    assert client.get(f"/video/{clip.id}/replay", headers=auth("coach_a")).status_code == 404
+    assert client.get(f"/video/{clip.id}/file", headers=auth("coach_a")).status_code == 404
+    assert client.get(f"/video/{clip.id}/moment?{PASS}", headers=auth("coach_a")).status_code == 404
+
+
+# ---------------------------------------------------------------------------
 # Naming a tracked player
 # ---------------------------------------------------------------------------
 

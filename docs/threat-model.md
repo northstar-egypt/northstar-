@@ -552,6 +552,9 @@ Known gaps:
 - **The worker decodes a file somebody else made**, with OpenCV's bundled FFmpeg, as the user who
   started it. A crafted video that exploits FFmpeg would run as that user. Run the worker in a
   container without network access before accepting videos from people we do not know.
+- A clip's video is played back (`GET /video/{id}/file`) to exactly the people who may open the clip,
+  with the same check. The file name comes from the clip's own row, cleaned of anything but letters,
+  digits and dashes, never from the request.
 - Videos are not encrypted on disk and are kept until a coach removes them.
 - A coach whose connection breaks, or an API that stops half way, can leave an upload that never
   arrives. It holds one of the five places until it is removed.

@@ -1466,6 +1466,51 @@ export interface VideoDetail {
   playedOn: string | null;
   /** Whether the caller may say who a tracked player is. */
   canName: boolean;
+  /** Whether the clip kept where its players were over time. */
+  hasReplay: boolean;
+  /** Whether the video itself can be played, and drawn on. */
+  hasVideo: boolean;
+}
+
+/** Where the grass is in the picture: the pixel of a grid of pitch points, x running fastest. */
+export interface VideoView {
+  frame: [number, number];
+  /** First metre, metres between points, how many. */
+  x: [number, number, number];
+  y: [number, number, number];
+  pixels: ([number, number] | null)[];
+}
+
+/** One track over part of a clip: `start` is the first sample's number from the clip's start. */
+export interface ReplayTrack {
+  track: number;
+  team: number;
+  role: "player" | "keeper";
+  start: number;
+  /** Pitch metres; null where the player was not seen. */
+  xy: ([number, number] | null)[];
+}
+
+export interface VideoReplay {
+  /** Seconds between samples. */
+  step: number;
+  view: VideoView | null;
+  tracks: ReplayTrack[];
+  /** How often each answer about a pass matched tracks made by hand. */
+  grade: { passes: number; pressureAgrees: number; paceAgrees: number; paceAnswered: number };
+}
+
+/** What the players around one marked pass were doing. Null where the tracks cannot say. */
+export interface VideoMoment {
+  pressure: { track: number; metres: number; free: boolean } | null;
+  pace: {
+    track: number;
+    kmh: number;
+    defender: number;
+    defenderKmh: number;
+    metresApart: number;
+    faster: boolean;
+  } | null;
 }
 
 /** A point of the pitch a coach marks on their video. x and y are shares of its length and width. */

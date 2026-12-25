@@ -17,14 +17,18 @@ A clip a coach uploaded belongs to their academy: for a coach of another one it 
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import date, timedelta
+from pathlib import Path
 
 from sqlalchemy import ColumnElement, delete, or_, select, true
 from sqlalchemy.orm import Session
 
 from app import sports
+from app.config import get_settings
 from app.models.audit_log import AuditLog
+from app.models.enums import PerformanceSource
 from app.models.match import Match
 from app.models.performance_entry import PerformanceEntry
 from app.models.player import Player
@@ -56,6 +60,26 @@ def find(db: Session, caller: Caller, video_id: uuid.UUID) -> VideoAnalysis:
     if clip is None:
         raise NotFound("No such video analysis.")
     return clip
+
+
+def file_name(source: str, external_id: str | None) -> str | None:
+    """Where a clip's video is, under VIDEO_DIR. An upload's file is named by the upload. Outside
+    footage is put in `clips` by the loader (data/pipelines/video/load.py --video)."""
+    if not external_id:
+        return None
+    if source == PerformanceSource.ACADEMY_VIDEO.value:
+        try:
+            return f"{uuid.UUID(external_id)}.mp4"
+        except ValueError:
+            return None
+    return "clips/" + re.sub(r"[^A-Za-z0-9-]+", "_", f"{source}-{external_id}") + ".mp4"
+
+
+def file_of(clip: VideoAnalysis) -> Path | None:
+    """The clip's video, or None when this server does not have it."""
+    root, name = get_settings().video_dir, file_name(clip.source, clip.external_id)
+    path = Path(root) / name if root and name else None
+    return path if path is not None and path.is_file() else None
 
 
 def remove_clip(db: Session, clip: VideoAnalysis) -> int:

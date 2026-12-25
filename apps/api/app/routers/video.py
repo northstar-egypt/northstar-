@@ -9,6 +9,11 @@ PUT and DELETE /video/{id}/tracks/{track}/player say which player a tracked pers
 that back: a coach, for their own academy's players. GET /players/{id}/video is the clips a player
 is named on (services/video.py).
 
+GET /video/{id}/file is the video itself, for a clip whose file is on this server, to whoever may
+open the clip. GET /video/{id}/replay is where every tracked player was over part of the clip, and
+GET /video/{id}/moment explains one pass a coach marked on it: how close the nearest defender
+was, and whether the receiver outran theirs (ml/vision/moments.py, graded by evaluate_moments.py).
+
 A coach sends their own match video with POST /video/uploads (what it is, and the pitch points they
 marked on it), then PUT /video/uploads/{id}/file (the file). GET /video/uploads is their academy's
 uploads and what one needs; DELETE takes one back with everything made from it
@@ -21,8 +26,9 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi import status as http_status
+from fastapi.responses import FileResponse
 from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -34,9 +40,12 @@ from app.deps import current_user
 from app.models.video_analysis import VideoAnalysis
 from app.models.video_upload import VideoUpload
 from app.schemas.core import CamelModel
+from app.services import forecast  # noqa: F401  (puts ml/ on the path)
 from app.services import video as video_service
 from app.services import video_upload as uploads
 from app.services.access import Caller
+
+from ml.vision import moments  # noqa: E402
 
 router = APIRouter(tags=["video"])
 
@@ -178,6 +187,64 @@ class VideoDetailOut(CamelModel):
     played_on: date | None = None
     # Whether this caller may say who a tracked player is.
     can_name: bool
+    # Whether the clip kept where its players were over time (reports made before the replay did not).
+    has_replay: bool
+    # Whether the video itself can be played, and drawn on.
+    has_video: bool
+
+
+class ReplayTrackOut(CamelModel):
+    track: int
+    team: int
+    role: str
+    start: int  # the first sample's number, counted from the clip's start
+    xy: list[tuple[float, float] | None]  # null where the player was not seen
+
+
+class MomentGradeOut(CamelModel):
+    """How often each answer matched the hand-made tracks, on the clips it was graded on."""
+
+    passes: int
+    pressure_agrees: float
+    pace_agrees: float
+    pace_answered: float
+
+
+class ViewOut(CamelModel):
+    """Where the grass is in the picture (ml/vision/pitch.py, picture_grid)."""
+
+    frame: tuple[int, int]
+    x: tuple[float, float, int]
+    y: tuple[float, float, int]
+    pixels: list[tuple[float, float] | None]
+
+
+class ReplayOut(CamelModel):
+    step: float
+    view: ViewOut | None = None
+    tracks: list[ReplayTrackOut]
+    grade: MomentGradeOut
+
+
+class PressureOut(CamelModel):
+    track: int
+    metres: float
+    free: bool
+
+
+class PaceOut(CamelModel):
+    track: int
+    kmh: float
+    defender: int
+    defender_kmh: float
+    metres_apart: float
+    faster: bool
+
+
+class MomentOut(CamelModel):
+    # Null when the tracks cannot say.
+    pressure: PressureOut | None = None
+    pace: PaceOut | None = None
 
 
 class PlayerClipOut(CamelModel):
@@ -213,7 +280,11 @@ def _fields(schema_ref: str) -> list[FieldOut]:
 
 @router.get("/video", response_model=list[VideoListItemOut])
 def list_videos(db: Session = Depends(get_db), caller: Caller = Depends(require_video)) -> list[VideoListItemOut]:
-    rows = db.execute(select(VideoAnalysis).where(video_service.open_to(caller)).order_by(VideoAnalysis.title)).scalars()
+    # Without the replay, which is megabytes for a whole match and not shown here.
+    rows = db.execute(
+        select(VideoAnalysis.id, VideoAnalysis.title, VideoAnalysis.source, VideoAnalysis.start_seconds,
+               VideoAnalysis.duration_seconds, VideoAnalysis.report.op("-")("replay").op("-")("view").label("report"))
+        .where(video_service.open_to(caller)).order_by(VideoAnalysis.title))
     return [
         VideoListItemOut(
             id=str(v.id), title=v.title, source=v.source, start_seconds=v.start_seconds,
@@ -243,6 +314,8 @@ def _detail(db: Session, caller: Caller, video_id: uuid.UUID) -> VideoDetailOut:
         ball=BallOut(**r["ball"]) if r.get("ball") else None,
         map_error=r.get("pitch", {}).get("map_error_m"),
         played_on=played_on, can_name=caller.is_coach and caller.organization_id is not None,
+        has_replay=bool(r.get("replay", {}).get("tracks")),
+        has_video=bool(r.get("view")) and video_service.file_of(v) is not None,
     )
 
 
@@ -387,6 +460,58 @@ def remove_upload(upload_id: uuid.UUID, db: Session = Depends(get_db),
 def get_video(video_id: uuid.UUID, db: Session = Depends(get_db),
               caller: Caller = Depends(require_video)) -> VideoDetailOut:
     return _detail(db, caller, video_id)
+
+
+def _found(db: Session, caller: Caller, video_id: uuid.UUID) -> VideoAnalysis:
+    try:
+        return video_service.find(db, caller, video_id)
+    except video_service.NotFound as error:
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(error)) from None
+
+
+def _replay(clip: VideoAnalysis) -> dict:
+    replay = clip.report.get("replay")
+    if not replay or not replay["tracks"]:
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="This clip has no replay.")
+    return replay
+
+
+@router.get("/video/{video_id}/file", response_class=FileResponse)
+def get_file(video_id: uuid.UUID, db: Session = Depends(get_db),
+             caller: Caller = Depends(require_video)) -> FileResponse:
+    """The clip's video, in the parts a player asks for (HTTP ranges)."""
+    path = video_service.file_of(_found(db, caller, video_id))
+    db.commit()  # hold no connection for as long as somebody watches
+    if path is None:
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="The video itself is not on this server.")
+    return FileResponse(path, media_type="video/mp4", headers={
+        "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
+
+
+Seconds = Annotated[float, Query(ge=0, le=36000, allow_inf_nan=False)]
+Track = Annotated[int, Query(ge=0, le=1_000_000)]
+
+
+@router.get("/video/{video_id}/replay", response_model=ReplayOut)
+def get_replay(video_id: uuid.UUID, start: Seconds = 0.0,
+               seconds: Annotated[float, Query(gt=0, le=120, allow_inf_nan=False)] = 60.0,
+               db: Session = Depends(get_db), caller: Caller = Depends(require_video)) -> ReplayOut:
+    """Where every tracked player was, for up to two minutes of the clip."""
+    clip = _found(db, caller, video_id)
+    replay = _replay(clip)
+    return ReplayOut(step=replay["step"], view=clip.report.get("view"), grade=MomentGradeOut(**moments.GRADED),
+                     tracks=[ReplayTrackOut(**t) for t in moments.window(replay, start, seconds)])
+
+
+@router.get("/video/{video_id}/moment", response_model=MomentOut)
+def explain_moment(video_id: uuid.UUID, passer: Track, receiver: Track, kick: Seconds, arrive: Seconds,
+                   db: Session = Depends(get_db), caller: Caller = Depends(require_video)) -> MomentOut:
+    """What the players around one marked pass were doing. Nothing is stored."""
+    replay = _replay(_found(db, caller, video_id))
+    try:
+        return MomentOut(**moments.explain(replay, passer, receiver, kick, arrive))
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
 
 
 def require_naming(caller: Caller = Depends(current_user)) -> Caller:

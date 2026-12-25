@@ -109,7 +109,7 @@ def analyse(video: Path, camera: dict, *, python: str, model: Path, minutes: flo
               *(["--seconds", str(minutes * 60)] if minutes else []))
         _step(python, "ml.vision.stats", "--tracks", str(work / "tracks.csv"), "--pitch-map",
               str(work / "points.json"), "--pitch-size", f"{camera['length']}x{camera['width']}", "--few-marks",
-              "--out", str(work / "report.json"))
+              "--frame-size", "x".join(map(str, camera["frame"])), "--out", str(work / "report.json"))
         return json.loads((work / "report.json").read_text(encoding="utf-8"))
 
 

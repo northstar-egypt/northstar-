@@ -170,3 +170,19 @@ def test_a_panorama_map_keeps_the_sky_off_the_pitch_and_refuses_few_marks() -> N
     assert pitch.to_metres(np.zeros((0, 2))).shape == (0, 2)
     with pytest.raises(ValueError):
         PanoramaMap(_panorama(ALL_MARKS)[:12], ALL_MARKS[:12])
+
+
+def test_the_picture_grid_finds_the_pixel_of_each_piece_of_grass() -> None:
+    from ml.vision.pitch import PanoramaMap, picture_grid
+
+    x, y = np.meshgrid(np.linspace(0, 105, 9), np.linspace(0, 68, 6))
+    marks = np.stack([x.ravel(), y.ravel()], axis=1)
+    pitch = PanoramaMap(_panorama(marks), marks)
+    grid = picture_grid(pitch, (4096, 1080), (105.0, 68.0))
+    (x0, dx, nx), (y0, dy, ny) = grid["x"], grid["y"]
+    assert len(grid["pixels"]) == nx * ny and x0 == -5.0 and x0 + dx * (nx - 1) == pytest.approx(110, abs=0.01)
+    inside = [(x0 + dx * (k % nx), y0 + dy * (k // nx), p) for k, p in enumerate(grid["pixels"])
+              if 0 <= x0 + dx * (k % nx) <= 105 and 0 <= y0 + dy * (k // nx) <= 68]
+    assert all(p is not None for *_, p in inside)
+    off = pitch.to_metres(np.array([p for *_, p in inside])) - np.array([[a, b] for a, b, _ in inside])
+    assert np.linalg.norm(off, axis=1).max() < 0.1

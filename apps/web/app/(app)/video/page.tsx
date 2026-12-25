@@ -9,6 +9,7 @@
  * opens on one clip and player. Every clip says how accurate the
  * numbers were against hand-drawn boxes, or that it was not graded. Names and units of every
  * number come from the sport module (packages/shared/sports/football.json, videoPeriods).
+ * Mark a pass and it says what opened the other team up (components/video-moment.tsx).
  * A coach sends their own match video from here (components/video-upload.tsx).
  * When the clip was run through the ball detector, the ball section replays where the ball went,
  * which team had it, and the passes, next to how those graded against the match's annotated events.
@@ -19,6 +20,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Banner, Button, Card, Chip, Field, SectionTitle, Skeleton, Stat, Table, Td, Th, inputClass } from "@/components/ui";
 import { getSquad, getVideo, getVideos, nameTrack, unnameTrack } from "@/lib/api";
+import { MomentSection } from "@/components/video-moment";
 import { VideoUploads } from "@/components/video-upload";
 import { useAuth } from "@/lib/auth";
 import { PitchLines, TEAM_COLOURS, VideoPitch, teamName } from "@/components/video-pitch";
@@ -153,6 +155,8 @@ function ClipView({ clip, track, onChange }: { clip: VideoDetail; track: number;
         </p>
         {player ? <NameCard key={player.track} clip={clip} player={player} onChange={onChange} /> : null}
       </Card>
+
+      {clip.hasReplay ? <MomentSection clip={clip} /> : null}
 
       {clip.ball ? <BallSection clip={clip} ball={clip.ball} /> : null}
 

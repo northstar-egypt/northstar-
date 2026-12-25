@@ -199,6 +199,35 @@ def _panorama_pixels(q: np.ndarray, metres: np.ndarray, tall: bool) -> np.ndarra
     return np.c_[across, np.tan(down) if tall else down] * q[6] + q[7:9]
 
 
+def picture_grid(pitch: PanoramaMap | CameraMap, frame: tuple[int, int], size: tuple[float, float],
+                 every: float = 2.5, margin: float = 5.0) -> dict:
+    """Where the grass is in the picture: the pixel of a point every `every` metres, to `margin`
+    outside the lines. The screen draws rings and paths on the video by reading between them.
+
+    `x` and `y` are [first metre, metres between points, how many]; `pixels` runs along x first,
+    null where the point cannot be placed. The maps only go from picture to pitch, so each point is
+    searched for: the nearest of a coarse grid of pixels, then Newton steps."""
+    axes = [np.linspace(-margin, s + margin, int(np.ceil((s + 2 * margin) / every)) + 1) for s in size]
+    want = np.stack(np.meshgrid(*axes), axis=-1).reshape(-1, 2)
+    w, h = frame
+    look = np.stack(np.meshgrid(np.linspace(-0.05 * w, 1.05 * w, 111), np.linspace(-0.05 * h, 1.05 * h, 61)),
+                    axis=-1).reshape(-1, 2)
+    there = pitch.to_metres(look)
+    at = look[np.array([np.argmin(((there - p) ** 2).sum(axis=1)) for p in want])]
+    for _ in range(25):
+        off = pitch.to_metres(at) - want
+        slope = np.stack([pitch.to_metres(at + d) - pitch.to_metres(at - d) for d in np.eye(2)], axis=2) / 2
+        flat = np.abs(np.linalg.det(slope)) < 1e-9
+        slope[flat] = np.eye(2)
+        move = np.linalg.solve(slope, off[..., None])[..., 0]
+        far = np.linalg.norm(move, axis=1, keepdims=True)
+        at = at - move * np.minimum(1, 100 / np.maximum(far, 1e-9))
+    found = np.linalg.norm(pitch.to_metres(at) - want, axis=1) < 0.05
+    return {"frame": [int(w), int(h)],
+            **{k: [round(float(a[0]), 3), round(float(a[1] - a[0]), 5), len(a)] for k, a in zip("xy", axes)},
+            "pixels": [[round(float(u), 1), round(float(v), 1)] if ok else None for (u, v), ok in zip(at, found)]}
+
+
 def left_out_errors(kind: type, pixels: np.ndarray, metres: np.ndarray) -> np.ndarray:
     """Error in metres at each mark, with every mark in its line across the pitch left out of the fit."""
     off = np.zeros(len(pixels))

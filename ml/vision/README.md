@@ -335,6 +335,33 @@ one more pass, too few to call a gain. "All three" pools the passes (20 of 45 ma
   about 3.5 GB per half), which was not started.
 - To train or grade the ball model yourself: `ml/vision/train/README.md`.
 
+## Why a pass opened a team up (2026-12-25)
+
+A coach marks one pass on the match video screen (the passer, then the teammate who gets it), and
+`moments.py` says how far the nearest defender was from the passer at the kick, and whether the receiver outran the defender closest to them.
+
+```bash
+python -m ml.vision.evaluate_moments --clip TRACKS.csv PITCH_MAP.json CLIP.txt EVENTS.json BALL.npz HALF START [--clip ...]
+```
+
+Graded on 111 annotated forward passes (8 m or more) in ten 4-minute SoccerTrack clips: our tracks,
+marked 0.4 s and 1 m off, against the hand-drawn boxes. Another 39 passes had nobody of the team
+within 5 m of the ball at one end and are left out.
+
+| answer | could be given | matches | always guessing the commoner answer | usual error |
+| --- | --- | --- | --- | --- |
+| nobody within 3 m at the kick | 77.1% | 87.0% | 73.3% | 0.4 m |
+| receiver more than 3 km/h faster | 64.0% | 85.7% | 77.5% | 1.2 km/h |
+
+- **Finding these moments without a coach does not work yet.** In a one-off test on our own ball it found
+  10 of 40 such moments, and 23 of its 33 calls were wrong. With the annotated ball it found 30 of 40,
+  and 30 of its 32 calls were right. The ball is what is missing, not the players.
+- Two more answers were tried and left out: how many defenders the pass took out (within one player only
+  56% of the time) and whether anyone was covering behind (no better than guessing).
+- The boxes carry no team, so the key takes each player's team from our tracks. An error there is not
+  seen by this grade.
+- All ten clips come from one research set with one kind of camera. A coach's own camera is not graded.
+
 ## Speed
 
 ONNX Runtime with DirectML (Windows, any graphics card, no CUDA install) on a GTX 1650 Ti (4 GB):
