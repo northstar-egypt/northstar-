@@ -37,8 +37,8 @@ TESTS = ("hard", "new", "passes")
 PUBLISHED = {
     "hard balls found": "26 of 42 (62%)", "hard false alarms per picture": "0.17",
     "new cameras found": "5 of 106 (5%)", "new cameras, later part found": "5 of 54 (9%)",
-    "pass F1 118577": "0.58", "pass F1 118578": "0.40", "pass F1 132877": "0.47",
-    "pass F1, all three": "0.48 (20 matched, 39 called, 45 real)",
+    "pass F1 118577": "0.58", "pass F1 118578": "0.47", "pass F1 132877": "0.48",
+    "pass F1, all three": "0.51 (21 matched, 38 called, 45 real)",
 }
 
 

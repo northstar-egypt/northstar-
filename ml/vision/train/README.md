@@ -63,7 +63,9 @@ Expect a result close to the published one, not the same. We ran these steps onc
 | Hard balls found | 26 of 42 | 26 of 42 |
 | Hard false alarms per picture | 0.19 | 0.17 |
 | New cameras found | 6 of 106 | 5 of 106 |
-| Pass F1, all three clips | 0.46 (20 matched, 42 called, 45 real) | 0.48 (20 matched, 39 called, 45 real) |
+| Pass F1, all three clips | 0.49 (21 matched, 41 called, 45 real) | 0.51 (21 matched, 38 called, 45 real) |
+
+The pass row uses the pitch map of 2026-12-25; with the one before it was 0.46 and 0.48.
 
 So a new model that differs from round 7 by this little has not shown it is better or worse. One rerun
 does not measure the full spread; train twice before claiming a small gain.

@@ -36,7 +36,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ml.vision.pitch import PITCH_LENGTH, PITCH_WIDTH, PitchMap, feet
+from ml.vision.pitch import PITCH_LENGTH, PITCH_WIDTH, PanoramaMap, PitchMap, feet
 
 MAX_BALL_SPEED = 40.0  # m/s, a hard shot; nothing in the path moves faster
 
@@ -145,7 +145,7 @@ def drop_on_bodies(cands: dict[int, tuple[np.ndarray, np.ndarray]], cache: dict,
     return out
 
 
-def ball_path(cands: dict[int, tuple[np.ndarray, np.ndarray]], pitch: PitchMap, fps: float,
+def ball_path(cands: dict[int, tuple[np.ndarray, np.ndarray]], pitch: PitchMap | PanoramaMap, fps: float,
               floor: float = 0.1, per_frame: int = 8, max_gap_s: float = 2.0,
               gap_cost: float = 0.4, restart_cost: float = 3.0, metre_cost: float = 0.05,
               margin: float = 3.0) -> list[BallPoint]:
@@ -325,7 +325,7 @@ def run(cache_path: Path, tracks_path: Path, pitch_path: Path, outline_path: Pat
     for r in rows:
         players[int(r["frame"])].append(r)
     frames = sorted(int(k[1:]) for k in cache if k.startswith("b"))
-    pitch = PitchMap.from_file(pitch_path)
+    pitch = PanoramaMap.from_file(pitch_path)
     outline = np.array(json.loads(outline_path.read_text(encoding="utf-8")), dtype=float)
     cands = drop_on_bodies(drop_bystanders(drop_spares(candidates(cache, frames)), cache, outline), cache)
     ball = ball_path(cands, pitch, fps, floor=floor)

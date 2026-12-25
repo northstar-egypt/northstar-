@@ -33,7 +33,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ml.vision.pitch import PITCH_LENGTH, PITCH_WIDTH, CameraMap, PitchMap, feet
+from ml.vision.pitch import PITCH_LENGTH, PITCH_WIDTH, CameraMap, PanoramaMap, PitchMap, feet
 
 SPRINT_SPEED = 7.0  # m/s
 SPRINT_SECONDS = 1.0
@@ -62,7 +62,7 @@ class PlayerStats:
     sprints: int
 
 
-def series_from_rows(rows: Iterable[dict], pitch: PitchMap | CameraMap) -> dict[int, Series]:
+def series_from_rows(rows: Iterable[dict], pitch: PitchMap | CameraMap | PanoramaMap) -> dict[int, Series]:
     """track.py rows -> one Series per track (officials dropped), in pitch metres."""
     grouped: dict[int, list[dict]] = defaultdict(list)
     for r in rows:
@@ -280,7 +280,7 @@ def main(argv: list[str] | None = None) -> int:
         rows = list(csv.DictReader(handle))
     times = sorted({float(r["seconds"]) for r in rows})
     step = float(np.median(np.diff(times))) if len(times) > 1 else 0.2
-    pitch = (CameraMap if args.few_marks else PitchMap).from_file(args.pitch_map)
+    pitch = (CameraMap if args.few_marks else PanoramaMap).from_file(args.pitch_map)
     length, width = (float(v) for v in args.pitch_size.split("x")) if args.pitch_size else FULL_SIZE
     out = report(series_from_rows(rows, pitch), step, size=(length, width))
     if isinstance(pitch, CameraMap):
