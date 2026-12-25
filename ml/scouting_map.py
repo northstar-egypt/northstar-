@@ -1,13 +1,14 @@
-"""Data for the public scouting map (apps/web/app/map): future professionals seen by each plan,
-governorate by governorate, for every scout-day budget from 10 to 200.
+"""Data for the public scouting map (apps/web/app/map) and the federation's Egypt simulator
+(apps/web/app/(app)/simulator): future professionals seen by each plan, governorate by governorate,
+for every scout-day budget from 10 to 200.
 
     python -m ml.scouting_map          # about 10 minutes; writes apps/web/public/story/scouting-map.sample.json
 
 Exactly the scout allocation evaluation (ml/run_scouting_eval.py, ml/README.md "Where scouts
 should go"): the same pathway model, calibration, five reported seeds at 8,000 players and 120
 academies, and the same plans, only at more budgets and broken down by governorate. The run
-checks itself: its totals at 30, 60 and 120 scout-days must equal the README's, or it stops
-without writing.
+checks itself: its future pros seen and its governorates visited at 30, 60 and 120 scout-days must
+equal the README's two tables, or it stops without writing.
 
 The map's dots are one seed (DOT_SEED), academy by academy: which academies each plan visits
 and how many future professionals each holds. Totals are means over the five seeds (each seed is one synthetic national academy system), to
@@ -39,19 +40,26 @@ PLANS = {
 }
 
 
-def readme_totals() -> dict[tuple[int, str], int]:
-    """The published sums from ml/README.md, {(budget, evaluation plan): future pros seen}."""
-    text = Path("ml/README.md").read_text(encoding="utf-8")
-    # The section's first table, future pros seen; the governorates table follows under "###".
-    section = text.split("## Where scouts should go", 1)[1].split("\n#", 1)[0]
-    cols = ("nearest first (today)", "biggest first", "spread by population", "pathway knapsack",
-            "pathway, every governorate", "oracle")
+COLUMNS = ("nearest first (today)", "biggest first", "spread by population", "pathway knapsack",
+           "pathway, every governorate", "oracle")
+
+
+def _table(section: str) -> dict[tuple[int, str], float]:
+    """A README table with a row per budget and a column per plan: {(budget, evaluation plan): value}."""
     out = {}
     for m in re.finditer(r"^\| (\d+) \|(.*)\|$", section, re.M):
         cells = [c.strip().strip("*") for c in m.group(2).split("|")]
-        for name, cell in zip(cols, cells):
-            out[(int(m.group(1)), name)] = int(cell)
+        for name, cell in zip(COLUMNS, cells, strict=True):
+            out[(int(m.group(1)), name)] = float(cell)
     return out
+
+
+def readme_tables(text: str) -> tuple[dict[tuple[int, str], float], dict[tuple[int, str], float]]:
+    """What ml/README.md publishes: future pros seen summed over the seeds, and the governorates
+    visited, mean a seed."""
+    section = text.split("## Where scouts should go", 1)[1].split("\n## ", 1)[0]
+    seen, visited = section.split("\n### Every governorate first", 1)
+    return _table(seen), _table(visited)
 
 
 def main() -> int:
@@ -69,6 +77,8 @@ def main() -> int:
     seen = defaultdict(float)        # (plan, budget, governorate): pros seen, summed over seeds
     visited = defaultdict(float)     # (plan, budget, governorate): academies visited
     totals = defaultdict(int)        # (plan, budget): pros seen, summed over seeds
+    reached = defaultdict(int)       # (plan, budget): governorates visited, summed over seeds
+    calls = defaultdict(int)         # (plan, budget): academies visited, summed over seeds
     pros_in = defaultdict(float)     # governorate: future pros, summed over seeds
     academies_in = {}
     dots: dict = {}                  # the one seed drawn academy by academy
@@ -104,18 +114,22 @@ def main() -> int:
                 for name, chosen in sc.policies(region, members, cost, expected, truth, populations, b, seed).items():
                     if seed == DOT_SEED:
                         dots["visits"][PLANS[name]][str(b)] = [i for i, a in enumerate(names) if a in chosen]
+                    reached[(name, b)] += len({region[a] for a in chosen})
+                    calls[(name, b)] += len(chosen)
                     for a in chosen:
                         n = sum(truth[p] for p in members[a])
                         seen[(name, b, region[a])] += n
                         visited[(name, b, region[a])] += 1
                         totals[(name, b)] += n
 
-    published = readme_totals()
-    wrong = {k: (v, totals[(k[1], k[0])]) for k, v in published.items() if totals[(k[1], k[0])] != v}
-    if not published or wrong:
-        print(f"totals differ from ml/README.md, nothing written: {wrong or 'no README table'}", file=sys.stderr)
-        return 1
     n = len(REPORTED)
+    seen_table, visited_table = readme_tables(Path("ml/README.md").read_text(encoding="utf-8"))
+    wrong = {("seen", *k): (v, totals[(k[1], k[0])]) for k, v in seen_table.items() if totals[(k[1], k[0])] != v}
+    wrong |= {("governorates", *k): (v, round(reached[(k[1], k[0])] / n, 1)) for k, v in visited_table.items()
+              if round(reached[(k[1], k[0])] / n, 1) != v}
+    if not seen_table or not visited_table or wrong:
+        print(f"differs from ml/README.md, nothing written: {wrong or 'a README table is missing'}", file=sys.stderr)
+        return 1
     data = {
         "about": "ml/scouting_map.py; ml/README.md 'Where scouts should go'",
         "seeds": list(REPORTED),
@@ -125,13 +139,15 @@ def main() -> int:
         "budgets": list(BUDGETS),
         "governorates": {
             g: {"name": GOVERNORATES[g].name, "academies": academies_in[g], "days": sc.days(g),
-                "pros": round(pros_in[g] / n, 1)}
+                "pros": round(pros_in[g] / n, 1), "capital": sc.CAPITALS[g]}
             for g in sorted(sc.CAPITALS)
         },
         "plans": {
             label: {
                 str(b): {
                     "seen": round(totals[(name, b)] / n, 1),
+                    "governorates": round(reached[(name, b)] / n, 1),
+                    "visits": round(calls[(name, b)] / n, 1),
                     "byGovernorate": {g: [round(seen[(name, b, g)] / n, 1), round(visited[(name, b, g)] / n, 1)]
                                       for g in sorted(sc.CAPITALS) if visited[(name, b, g)]},
                 }
@@ -142,7 +158,7 @@ def main() -> int:
         "dots": dots,
     }
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
-    print(f"wrote {OUT}; totals at 30, 60 and 120 scout-days match ml/README.md")
+    print(f"wrote {OUT}; 30, 60 and 120 scout-days match both tables in ml/README.md")
     return 0
 
 

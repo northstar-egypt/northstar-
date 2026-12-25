@@ -290,6 +290,10 @@ Each of these works from the same accounts:
 - **Home** (federation): what needs a decision today (the integrity queue, the academies to
   call, the national team), who stepped up, then coverage for all 27 governorates, including the
   ones the platform has not reached. The switch at the top moves it to table tennis.
+- **Egypt simulator** (federation): move the scouting days and choose whether to cover every
+  governorate first or go where the chance is highest. See how many future professionals are
+  found or missed, and where. At 60 days covering every governorate finds fewer than visiting
+  the nearest academies, and the screen says so. Simulated, and it says that too.
 - **Team gaps** (scout or federation): where a club is weak against its league and which players
   are strong there; or name a need for the national team.
 - **Scouting report** (scout): open a pro player and press **Read the scouting report**. The

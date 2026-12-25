@@ -62,6 +62,10 @@ it back to its home. A fresh clone has no match video, so there the video test c
 "no match video has been analysed yet" message. Only these tests assert on console errors; the
 page fixture records them for every test.
 
+`test_simulator.py` moves the federation's Egypt simulator through the budgets ml/README.md
+publishes, under both rules, and checks what it shows against the saved results. It also checks
+that other roles are sent home and that the screen fits a phone.
+
 The add-player tests really save. Each run adds two players to the coach's academy, named
 `E2E Player ...` and `E2E Heavy ...` so they are easy to spot, and the demo flow test adds
 one second entry of `مروان مصطفى فؤاد`, called `مروان فؤاد`. Re-run the generator with

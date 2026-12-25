@@ -61,7 +61,7 @@ on the synthetic league (see "What to do next").
   (decision 0016).
 - Player profile in four tabs, add player, log a measurement, import, scout search, compare, the scatter
   explorer and position leaders, team gaps, match tagging, federation oversight with a map of
-  Egypt, the integrity board (confirming a duplicate merges the records, and a merge can be
+  Egypt, the Egypt simulator (the graded scouting plans, with a slider for the days), the integrity board (confirming a duplicate merges the records, and a merge can be
   undone).
 - `docs/demo.md` is the graded demo as a ten-minute script, and
   `python tests/e2e/demo_check.py` checks the stack is ready for it.

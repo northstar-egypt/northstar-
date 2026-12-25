@@ -12,6 +12,7 @@ const PATHS: Record<string, string> = {
   insights: "M3 17 L9 10 L14 14 L21 5 M16 5 H21 V10",
   video: "M3 5 H21 V19 H3Z M10 9 L15 12 L10 15Z",
   ask: "M3 4 H21 V17 H12 L7 21 V17 H3Z",
+  simulator: "M3 7 H21 M3 17 H21 M9 3 V11 M16 13 V21",
   integrity: "M12 2 L21 5 V12 C21 17 17 20 12 22 C7 20 3 17 3 12 V5Z",
   abroad: "M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 M2 12 H22 M12 2 C7 8 7 16 12 22 C17 16 17 8 12 2",
 };
