@@ -45,12 +45,21 @@ model is more than `_TTL_SECONDS` old, or was built on an earlier day, one backg
 rebuilds it while requests keep using the previous one. A request waits only when there is no
 model at all, for example one that arrives within seconds of the API starting.
 The player's own readings are always read fresh, so a height a coach has just logged moves
-that player's forecast at once; only the population the model learned from lags. A consent
-change does not wait for the TTL: each request compares a cheap signature of the consent table
-with the one the model was built on, and a difference starts the rebuild at once. The player
-whose consent was withdrawn loses their forecast on the next request, since their own consent
-is always checked fresh; the others' models stop using their readings once the rebuild lands,
-seconds later.
+that player's forecast at once; only the population the model learned from lags.
+
+A withdrawn consent does not wait for the TTL. Each request compares a cheap signature of the
+consent table with the one last looked at. When it differs, the players the model learned from
+are checked against those who hold consent now, and if any of them no longer does, the rebuild
+starts at once. The player whose consent was withdrawn loses their forecast on the next request,
+since their own consent is always checked fresh; the others' models stop using their readings
+once the rebuild lands, seconds later.
+
+A new player does wait. Signing up adds a consent too, and rebuilding for each one kept the
+model rebuilding without a break while a coach added a squad, which slowed every request. One
+more history among hundreds hardly moves a model, and the new player's own forecast reads their
+own readings, so the model learns from them at the next ordinary rebuild. The exception is a
+model that had too little to train on: there a new player can be what makes a forecast
+possible, and the build is cheap.
 """
 
 from __future__ import annotations
@@ -133,7 +142,8 @@ _TTL_SECONDS = 300
 @dataclass
 class _Model:
     built_at: float = 0.0
-    # The consent table as it was when this model was built (see access.consent_signature).
+    # The consent table when it was last looked at for this model: when it was built, or later if
+    # a change turned out to withdraw nobody it learned from (see access.consent_signature).
     consents: tuple = ()
     snapshot: Snapshot | None = None
     # XGBoost trained on `snapshot`, or None when the database is too small to train it.
@@ -252,9 +262,28 @@ def _refresh_in_background(today: date, generation: int) -> None:
             _refreshing = False
 
 
+def _consent_change_needs_rebuild(db: Session, model: _Model, today: date) -> bool:
+    """Whether a changed consent table must reach the model now rather than at the TTL: somebody
+    it learned from no longer holds analytics consent (or is gone), or it had too little data to
+    train on and may have enough now."""
+    if model.regressor is None:
+        return True
+    holders = {str(pid) for pid in db.execute(consent_subquery(ConsentPurpose.ANALYTICS.value, today)).scalars()}
+    return not model.snapshot.players.keys() <= holders
+
+
 def _get_model(db: Session, today: date) -> _Model:
     global _refreshing
     consents = consent_signature(db, ConsentPurpose.ANALYTICS.value, today)
+    with _lock:
+        looked_at = _model
+    # Asked outside the lock, because it reads the database. Once per change: when nobody was
+    # withdrawn, the new signature is remembered on the model.
+    changed = looked_at.snapshot is not None and looked_at.consents != consents
+    must_rebuild = changed and _consent_change_needs_rebuild(db, looked_at, today)
+    if changed and not must_rebuild:
+        with _lock:
+            looked_at.consents = consents
     with _lock:
         current, generation = _model, _generation
         if current.snapshot is not None:
@@ -264,7 +293,7 @@ def _get_model(db: Session, today: date) -> _Model:
             out_of_date = (
                 time.time() - current.built_at > _TTL_SECONDS
                 or current.snapshot.origin != today
-                or current.consents != consents
+                or (must_rebuild and current is looked_at)
             )
             if out_of_date and not _refreshing:
                 _refreshing = True
