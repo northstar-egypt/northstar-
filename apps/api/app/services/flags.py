@@ -315,10 +315,20 @@ def list_integrity_flags(
     Three flag types, one queue. They are different models with different evidence, but they
     are the same job for the person reviewing: look, decide, move on.
 
-    Fraud first, then anomalies, then duplicates; newest first within a type, and duplicates
-    with the most probable first. One run of the identity engine can propose hundreds of
-    duplicate cases at once (the same professional in two data sources), and in a queue sorted
-    by date alone they buried every fraud case under them.
+    The order:
+    - Fraud first, then anomalies, then duplicates. One run of the identity engine can propose
+      hundreds of duplicate cases at once (the same professional in two data sources), and in a
+      queue sorted by date alone they buried every fraud case under them.
+    - Within a type, newest run first, and within a run the most probable first. A rule-based
+      detector has no probability (`confidence` is null), so its cases come after the scored
+      ones of the same run.
+
+    A run is the flags raised at the same moment. `ml/write_flags.py` writes a whole run in one
+    transaction, and `raised_at` defaults to the database's `now()`, which is the time the
+    transaction started, so every flag of one run has the same `raised_at`. Sorting by
+    probability before date, as this did before, put a duplicate the rule detector raised
+    minutes ago below hundreds of older identity-engine cases, off the board's first page of
+    100.
     """
     from app.services.views import current_organization
 
@@ -329,7 +339,7 @@ def list_integrity_flags(
         select(Flag)
         .options(selectinload(Flag.events), selectinload(Flag.player))
         .where(Flag.type.in_(INTEGRITY_TYPES))
-        .order_by(priority, Flag.confidence.desc().nullslast(), Flag.raised_at.desc(), Flag.id)
+        .order_by(priority, Flag.raised_at.desc(), Flag.confidence.desc().nullslast(), Flag.id)
         .limit(limit)
     )
     if status:
