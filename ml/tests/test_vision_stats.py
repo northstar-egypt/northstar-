@@ -133,3 +133,40 @@ def test_a_smaller_pitch_keeps_its_own_goal_lines_and_grid() -> None:
     assert out["pitch"]["length"] == 80.0
     assert {team["team"]: team["own_goal_x"] for team in out["teams"]} == {0: 80.0, 1: 0.0}
     assert (len(out["players"][0]["heatmap"]), len(out["players"][0]["heatmap"][0])) == (10, 16)
+
+
+def _panorama(points: np.ndarray) -> np.ndarray:
+    """An invented stitched camera 8 m up, 16 m behind the near touchline, 1,500 pixels a radian."""
+    from ml.vision.pitch import _panorama_pixels
+
+    return _panorama_pixels(np.array([51.0, -84.0, 8.0, 0.3, 0.02, 0.01, 1500.0, 2000.0, 500.0]), points, False)
+
+
+ALL_MARKS = np.array([(x, y) for x in np.linspace(0, 105, 11) for y in (0, 13.84, 34, 54.16, 68)], float)
+
+
+def test_a_panorama_map_is_right_between_the_marks() -> None:
+    pytest.importorskip("cv2")
+    pytest.importorskip("scipy")
+    from ml.vision.pitch import PanoramaMap, PitchMap
+
+    clicks = _panorama(ALL_MARKS) + np.random.default_rng(3).normal(0, 2, ALL_MARKS.shape)
+    between = np.array([(x, y) for x in range(5, 105, 9) for y in range(5, 66, 6)], float)
+    new, old = (np.linalg.norm(m(clicks, ALL_MARKS).to_metres(_panorama(between)) - between, axis=1)
+                for m in (PanoramaMap, PitchMap))
+    assert np.median(new) < 0.3 and new.max() < 2  # the far corners
+    assert np.median(new) < np.median(old) / 2
+
+
+def test_a_panorama_map_keeps_the_sky_off_the_pitch_and_refuses_few_marks() -> None:
+    pytest.importorskip("cv2")
+    pytest.importorskip("scipy")
+    from ml.vision.pitch import PanoramaMap
+
+    pitch = PanoramaMap(_panorama(ALL_MARKS), ALL_MARKS)
+    sky = pitch.to_metres(np.array([[2000.0, 0.0], [500.0, 100.0]]))
+    assert np.isfinite(sky).all()
+    assert (np.abs(sky - [52.5, 34.0]).max(axis=1) > 100).all()
+    assert pitch.to_metres(np.zeros((0, 2))).shape == (0, 2)
+    with pytest.raises(ValueError):
+        PanoramaMap(_panorama(ALL_MARKS)[:12], ALL_MARKS[:12])

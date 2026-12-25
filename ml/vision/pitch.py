@@ -4,11 +4,12 @@ A calibration is a JSON object of pitch points marked once per camera: keys "(x,
 (x 0 to 105 along the pitch, y 0 to 68 across, origin at a corner), values [u, v] in pixels.
 This is the format of SoccerTrack v2's per-match keypoints (raw/<match>_keypoints.json).
 
-The mapping is a homography for the overall perspective plus a thin-plate spline on what the
-homography leaves over: a stitched panorama bends straight lines, which no single homography
-can follow. On SoccerTrack clip 118577 (65 marked points, each left out in turn) the median error
-is 1.1 m against 6.5 m for the homography alone; see ml/vision/README.md. It needs points along
-all the lines: fitted on 14 corner and box points only, the median error is 5.2 m.
+Three maps, measured in ml/vision/README.md, "Pitch map":
+- `PanoramaMap`, for a wide video stitched from fixed cameras (20 marks or more). What stats.py and
+  ball.py use: 0.5 m median error between the marks.
+- `CameraMap`, for a coach's ordinary camera and 7 or more clicks (`stats.py --few-marks`).
+- `PitchMap`, the first version: a homography plus a spline. Right at the marks, 1.6 m off between
+  them. Kept to compare against, and for tools/ball_marker, so its picks can be made again.
 """
 
 from __future__ import annotations
@@ -120,6 +121,91 @@ class CameraMap:
             return np.zeros((0, 2))
         straight = _straighten((pixels - self._centre) / self._scale, self._bend)
         return _apply(self._back, straight) * self._size + self._middle
+
+
+class PanoramaMap:
+    """The mapping for a wide video stitched from cameras standing in one place.
+
+    A stitched panorama puts equal angles at equal distances, so this fits where the camera stands
+    and points (9 numbers), and a very stiff spline takes up what the stitching bent on top of it.
+    `PitchMap` instead starts from a flat homography and asks its spline to do the bending, which
+    holds at the marks and drifts between them. Compared in ml/vision/README.md, "Pitch map".
+    """
+
+    STIFFNESS = 30_000.0
+    MIN_POINTS = 20
+
+    def __init__(self, pixels: np.ndarray, metres: np.ndarray) -> None:
+        from scipy.interpolate import RBFInterpolator
+        from scipy.optimize import least_squares
+
+        pixels, metres = np.asarray(pixels, float), np.asarray(metres, float)
+        if len(pixels) < self.MIN_POINTS:
+            raise ValueError(f"a panorama map needs at least {self.MIN_POINTS} marked points")
+        wide, middle = np.ptp(pixels[:, 0]), metres.mean(axis=0)
+
+        fits = []
+        for rows_are_heights in (False, True):  # equal angles down the picture, or a cylinder
+
+            def miss(q: np.ndarray, tall: bool = rows_are_heights) -> np.ndarray:
+                out = _panorama_pixels(q, metres, tall) - pixels
+                return np.clip(np.nan_to_num(out, nan=1e3), -1e4, 1e4).ravel()
+
+            for back in (45, 60):
+                for high in (6, 14):
+                    start = [middle[0], -(middle[1] + back), high, 0.3, 0, 0, 0.4 * wide, pixels[:, 0].mean(),
+                             pixels[:, 1].min() - 0.05 * wide]
+                    fit = least_squares(miss, start, x_scale=[10, 10, 5, 0.1, 0.1, 0.1, 300, 200, 200],
+                                        loss="soft_l1", f_scale=3, max_nfev=400)
+                    fits.append((fit.cost, rows_are_heights, fit.x))
+        _, self._tall, self.camera = min(fits, key=lambda f: f[0])
+        self._rest = RBFInterpolator(pixels, metres - self._ground(pixels), kernel="thin_plate_spline",
+                                     smoothing=self.STIFFNESS)
+
+    @classmethod
+    def from_file(cls, path: str | Path) -> PanoramaMap:
+        return cls(*read_keypoints(path))
+
+    def _ground(self, pixels: np.ndarray) -> np.ndarray:
+        """Where the line of sight through each pixel meets the grass."""
+        from scipy.spatial.transform import Rotation
+
+        q = self.camera
+        across, up = (pixels[:, 0] - q[7]) / q[6], -(pixels[:, 1] - q[8]) / q[6]
+        if self._tall:
+            up = np.arctan(up)
+        ray = np.c_[np.sin(across) * np.cos(up), np.cos(across) * np.cos(up), np.sin(up)]
+        ray = ray @ Rotation.from_rotvec(q[3:6]).as_matrix()
+        # a pixel at or above the horizon meets no grass: put it hundreds of metres off the pitch
+        reach = -q[2] / np.minimum(ray[:, 2], -0.01)
+        return np.c_[q[0] + reach * ray[:, 0], -(q[1] + reach * ray[:, 1])]
+
+    def to_metres(self, pixels: np.ndarray) -> np.ndarray:
+        """Pixels (n by 2) to pitch metres (n by 2)."""
+        pixels = np.asarray(pixels, float).reshape(-1, 2)
+        if not len(pixels):
+            return np.zeros((0, 2))
+        return self._ground(pixels) + self._rest(pixels)
+
+
+def _panorama_pixels(q: np.ndarray, metres: np.ndarray, tall: bool) -> np.ndarray:
+    """Where a panorama camera q (place 3, turn 3, pixels per radian, centre 2) sees pitch points."""
+    from scipy.spatial.transform import Rotation
+
+    ray = np.c_[metres[:, 0], -metres[:, 1], np.zeros(len(metres))] - q[:3]
+    ray = ray @ Rotation.from_rotvec(q[3:6]).as_matrix().T
+    across = np.arctan2(ray[:, 0], ray[:, 1])
+    down = np.arctan2(-ray[:, 2], np.hypot(ray[:, 0], ray[:, 1]))
+    return np.c_[across, np.tan(down) if tall else down] * q[6] + q[7:9]
+
+
+def left_out_errors(kind: type, pixels: np.ndarray, metres: np.ndarray) -> np.ndarray:
+    """Error in metres at each mark, with every mark in its line across the pitch left out of the fit."""
+    off = np.zeros(len(pixels))
+    for x in np.unique(metres[:, 0]):
+        out = metres[:, 0] == x
+        off[out] = np.linalg.norm(kind(pixels[~out], metres[~out]).to_metres(pixels[out]) - metres[out], axis=1)
+    return off
 
 
 def _apply(h: np.ndarray, points: np.ndarray) -> np.ndarray:

@@ -25,7 +25,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from ml.vision.evaluate import iou, read_truth
-from ml.vision.pitch import PitchMap, feet
+from ml.vision.pitch import PanoramaMap, PitchMap, feet
 from ml.vision.stats import Series, player_stats, shapes_by_frame
 
 
@@ -39,7 +39,7 @@ def _pairs(truth: list, ours: list[dict]) -> list[tuple[int, int]]:
     return [(r, c) for r, c in zip(rows, cols) if m[r, c] >= 0.5]
 
 
-def grade(truth: dict, rows: list[dict], pitch: PitchMap, fps_native: float = 25.0) -> dict:
+def grade(truth: dict, rows: list[dict], pitch: PitchMap | PanoramaMap, fps_native: float = 25.0) -> dict:
     rows = [r for r in rows if r.get("role", "player") != "official"]
     by_frame: dict[int, list[dict]] = defaultdict(list)
     for r in rows:
@@ -151,7 +151,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     with open(args.tracks, encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
-    result = grade(read_truth(args.truth), rows, PitchMap.from_file(args.pitch_map))
+    result = grade(read_truth(args.truth), rows, PanoramaMap.from_file(args.pitch_map))
     for key, value in result.items():
         print(f"{key}: {value:.3f}" if isinstance(value, float) else f"{key}: {value}")
     return 0

@@ -126,19 +126,31 @@ screen shows next to the numbers.
 
 ### Pitch map
 
-A homography plus a thin-plate spline on what it leaves over, because the stitched panorama
-bends straight lines. Error in metres at marked points left out of the fit (clip 118577, 65 points):
+Since 2026-12-25 `PanoramaMap`: it fits where the camera stands and points, knowing that a stitched
+panorama puts equal angles at equal distances, then a very stiff spline takes up the rest. Before,
+`PitchMap` started from a flat homography and let a spline do the bending, which was right at the
+marks and drifted between them. Error in metres with a whole line of marks across the pitch left out
+of the fit, so it is measured between marks (65 marks per match):
 
-| fit | median | 90th pct | worst |
-| --- | --- | --- | --- |
-| homography alone, each point left out | 6.5 | 10.2 | 14.3 |
-| **homography + spline, each point left out** | **1.1** | **3.6** | **7.3** |
-| homography + spline, fitted on 14 corner and box points only | 5.2 | 7.5 | 9.6 |
-| fitted on 118577, used on 118578 (same camera, another match) | 0.3 | 1.0 | 2.7 |
-| fitted on 118577, used on 132877 | 1.1 | 2.2 | 2.8 |
+| matches | `PitchMap`: median / 90th pct / worst | `PanoramaMap`: median / 90th pct / worst |
+| --- | --- | --- |
+| **six not used to choose anything, pooled** | 1.59 / 5.80 / 8.38 | **0.48 / 1.27 / 3.45** |
+| 118577 | 1.35 / 5.20 / 7.92 | 0.41 / 1.21 / 2.09 |
+| 117093 | 1.74 / 5.57 / 8.24 | 0.26 / 0.68 / 1.77 |
+| 132831 (stitched another way) | 1.35 / 4.79 / 10.42 | 0.59 / 1.58 / 3.01 |
+| 117092 (stitched another way) | 1.43 / 5.34 / 9.35 | 1.11 / 4.48 / 6.62 |
 
-So a fixed camera needs one careful setup (points along every line), then holds across matches.
-A quick four-corner setup is not enough for speeds or shape.
+- **A check the fit never saw:** SoccerTrack's own ball positions, in metres. On the five held-out
+  clips the ball's median error falls from 2.3 to 3.9 m to 1.1 to 2.5 m, lower on every clip.
+- The spline's stiffness was chosen on the four named matches and the six pooled ones then graded once. The
+  camera without its spline had been tried on all ten before that (0.35 to 0.58 m on the eight alike).
+- 117092 is the weak one: no single camera fits it (its picture has steps where cameras join), so
+  its metres are still 1 m off, and 4 m or more in places.
+- Fewer marks are enough: 20 picked at random give 0.55 m (worst of 24 tries 0.86 m). Fitted on 118577
+  and used on 118578 it gives 0.4 m, on 132877 1.3 m, about the same as before (0.3 and 1.1 m), so mark
+  each match when its camera may have moved.
+- **Distances went down.** The old map stretched paths between the marks: the hand-drawn boxes now
+  run 111 to 116 m a minute instead of 119 to 129.
 
 ### A coach's marks (2026-12-23)
 
@@ -159,7 +171,7 @@ between where a point is and where the map puts it, at points that were not mark
 - **The ordinary cameras are simulated**, with clicks 3 px off in a 1920 px picture. We have no
   footage from one with known positions, so this is not yet shown on a real one.
 - A wrong pitch size hides: a pitch entered 10 m too short says 1.5 m of itself instead of 1.4 m.
-- The numbers published above all use `PitchMap` and did not change.
+- The two `PitchMap` columns are how it did here; wide video uses `PanoramaMap` since 2026-12-25.
 
 ### Stats against the hand-drawn boxes
 
@@ -170,18 +182,22 @@ measures what detection and tracking cost. First minute of each clip, tracks fro
 
 | | 118577 | 118578 | 132877 |
 | --- | --- | --- | --- |
-| distance per labelled player, median error | 1.6% | 1.9% | 2.5% |
-| distance, 90th percentile error | 9.5% | 10.8% | 10.6% |
-| top speed, median error | 0.14 m/s | 0.09 m/s | 0.07 m/s |
-| distance per our track (identity mistakes included), median error | 1.5% | 2.5% | 2.2% |
-| team width / depth, median error | 0.20 / 0.07 m | 0.86 / 0.28 m | 0.31 / 0.17 m |
-| defensive-line height, median error | 0.02 m | 0.12 m | 0.05 m |
+| distance per labelled player, median error | 1.5% | 2.2% | 2.6% |
+| distance, 90th percentile error | 10.3% | 12.4% | 12.1% |
+| top speed, median error | 0.17 m/s | 0.12 m/s | 0.06 m/s |
+| distance per our track (identity mistakes included), median error | 2.2% | 2.7% | 3.0% |
+| team width / depth, median error | 0.21 / 0.06 m | 0.85 / 0.26 m | 0.37 / 0.18 m |
+| defensive-line height, median error | 0.02 m | 0.11 m | 0.04 m |
+
+These use `PanoramaMap`. With `PitchMap` (published until 2026-12-25) the first four rows were 1.6 / 1.9 /
+2.5%, 9.5 / 10.8 / 10.6%, 0.14 / 0.09 / 0.07 m/s and 1.5 / 2.5 / 2.2%: slightly smaller, because both
+sides share the map, so this table shows tracking errors and not map errors.
 
 Caveats:
 - **Smoothing sets the level, and nothing here measures it independently.** Even the hand-drawn
   boxes jitter: unsmoothed at 25 frames a second they give top speeds of 26 to 47 m/s. With 1 s
-  smoothing the labelled players run 129 to 140 m a minute with a median top speed of 6 to 8 m/s;
-  with 2 s, 118 to 129 m and 5 to 6 m/s, in line with published match data. 2 s is the default,
+  smoothing the labelled players run 117 to 123 m a minute with a median top speed of 5.7 to 6.4 m/s;
+  with 2 s, 111 to 116 m and 4.7 to 5.2 m/s, in line with published match data. 2 s is the default,
   chosen on that physical ground, not on a measurement. GPS or provider tracking would settle it.
 - The far corner is the weak spot: a few pixels there are metres, so paths zig-zag and a far
   sprint can be overstated.
@@ -255,7 +271,9 @@ the first minute of all three clips. Each step's setting was chosen on training 
 | round 6b | round 6 without those negatives | 62% | 0.08 | 0.46 / 0.36 / 0.44 | 0.42 |
 | **round 7** | round 6b + 399 team-marked balls on the 5 new grounds | **62%** | **0.17** | **0.58 / 0.40 / 0.47** | **0.48** |
 
-Blank cells were not measured. "All three" pools the passes (20 of 45 matched for round 7,
+Blank cells were not measured. The table was graded with the old pitch map. With `PanoramaMap`
+round 6b is unchanged and round 7 is 0.58 / 0.47 / 0.48, pooled 0.51 (21 of 45 matched, 38 called):
+one more pass, too few to call a gain. "All three" pools the passes (20 of 45 matched for round 7,
 39 called; round 6b: 18 of 45, 41 called). The ball is seen at 69% / 67% / 60% of events
 (round 6b: 52% / 63% / 43%).
 
@@ -306,6 +324,9 @@ Blank cells were not measured. "All three" pools the passes (20 of 45 matched fo
   | Held out (128057, 128058, three first minutes) | 63 | **67%** (42) | 30% of 138 |
   | Held out without 128057 | 44 | 84% (37) | |
   | New cameras (117092, 132831) | 10 | 90% (9) | 8% of 110 |
+
+  With `PanoramaMap` (2026-12-25): training 123 shown, 100 real; held out 67 shown, 42 real
+  (**63%**, was 67%; 128057 now shows 22 with 5 real); new cameras unchanged. Nothing was re-tuned.
 
   128057 is the weak clip (6 of 19 real). A pose model (RTMPose-m) to pick the player whose
   ankle is at the ball was tried as well: in duels it picked the right team 83% of the time
