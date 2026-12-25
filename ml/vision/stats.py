@@ -33,7 +33,8 @@ from pathlib import Path
 
 import numpy as np
 
-from ml.vision.pitch import PITCH_LENGTH, PITCH_WIDTH, CameraMap, PanoramaMap, PitchMap, feet
+from ml.vision.moments import replay_block
+from ml.vision.pitch import PITCH_LENGTH, PITCH_WIDTH, CameraMap, PanoramaMap, PitchMap, feet, picture_grid
 
 SPRINT_SPEED = 7.0  # m/s
 SPRINT_SECONDS = 1.0
@@ -197,6 +198,7 @@ def report(tracks: dict[int, Series], step: float, min_seconds: float = 30.0,
     track broke; they still count in team shape), each with its numbers (the sport module's
     video_player schema), mean position and heatmap. teams: mean shape (video_team schema), the
     goal line it defends, shape once a second, and a heatmap of its outfield players.
+    replay: every tracked player over time, for the pitch replay and moments.py.
     Positions are pitch metres, x along and y across, on a pitch of `size` (105 by 68).
     """
     players = []
@@ -228,7 +230,8 @@ def report(tracks: dict[int, Series], step: float, min_seconds: float = 30.0,
             "heatmap": grid.astype(int).tolist(),
         })
     return {"pitch": {"length": size[0], "width": size[1], "cell": CELL},
-            "step_seconds": step, "players": players, "teams": teams}
+            "step_seconds": step, "players": players, "teams": teams,
+            "replay": replay_block(tracks, step, size)}
 
 
 def ball_block(found: dict, model: str, fps: float = 25.0) -> dict:
@@ -266,6 +269,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--few-marks", action="store_true",
                         help="the points are a coach's few clicks: fit an ordinary camera (pitch.CameraMap) "
                              "and add how far it misses them to the report")
+    parser.add_argument("--frame-size", default=None,
+                        help="WIDTHxHEIGHT of the video in pixels: lets the screen draw on the video")
     parser.add_argument("--truth", type=Path, default=None,
                         help="hand-drawn boxes (MOT) for this clip: adds the measured accuracy")
     parser.add_argument("--ball", type=Path, default=None, help="ball.py's output for the same tracks")
@@ -283,6 +288,9 @@ def main(argv: list[str] | None = None) -> int:
     pitch = (CameraMap if args.few_marks else PanoramaMap).from_file(args.pitch_map)
     length, width = (float(v) for v in args.pitch_size.split("x")) if args.pitch_size else FULL_SIZE
     out = report(series_from_rows(rows, pitch), step, size=(length, width))
+    if args.frame_size:
+        frame = tuple(int(v) for v in args.frame_size.split("x"))
+        out["view"] = picture_grid(pitch, frame, (length, width))
     if isinstance(pitch, CameraMap):
         out["pitch"]["map_error_m"] = round(pitch.error_m, 2)
     if args.truth:

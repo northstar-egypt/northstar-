@@ -29,6 +29,8 @@ import type {
   PlayerClip,
   VideoDetail,
   VideoListItem,
+  VideoMoment,
+  VideoReplay,
   VideoUpload,
   VideoUploadInput,
   VideoUploads,
@@ -829,6 +831,26 @@ export async function getVideos(): Promise<VideoListItem[]> {
 
 export async function getVideo(id: string): Promise<VideoDetail> {
   return request<VideoDetail>(`/video/${encodeURIComponent(id)}`);
+}
+
+/** The clip's video. The browser sends the session cookie with it, as the page and the API share a site. */
+export const videoFileUrl = (id: string) => `${API_URL}/video/${encodeURIComponent(id)}/file`;
+
+/** Where every tracked player was, for part of a clip. */
+export async function getReplay(id: string, start: number, seconds: number): Promise<VideoReplay> {
+  return request<VideoReplay>(`/video/${encodeURIComponent(id)}/replay?start=${start}&seconds=${seconds}`);
+}
+
+/** What the players around one pass, from track to track, were doing. Times in seconds. */
+export async function getMoment(
+  id: string,
+  pass: { passer: number; receiver: number; kick: number; arrive: number },
+): Promise<VideoMoment> {
+  const query = new URLSearchParams({
+    passer: String(pass.passer), receiver: String(pass.receiver),
+    kick: pass.kick.toFixed(2), arrive: pass.arrive.toFixed(2),
+  });
+  return request<VideoMoment>(`/video/${encodeURIComponent(id)}/moment?${query}`);
 }
 
 /** A coach says which of their players a tracked player is. */

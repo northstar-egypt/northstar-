@@ -60,6 +60,16 @@ def test_a_ball_block_with_a_bad_share_or_an_unknown_team_is_refused() -> None:
     assert any("team 3 is not in the report" in p for p in found)
 
 
+def test_a_replay_is_checked() -> None:
+    track = {"track": 4, "team": 0, "role": "player", "start": 0, "xy": [[50.0, 30.0], None, [51.0, 30.0]]}
+    good = _report() | {"replay": {"step": 0.2, "tracks": [track]}}
+    assert problems(good) == []
+    bad = _report() | {"replay": {"step": 0.2, "tracks": [track | {"team": 3}, track | {"xy": [[900.0, 30.0]]}]}}
+    found = problems(bad)
+    assert any("team 3 is not in the report" in p for p in found) and any("leaves the pitch" in p for p in found)
+    assert problems(_report() | {"replay": {"step": 0, "tracks": []}})
+
+
 def test_a_report_that_arrives_with_names_is_refused() -> None:
     """Names are given in the app by a coach and audited, so a file may not bring its own."""
     assert any("names are given in the app" in p for p in problems(_report() | {"named": {"4": "x"}}))
