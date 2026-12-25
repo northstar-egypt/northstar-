@@ -8,6 +8,7 @@ const PATHS: Record<string, string> = {
   decide: "M5 22 V3 H19 L15 8 L19 13 H5",
   compare: "M7 21 V9 M17 21 V3 M3 21 H21",
   explore: "M3 3 V21 H21 M8 15 V15.100 M12 9 V9.100 M16 12 V12.100 M19 6 V6.100",
+  club: "M4 3 H20 V12 C20 17 16 20 12 22 C8 20 4 17 4 12Z M12 3 V22 M4 11 H20",
   gaps: "M3 3 H21 V21 H3Z M12 3 V21 M3 8 H7 V16 H3 M21 8 H17 V16 H21",
   insights: "M3 17 L9 10 L14 14 L21 5 M16 5 H21 V10",
   video: "M3 5 H21 V19 H3Z M10 9 L15 12 L10 15Z",

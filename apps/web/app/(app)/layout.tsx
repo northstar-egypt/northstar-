@@ -60,7 +60,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </main>
       <footer className="app-footer bg-slate-900 px-4 py-5 sm:px-8">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-8 gap-y-2 text-sm text-slate-400">
-          <span>NorthStar demo. Youth players are made up. Professional data: FootyStats and StatsBomb.</span>
+          <span>NorthStar demo. Youth players and clubs marked (demo) are made up. Egyptian league: Wikipedia (CC BY-SA) and TheSportsDB. Other leagues: FootyStats and StatsBomb.</span>
           <ApiStatus />
         </div>
       </footer>

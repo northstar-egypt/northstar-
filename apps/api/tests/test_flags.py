@@ -16,6 +16,7 @@ The two behaviours with the most riding on them, and the reason the team chose t
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -398,6 +399,55 @@ def test_fraud_comes_before_a_pile_of_duplicates(client, auth, raise_flag):
     raise_flag("adult_b", flag_type=FlagType.DUPLICATE.value, related="minor_ok_a", fingerprint="p2", confidence=0.99)
     rows = client.get("/integrity/flags", headers=auth("federation")).json()
     assert [(r["type"], r["confidence"]) for r in rows] == [("fraud", None), ("duplicate", 0.99), ("duplicate", 0.6)]
+
+
+# When the simulated runs below happened is counted back from here. One fixed moment, so every
+# flag of one run gets the very same `raised_at`, as the flags `ml/write_flags.py` writes in one
+# transaction do.
+_NOW = datetime.now(timezone.utc).replace(microsecond=0)
+
+
+def _raised(db, flag: Flag, minutes_ago: float) -> None:
+    """Date a flag as if its run had happened `minutes_ago`."""
+    flag.raised_at = _NOW - timedelta(minutes=minutes_ago)
+    db.flush()
+
+
+def test_a_new_duplicate_is_on_the_first_page_after_a_big_identity_run(client, auth, db, raise_flag):
+    """An identity-engine run proposed 300 cases ten minutes ago; then the rule detector raised
+    one duplicate. The board loads 100, and the new case has to be on it: sorted by probability
+    first, it was 301st, below every engine case, because the rule has no probability."""
+    for i in range(300):
+        flag, _ = raise_flag("adult_a", flag_type=FlagType.DUPLICATE.value, related="adult_b",
+                             fingerprint=f"engine:{i}", confidence=0.5 + (i % 50) / 100)
+        _raised(db, flag, minutes_ago=10)
+    fraud, _ = raise_flag("adult_b", flag_type=FlagType.FRAUD.value, confidence=None)
+    _raised(db, fraud, minutes_ago=60 * 24)
+    new, _ = raise_flag("minor_ok_a", flag_type=FlagType.DUPLICATE.value, related="adult_a",
+                        fingerprint="rule:new", confidence=None)
+    _raised(db, new, minutes_ago=1)
+
+    rows = client.get("/integrity/flags", headers=auth("federation")).json()
+    assert len(rows) == 100
+    # Fraud still first, a day old as it is; then the newest run, then the engine's run.
+    assert [r["id"] for r in rows[:2]] == [str(fraud.id), str(new.id)]
+    engine = [r["confidence"] for r in rows[2:]]
+    assert engine == sorted(engine, reverse=True) and engine[0] == 0.99
+
+
+def test_runs_come_newest_first_and_most_probable_first_within_a_run(client, auth, db, raise_flag):
+    def case(fingerprint, confidence, minutes_ago):
+        flag, _ = raise_flag("adult_a", flag_type=FlagType.DUPLICATE.value, related="adult_b",
+                             fingerprint=fingerprint, confidence=confidence)
+        _raised(db, flag, minutes_ago)
+
+    case("old-high", 0.99, minutes_ago=120)
+    case("old-low", 0.55, minutes_ago=120)
+    case("new-rule", None, minutes_ago=5)
+    case("new-low", 0.6, minutes_ago=5)
+    case("new-high", 0.9, minutes_ago=5)
+    rows = client.get("/integrity/flags", headers=auth("federation")).json()
+    assert [r["confidence"] for r in rows] == [0.9, 0.6, None, 0.99, 0.55]
 
 
 def test_the_counts_come_from_the_table_not_the_page(client, auth, raise_flag):

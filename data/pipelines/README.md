@@ -32,6 +32,15 @@ Built:
   (`competitions.json`, `matches/`, `events/`, `lineups/`). Running it again replaces the
   StatsBomb rows and keeps the same player and team ids.
 
+- `egypt/` The real Egyptian league from free public pages: results, tables, squads and top scorers,
+  no other player statistics (`docs/decisions/0018-club-home-on-the-real-league.md`). `fetch.py`
+  downloads and cross-checks, `load.py` writes to the database. Real people: keep the folder outside
+  the repository. Credit: Wikipedia (CC BY-SA 4.0), Wikidata (CC0), TheSportsDB.
+  ```bash
+  python -m data.pipelines.egypt.fetch --out-dir D:/northstar-data/egypt --contact you@example.org
+  python -m data.pipelines.egypt.load --out-dir D:/northstar-data/egypt \
+      --database-url postgresql+psycopg://northstar:northstar@localhost:5432/northstar
+  ```
 - `footystats/` The professional tier's real source. `fetch.py` downloads every season the
   API key unlocks into a local cache **outside the repository** (the data is about real
   people); `load.py` loads the cache into basic player seasons and team seasons (decision
