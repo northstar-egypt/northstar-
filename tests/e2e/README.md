@@ -23,13 +23,12 @@ on the machine and does not use its profile.
 Four things have to be up. From the repository root:
 
 ```bash
-# 1. database, migrated, with the synthetic dataset in it
+# 1. the database
 docker compose -f docker/docker-compose.yml up -d db
-cd apps/api && alembic upgrade head && cd ../..
-python -m data.pipelines.synthetic.generate --database-url $DATABASE_URL --truncate
 
-# 2. flags, so the integrity board has something to show
-python -m ml.write_flags
+# 2. the whole demo on an empty database, as the seed container loads it: the schema, the
+#    academies, the flags, the tagged matches and the league the professional screens read
+DATABASE_URL=postgresql+psycopg://northstar:northstar@localhost:5432/northstar PYTHONPATH=. python docker/seed.py
 
 # 3. the API
 cd apps/api && uvicorn app.main:app --port 8000
@@ -66,6 +65,11 @@ The add-player tests really save. Each run adds two players to the coach's acade
 `E2E Player ...` and `E2E Heavy ...` so they are easy to spot, and the demo flow test adds
 one second entry of `مروان مصطفى فؤاد`, called `مروان فؤاد`. Re-run the generator with
 `--truncate` for a clean dataset.
+
+The measuring day test makes its own player, `E2E Due ...`, last measured 200 days ago, so it does
+not depend on whom the measuring plan would pick on the day it runs. The API never deletes a
+player, so the test removes him in the database: set `E2E_DATABASE_URL` when that is not
+`localhost:5432/northstar`.
 
 The suite skips, with a message saying what is missing, when the web app or the API is not
 answering. A red suite should mean a broken application, not a forgotten terminal.

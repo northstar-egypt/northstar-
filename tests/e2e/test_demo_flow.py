@@ -20,6 +20,7 @@ import sys
 import urllib.parse
 import urllib.request
 import uuid
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -177,35 +178,67 @@ def test_the_squad_reports_staleness_and_consent(sign_in, page):
     assert "consent missing" in body
 
 
-def test_a_coach_logs_a_height_from_measuring_day(sign_in, page, identities):
+@pytest.fixture
+def due_a_reading(identities):
+    """A synthetic boy in the coach's squad who is due a height today, whatever today is.
+
+    Which seeded players the measuring plan picks depends on the date the data was made and the
+    date the test runs, and on some days it picks nobody with a height. This boy is 13, the age
+    the plan cares about, and was last measured 200 days ago, past the plan's six-month rule. The
+    API never deletes a player, so he is removed in the database, and his consent, readings and
+    academy place go with him. The audit log keeps its entries: it is append-only.
+    """
+    sqlalchemy = pytest.importorskip("sqlalchemy")
+    today = date.today()
+    player = api("/players", identities["coach"]["email"], body={
+        "fullName": f"E2E Due {uuid.uuid4().hex[:6]}",
+        "dateOfBirth": (today - timedelta(days=int(13.5 * 365.25))).isoformat(),
+        "primarySport": "football",
+        "position": "CM",
+        "nationality": ["EG"],
+        "consent": {"signed": True, "guardianName": "E2E Guardian"},
+        "measurements": {
+            "measuredAt": (today - timedelta(days=200)).isoformat(),
+            "metrics": [{"metric": "height_cm", "value": 150, "unit": "cm"}],
+        },
+    }, timeout=60)["player"]
+    try:
+        yield player
+    finally:
+        with sqlalchemy.create_engine(_database_url()).begin() as db:
+            gone = db.execute(sqlalchemy.text("DELETE FROM player WHERE id = :p AND full_name = :n"),
+                              {"p": player["id"], "n": player["fullName"]}).rowcount
+        assert gone == 1, "the test's own player was not removed: is E2E_DATABASE_URL the API's database?"
+
+
+def test_a_coach_logs_a_height_from_measuring_day(sign_in, page, identities, due_a_reading):
     """The coach's home lists whom the measuring plan picks today, with why, and a height typed
     there is saved."""
-    squad = {r["player"]["id"]: r for r in api("/players", identities["coach"]["email"])}
-    plan = api("/squad/measuring-plan", identities["coach"]["email"])
-    # Not the player the profile logging test uses (the first with a height): two readings on one
-    # day would leave that test unsure which is the latest. Nor the demo flow's player: its merge
-    # refuses a pair with readings on the same day.
-    first = next(r for r in squad.values() if r["heightCm"])
-    due = [squad[p["player"]["id"]] for p in plan["players"]
-           if squad.get(p["player"]["id"], {}).get("heightCm")
-           and p["player"]["id"] != first["player"]["id"]
-           and p["player"]["fullName"] not in (ORIGINAL_SHOWN, SECOND_SHOWN)]
-    if not due:
-        pytest.skip("the measuring plan picks nobody with a height in this squad today")
+    email = identities["coach"]["email"]
+    name = due_a_reading["fullName"]
     sign_in("Coach", "/dashboard")
     page.get_by_role("heading", name="Measuring day").wait_for(timeout=30000)
     body = text_of(page)
     assert "your squad" in body and "standouts" in body and "worth a second look" in body
     assert "measuring plan" in body
 
-    row = due[0]
-    name = row["player"]["fullName"]
+    # Room for the whole squad, so whom the plan picks does not turn on who else is due today.
+    places = page.get_by_label("How many players you can measure today")
+    places.fill(str(api("/squad/measuring-plan", email, timeout=60)["squad"]))
+    places.press("Enter")
     box = page.get_by_label(f"Height of {name} in cm")
-    box.fill(str(round(row["heightCm"] + 0.4, 1)))
+    box.wait_for(timeout=30000)
+    row = page.get_by_role("listitem").filter(has=box)
+    assert "over six months since the last reading" in row.inner_text().lower()
+
+    box.fill("153.5")
     box.press("Enter")
-    page.get_by_text(f"Saved {round(row['heightCm'] + 0.4, 1)} cm").wait_for(timeout=20000)
-    after = {r["player"]["id"]: r for r in api("/players", identities["coach"]["email"])}
-    assert after[row["player"]["id"]]["daysSinceLastLog"] == 0
+    page.get_by_text("Saved 153.5 cm").wait_for(timeout=20000)
+    after = next(r for r in api("/players", email) if r["player"]["id"] == due_a_reading["id"])
+    assert after["heightCm"] == 153.5
+    # The screen dates a reading in UTC and the API counts in local time, so just after midnight
+    # in Cairo a height saved now is a day old.
+    assert after["daysSinceLastLog"] in (0, 1)
 
 
 # ---------------------------------------------------------------------------
@@ -391,11 +424,15 @@ def _clear_shortlist(email: str) -> None:
         _session(email).open(request, timeout=10).close()
 
 
+def _database_url() -> str:
+    """The database behind the API, for what the API never deletes."""
+    return os.environ.get("E2E_DATABASE_URL", "postgresql+psycopg://northstar:northstar@localhost:5432/northstar")
+
+
 def drop_case(email: str, player_id: str) -> None:
     """Remove a case a test opened. The API keeps cases for good, so this goes to the database."""
     sqlalchemy = pytest.importorskip("sqlalchemy")
-    url = os.environ.get("E2E_DATABASE_URL", "postgresql+psycopg://northstar:northstar@localhost:5432/northstar")
-    with sqlalchemy.create_engine(url).begin() as db:
+    with sqlalchemy.create_engine(_database_url()).begin() as db:
         db.execute(sqlalchemy.text(
             'DELETE FROM scout_case WHERE player_id = :p AND organization_id = '
             '(SELECT organization_id FROM "user" WHERE email = :e)'), {"p": player_id, "e": email})
