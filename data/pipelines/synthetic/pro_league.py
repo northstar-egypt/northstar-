@@ -628,7 +628,9 @@ def load(database_url: str, seed: int = 20261027, reference: date | None = None)
         ).scalars().first()
         clubs_rows = list(db.execute(
             select(Organization).where(Organization.type == "club", Organization.sport == "football",
-                                       Organization.country == "EG").order_by(Organization.name)
+                                       Organization.country == "EG",
+                                       # A real club (data/pipelines/egypt) never gets made-up players.
+                                       ~Organization.external_ids.has_key("egypt")).order_by(Organization.name)
         ).scalars())
         taken = {c.name for c in db.execute(select(Organization)).scalars()}
         rng = Rng(seed)

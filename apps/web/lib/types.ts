@@ -1609,3 +1609,65 @@ export interface VideoBall {
   passes: VideoPass[];
   accuracy: VideoBallAccuracy | null;
 }
+
+/** GET /clubs. */
+export interface ClubChoices {
+  competition: string | null;
+  season: string | null;
+  clubs: { id: string; name: string; position: number; points: number }[];
+}
+
+export interface ClubPerson {
+  playerId: string;
+  fullName: string;
+  /** Null when no birthday is on record. */
+  age: number | null;
+  /** League goals, known for the league's listed top scorers only: null is "not known". */
+  goals: number | null;
+  clubId: string;
+  club: string;
+  canOpen: boolean;
+}
+
+export type SquadGroup = "goalkeeper" | "defender" | "midfielder" | "forward";
+
+export interface ClubMetric {
+  key: "scored" | "conceded" | "home" | "away";
+  label: string;
+  value: number | null;
+  rank: number | null;
+  of: number;
+  better: "higher" | "lower";
+  weak: boolean;
+  strong: boolean;
+  average: number | null;
+  /** The position group that answers it, or null. */
+  group: SquadGroup | null;
+  values: Record<string, number | null>;
+  lastSeason: { season: string; rank: number; of: number; weak: boolean } | null;
+}
+
+/** GET /clubs/{id} (apps/api/app/services/club_home.py). */
+export interface ClubHome {
+  club: { id: string; name: string };
+  competition: string;
+  season: string;
+  asOf: string;
+  position: number;
+  of: number;
+  record: {
+    matches: number; wins: number; draws: number; losses: number; points: number;
+    goalsFor: number; goalsAgainst: number; cleanSheets: number | null;
+  };
+  metrics: ClubMetric[];
+  form: { date: string; home: boolean; opponent: string; scored: number; conceded: number }[];
+  /** Where to look: the league's scorers, and the clubs best at what this one lacks. */
+  looks: {
+    metric: ClubMetric["key"];
+    group: SquadGroup;
+    scorers: ClubPerson[];
+    clubs: { id: string; name: string; position: number; value: number; players: ClubPerson[] }[];
+  }[];
+  squad: { group: SquadGroup; players: ClubPerson[] }[];
+  clubs: { id: string; name: string; position: number }[];
+}

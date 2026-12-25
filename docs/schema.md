@@ -261,7 +261,7 @@ the source lists), so a new match statistic is a config change.
 | home_score, away_score | int       | Not negative.                                               |
 | schema_ref           | text        | The module's team period for both sides.                    |
 | home_metrics, away_metrics | JSONB | Each side's statistics.                                     |
-| source               | enum        | `footystats`, or `api` for the synthetic league.            |
+| source               | enum        | `footystats`, `public_record` (the real Egyptian league), or `api` for the synthetic league. |
 | external_id          | text, null  | The source's match id, so a reload finds it again.          |
 
 Unique on (source, external_id).

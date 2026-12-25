@@ -310,6 +310,23 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "player_self": "forbidden",
         "admin": "forbidden",
     },
+    # The club home page: coaches (their own club only, test_club_home.py), scouts, federation.
+    ("GET", "/clubs"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/clubs/{club_id}"): {
+        "signed_out": "unauth",
+        "coach_a": "not_found",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
     # Match insights (require_scouting, like the gaps): scouts and federation staff.
     ("GET", "/insights"): {
         "signed_out": "unauth",
@@ -683,6 +700,24 @@ def _club_with_a_season(db) -> Any:
     return club
 
 
+def _club_with_results(db) -> Any:
+    """An invented club with a results-only season far ahead, so its league is the latest one."""
+    from app.models.organization import Organization
+    from app.models.team_season_stat import TeamSeasonStat
+
+    club = Organization(id=uuid.uuid4(), name="Matrix Invented League Club", type="club", sport="football",
+                        country="EG", external_ids={"egypt": "matrix"})
+    db.add(club)
+    db.flush()
+    db.add(TeamSeasonStat(
+        organization_id=club.id, sport="football", competition="Matrix Invented League", season="2091/92",
+        period_start=date(2091, 8, 1), period_end=date(2092, 5, 31), schema_ref="football.team_results.v1",
+        source="public_record", metrics={"matches": 1, "wins": 1, "draws": 0, "losses": 0, "points": 3,
+                                         "goals_for": 1, "goals_against": 0}))
+    db.flush()
+    return club
+
+
 def _club_with_matches(db) -> Any:
     """Four invented clubs that each played the others home and away in one season, so a club's
     match insights have matches to read. Returns the first club."""
@@ -811,7 +846,9 @@ def _records_for(method: str, path: str, client, auth, db, world) -> dict[str, s
             named = client.put(f"/video/{clip.id}/tracks/7/player", headers=auth("coach_a"),
                                json={"playerId": str(adult.id), "playedOn": MATCH_DAY.isoformat()})
             assert named.status_code == 200, named.text
-    if path == "/insights/club/{club_id}":
+    if path == "/clubs/{club_id}":
+        ids["club_id"] = str(_club_with_results(db).id)
+    elif path == "/insights/club/{club_id}":
         ids["club_id"] = str(_club_with_matches(db).id)
     elif "{club_id}" in path:
         ids["club_id"] = str(_club_with_a_season(db).id)

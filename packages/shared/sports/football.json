@@ -20,6 +20,20 @@
   "usesTier": true,
   "genders": ["male"],
   "periods": {
+    "football.squad_listing.v1": {
+      "periodType": "squad_listing",
+      "label": "Squad listings",
+      "showOnProfile": false,
+      "schema": {
+        "type": "object",
+        "required": ["position_group"],
+        "additionalProperties": false,
+        "properties": {
+          "position_group": { "type": "string", "enum": ["goalkeeper", "defender", "midfielder", "forward"], "title": "Position" },
+          "goals": { "type": "integer", "minimum": 0, "maximum": 80, "title": "League goals" }
+        }
+      }
+    },
     "football.match.v1": {
       "periodType": "match",
       "label": "Matches",
@@ -424,7 +438,61 @@
       "Character and attitude: watch live and ask the club"
     ]
   },
+  "clubHome": {
+    "teamPeriod": "football.team_results.v1",
+    "matchPeriod": "football.match_result.v1",
+    "squadPeriod": "football.squad_listing.v1",
+    "groupField": "position_group",
+    "metrics": [
+      { "key": "scored", "label": "Goals scored per match", "numerator": ["goals_for"], "denominator": ["matches"], "better": "higher", "group": "forward" },
+      { "key": "conceded", "label": "Goals conceded per match", "numerator": ["goals_against"], "denominator": ["matches"], "better": "lower", "group": "defender" },
+      { "key": "home", "label": "Points per home match", "numerator": ["home_points"], "denominator": ["home_matches"], "better": "higher" },
+      { "key": "away", "label": "Points per away match", "numerator": ["away_points"], "denominator": ["away_matches"], "better": "higher" }
+    ]
+  },
   "teamPeriods": {
+    "football.team_results.v1": {
+      "periodType": "team_season",
+      "label": "Team results",
+      "schema": {
+        "type": "object",
+        "required": ["matches", "wins", "draws", "losses", "points", "goals_for", "goals_against"],
+        "additionalProperties": false,
+        "properties": {
+          "matches": { "type": "integer", "minimum": 0, "maximum": 60, "title": "Matches" },
+          "wins": { "type": "integer", "minimum": 0, "title": "Won" },
+          "draws": { "type": "integer", "minimum": 0, "title": "Drawn" },
+          "losses": { "type": "integer", "minimum": 0, "title": "Lost" },
+          "points": { "type": "integer", "minimum": 0, "title": "Points" },
+          "goals_for": { "type": "integer", "minimum": 0, "title": "Goals for" },
+          "goals_against": { "type": "integer", "minimum": 0, "title": "Goals against" },
+          "clean_sheets": { "type": "integer", "minimum": 0, "title": "Clean sheets" },
+          "home_matches": { "type": "integer", "minimum": 0, "title": "Home matches" },
+          "home_points": { "type": "integer", "minimum": 0, "title": "Home points" },
+          "away_matches": { "type": "integer", "minimum": 0, "title": "Away matches" },
+          "away_points": { "type": "integer", "minimum": 0, "title": "Away points" }
+        }
+      },
+      "invariants": [
+        { "lte": ["wins", "matches"], "message": "more wins than matches" },
+        { "lte": ["clean_sheets", "matches"], "message": "more clean sheets than matches" },
+        { "lte": ["home_matches", "matches"], "message": "more home matches than matches" },
+        { "lte": ["away_matches", "matches"], "message": "more away matches than matches" }
+      ]
+    },
+    "football.match_result.v1": {
+      "periodType": "team_match",
+      "label": "Match results",
+      "showOnProfile": false,
+      "schema": {
+        "type": "object",
+        "required": ["goals"],
+        "additionalProperties": false,
+        "properties": {
+          "goals": { "type": "integer", "minimum": 0, "maximum": 30, "title": "Goals" }
+        }
+      }
+    },
     "football.team_season.v1": {
       "periodType": "team_season",
       "label": "Team seasons",

@@ -299,6 +299,21 @@ class TeamGaps:
 
 
 @dataclass(frozen=True)
+class ClubHome:
+    """The club home page (services/club_home.py), for a league known by its results only: which
+    team statistics to rank, and the position group that answers a weakness in each."""
+
+    team_period: str
+    match_period: str
+    squad_period: str
+    # The squad record's field that holds a player's position group.
+    group_field: str
+    metrics: list[GapMetric]
+    # Statistic -> position group. A statistic missing here is not one position's doing.
+    groups: dict[str, str]
+
+
+@dataclass(frozen=True)
 class ReportArea:
     key: str
     label: str
@@ -353,6 +368,8 @@ class SportModule:
     team_gaps: TeamGaps | None = None
     # The pro scouting report, built on team_gaps; None for a sport without one.
     scouting_report: ScoutingReport | None = None
+    # The club home page; None for a sport without one.
+    club_home: ClubHome | None = None
 
 
 def default_modules_dir() -> Path:
@@ -478,6 +495,7 @@ def load_module(path: Path) -> SportModule:
             team_gaps=(gaps := _team_gaps(path.name, raw.get("teamGaps"), periods, team_periods,
                                           list(raw["roles"]["values"]))),
             scouting_report=_scouting_report(path.name, raw.get("scoutingReport"), gaps),
+            club_home=_club_home(path.name, raw.get("clubHome"), periods, team_periods),
         )
     except KeyError as exc:
         raise ModuleError(f"{path.name}: missing {exc}") from exc
@@ -589,6 +607,33 @@ def _scouting_report(name: str, raw: dict | None, gaps: TeamGaps | None) -> Scou
     if unknown:
         raise ModuleError(f"{name}: scoutingReport phrases name unknown statistics {sorted(unknown)}")
     return ScoutingReport(areas, roles, list(raw.get("notInData", [])), phrases)
+
+
+def _club_home(name: str, raw: dict | None, periods: dict[str, Period],
+               team_periods: dict[str, Period]) -> ClubHome | None:
+    if raw is None:
+        return None
+    team, squad = team_periods.get(raw["teamPeriod"]), periods.get(raw["squadPeriod"])
+    if team is None or squad is None or raw["matchPeriod"] not in team_periods:
+        raise ModuleError(f"{name}: clubHome names a period the module does not define")
+    known = squad.schema["properties"].get(raw["groupField"], {}).get("enum")
+    if not known:
+        raise ModuleError(f"{name}: clubHome.groupField must be a squad field with fixed values")
+    metrics, groups = [], {}
+    for spec in raw["metrics"]:
+        metric = GapMetric(spec["key"], spec["label"], list(spec["numerator"]), spec["better"],
+                           denominator=list(spec["denominator"]))
+        if metric.better not in ("higher", "lower"):
+            raise ModuleError(f"{name}: clubHome metric {metric.key}: better must be higher or lower")
+        for f in [*metric.numerator, *metric.denominator]:
+            if f not in team.schema["properties"]:
+                raise ModuleError(f"{name}: clubHome metric {metric.key} reads unknown field {f!r}")
+        if "group" in spec:
+            if spec["group"] not in known:
+                raise ModuleError(f"{name}: clubHome metric {metric.key} names unknown group {spec['group']!r}")
+            groups[metric.key] = spec["group"]
+        metrics.append(metric)
+    return ClubHome(raw["teamPeriod"], raw["matchPeriod"], raw["squadPeriod"], raw["groupField"], metrics, groups)
 
 
 def _team_gaps(name: str, raw: dict | None, periods: dict[str, Period],
