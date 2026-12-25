@@ -16,6 +16,7 @@ The order below is not arbitrary and changing it changes the data:
 10. injected fraud rows, consent and audit
 11. optionally, simulated release at 14 (attrition.py), off by default
 12. table tennis result tampering, on rows that survived step 11 (its own stream)
+13. optionally, simulated scouts and their cases (scouts.py), off by default (its own stream)
 """
 
 from __future__ import annotations
@@ -45,6 +46,7 @@ from .planted import (
 )
 from .players import PlayerProfile, draw_maturity_tempo, draw_skills, generate_players
 from .rng import Rng
+from .scouts import generate_scouting
 
 
 @dataclass
@@ -59,6 +61,9 @@ class Dataset:
     users: list = field(default_factory=list)
     consents: list = field(default_factory=list)
     audit_logs: list = field(default_factory=list)
+    # Empty unless `config.scouts.enabled`, and then left out of the files and the counts.
+    scout_cases: list = field(default_factory=list)
+    scout_case_entries: list = field(default_factory=list)
 
     profiles: list[PlayerProfile] = field(default_factory=list)
     cases: PlantedCases = field(default_factory=PlantedCases)
@@ -87,7 +92,8 @@ class Dataset:
             ("performance_entries", self.performance_entries),
             ("consents", self.consents),
             ("audit_logs", self.audit_logs),
-        ]
+        ] + ([("scout_cases", self.scout_cases), ("scout_case_entries", self.scout_case_entries)]
+             if self.scout_cases else [])
 
 
 def build_dataset(config: GeneratorConfig) -> Dataset:
@@ -177,6 +183,12 @@ def build_dataset(config: GeneratorConfig) -> Dataset:
         str(p.id): round(p.development(reference) / p.development(reference - timedelta(days=182)) - 1, 4)
         for p in football
     }
+    if config.scouts.enabled:
+        # Last, on its own stream: every row above is the same without it.
+        federation = next(o for o in ds.organizations if o.type == enums.OrganizationType.FEDERATION.value)
+        scouts, ds.scout_cases, ds.scout_case_entries, ds.ground_truth["scouting"] = generate_scouting(
+            config, ds.profiles, federation.id)
+        ds.users += scouts
     if config.attrition:
         ds.ground_truth["attrition"] = {
             "description": (
