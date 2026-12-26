@@ -58,7 +58,7 @@ def assert_loaded_cleanly(page) -> None:
 def test_the_match_video_screen_shows_the_clips_or_says_none_is_loaded(sign_in, page, identities):
     """Every analysed clip is offered, the first one's players are all in the table, and its
     accuracy is the stored one or the clip says it was not graded. With no clip loaded (a fresh
-    clone), the screen says so and where the loader is described."""
+    clone), the screen says so and what to do about it."""
     scout = identities["scout"]["email"]
     clips = api("/video", scout)
 
@@ -67,7 +67,7 @@ def test_the_match_video_screen_shows_the_clips_or_says_none_is_loaded(sign_in, 
 
     if not clips:
         page.get_by_text("No match video has been analysed yet").wait_for(timeout=30000)
-        assert "data/pipelines/video/readme.md" in text_of(page)
+        assert "upload one to see it here" in text_of(page)
     else:
         first = api(f"/video/{clips[0]['id']}", scout)
         page.get_by_text("Physical numbers").wait_for(timeout=30000)
