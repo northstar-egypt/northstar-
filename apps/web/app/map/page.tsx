@@ -29,38 +29,13 @@ import { GOVERNORATE_PATHS } from "@/components/egypt-map-data";
 import { PublicHeader } from "@/components/public-header";
 import { Button, Chip } from "@/components/ui";
 import { bounds, placeAcademies, rings, type Point } from "@/lib/academy-dots";
+import { FAIR, GREEDY, PERFECT, getScoutingPlans, one, type ScoutingPlans } from "@/lib/scouting-plans";
 
-interface PlanAtBudget {
-  seen: number;
-  /** governorate: [future pros seen, academies visited], means over the seeds. */
-  byGovernorate: Record<string, [number, number]>;
-}
-interface Academy {
-  governorate: string;
-  players: number;
-  pros: number;
-}
-interface MapData {
-  seeds: number[];
-  players: number;
-  academies: number;
-  base: string;
-  budgets: number[];
-  governorates: Record<string, { name: string; academies: number; days: number; pros: number }>;
-  plans: Record<string, Record<string, PlanAtBudget>>;
-  dots: { seed: number; academies: Academy[]; visits: Record<string, Record<string, number[]>> };
-}
-
-/** NorthStar's two plans: cover every governorate first (the default), or chase the most pros. */
-const FAIR = "NorthStar, every governorate";
-const GREEDY = "NorthStar, most pros";
-const PERFECT = "Perfect knowledge";
 /** The crop: the Delta, the Nile valley down to Aswan, Suez and the edge of Sinai. */
 const ZOOM = { x: 190, y: 0, w: 270, h: 532 };
-const one = (x: number) => (Math.abs(x - Math.round(x)) < 0.05 ? Math.round(x).toString() : x.toFixed(1));
 
 export default function MapPage() {
-  const [data, setData] = useState<MapData | null>(null);
+  const [data, setData] = useState<ScoutingPlans | null>(null);
   const [failed, setFailed] = useState(false);
   const [budget, setBudget] = useState(30);
   const [other, setOther] = useState("Every governorate in turn");
@@ -70,9 +45,8 @@ export default function MapPage() {
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    fetch("/story/scouting-map.sample.json")
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((d: MapData) => setData(d))
+    getScoutingPlans()
+      .then(setData)
       .catch(() => setFailed(true));
   }, []);
 

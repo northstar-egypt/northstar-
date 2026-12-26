@@ -88,3 +88,42 @@ export function placeAcademies(academies: { governorate: string }[], crop: { x: 
   });
   return out;
 }
+
+/** A real place on the map: the projection and bounds of data/pipelines/geo/egypt_map.py. */
+export function project([latitude, longitude]: [number, number]): Point {
+  const scale = 55.05;
+  return [(longitude - 24.6883) * Math.cos((26.8 * Math.PI) / 180) * scale, (31.6567 - latitude) * scale];
+}
+
+/**
+ * A place for one circle per governorate: its capital, kept inside the crop, then moved apart until
+ * no two circles overlap (the Delta's capitals are closer together than their circles are wide).
+ */
+export function placeGovernorates(
+  circles: Record<string, { radius: number; capital: [number, number] }>,
+  crop: { x: number; w: number },
+): Record<string, Point> {
+  const spots = Object.keys(circles).sort().map((code) => {
+    const { radius, capital } = circles[code];
+    const [x, y] = project(capital);
+    const at: Point = [Math.max(crop.x + radius + 3, Math.min(crop.x + crop.w - radius - 3, x)), y];
+    return { code, r: radius, at };
+  });
+  for (let round = 0; round < 200; round++) {
+    let moved = false;
+    for (let i = 0; i < spots.length; i++) {
+      for (let j = i + 1; j < spots.length; j++) {
+        const [a, b] = [spots[i], spots[j]];
+        const [dx, dy] = [b.at[0] - a.at[0] || 0.01, b.at[1] - a.at[1]];
+        const d = Math.hypot(dx, dy);
+        const push = (a.r + b.r + 1 - d) / 2;
+        if (push <= 0.01) continue;
+        moved = true;
+        a.at = [a.at[0] - (dx / d) * push, a.at[1] - (dy / d) * push];
+        b.at = [b.at[0] + (dx / d) * push, b.at[1] + (dy / d) * push];
+      }
+    }
+    if (!moved) break;
+  }
+  return Object.fromEntries(spots.map((s) => [s.code, s.at]));
+}
