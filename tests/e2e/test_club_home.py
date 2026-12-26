@@ -40,3 +40,17 @@ def test_a_coach_sees_one_club_and_no_other_clubs_players(club_page):
     assert page.get_by_label("Choose a club").count() == 0
     assert page.get_by_role("button", name="Start scouting").count() == 0
     assert page.locator("ul.sheet a").count() == 0
+
+
+def test_the_club_page_leads_to_the_next_opponent(club_page):
+    page = club_page("Coach", "/dashboard")
+    page.get_by_role("link", name="Who we play next").click()
+    page.wait_for_url("**/club/next?id=*")
+    waiting = page.get_by_text("The next match appears here")
+    page.get_by_role("heading", name="Side by side").or_(waiting).first.wait_for()
+    if waiting.count():
+        pytest.skip("no fixture is loaded")
+    for heading in ("Where to go at them", "What to watch for", "The last matches"):
+        page.get_by_role("heading", name=heading).wait_for()
+    # A coach reads the opponent's list, and opens nobody on it.
+    assert page.locator('section[aria-labelledby="squad"] a').count() == 0

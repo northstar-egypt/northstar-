@@ -24,6 +24,7 @@
 import { inEnglish, withEnglishNames } from "@/lib/english-names";
 import type {
   ClubChoices,
+  NextOpponentPage,
   ClubHome,
   CaseList,
   CaseVerdict,
@@ -334,6 +335,11 @@ export async function getClubs(): Promise<ClubChoices> {
 
 export async function getClubHome(clubId: string): Promise<ClubHome> {
   return request<ClubHome>(`/clubs/${encodeURIComponent(clubId)}`);
+}
+
+/** Who the club plays next, and what the results say about them. */
+export async function getNextOpponent(clubId: string): Promise<NextOpponentPage> {
+  return request<NextOpponentPage>(`/clubs/${encodeURIComponent(clubId)}/next`);
 }
 
 export async function getClubGaps(clubId: string, season?: string | null): Promise<ClubGaps> {

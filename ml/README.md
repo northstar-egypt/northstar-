@@ -2092,6 +2092,28 @@ repo (`weights.json`), no match or player data.
 - Most of it is where the ball is: place alone scores AUC 0.852. The defenders add little on average.
 - It learned from professional men's matches. Whether youth matches behave the same is not known.
 
+## The next match (chances from results alone)
+
+`ml/pro/next_match.py` gives the chance of a win, a draw and a loss for the next opponent page, from goals for and
+against this season and last (independent Poisson counts, pulled towards the average while matches are few).
+
+```bash
+python -m ml.run_next_match_eval --league D:/northstar-data/egypt/league.json
+```
+
+Every match of the real Egyptian league from the 41st to the 120th of 2026/27, forecast from the days before it:
+
+| | right result | log loss (lower is better) |
+| --- | --- | --- |
+| **with last season's table** | **50.0%** | **1.019** |
+| this season only | 50.0% | 1.039 |
+| always the home side | 35.0% | |
+| a third for each result | | 1.099 |
+| the league's usual shares so far | | 1.118 |
+
+- 80 matches are few: the gain over even thirds is 0.080, give or take 0.037.
+- The settings were chosen before looking and were not tuned. Line-ups, injuries and cup matches are not known to it.
+
 ## Talent estimates (how good a player really is, given how much has been seen)
 
 ```bash

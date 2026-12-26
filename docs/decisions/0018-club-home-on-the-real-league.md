@@ -30,6 +30,6 @@ are public.
 - Twelve matches is a short season. A weak spot is a place to look first, not a verdict.
 - Birthdays are known for about a third of the players. Smouha has no published squad list. A player
   two clubs list is left out of both.
-- Fixtures are in `league.json` but not in the database: a `match` needs a score. TODO with the next
-  opponent section.
+- Fixtures are in `league.json` but not in the database: a `match` needs a score. They got a
+  table of their own in decision 0021.
 - A licensed feed with player seasons replaces the lists with real candidates (decision 0003).

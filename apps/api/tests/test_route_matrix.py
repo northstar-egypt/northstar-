@@ -327,6 +327,14 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "player_self": "forbidden",
         "admin": "forbidden",
     },
+    ("GET", "/clubs/{club_id}/next"): {
+        "signed_out": "unauth",
+        "coach_a": "not_found",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
     # Match insights (require_scouting, like the gaps): scouts and federation staff.
     ("GET", "/insights"): {
         "signed_out": "unauth",
@@ -912,7 +920,7 @@ def _records_for(method: str, path: str, client, auth, db, world) -> dict[str, s
             named = client.put(f"/video/{clip.id}/tracks/7/player", headers=auth("coach_a"),
                                json={"playerId": str(adult.id), "playedOn": MATCH_DAY.isoformat()})
             assert named.status_code == 200, named.text
-    if path == "/clubs/{club_id}":
+    if path in ("/clubs/{club_id}", "/clubs/{club_id}/next"):
         ids["club_id"] = str(_club_with_results(db).id)
     elif path == "/insights/club/{club_id}":
         ids["club_id"] = str(_club_with_matches(db).id)

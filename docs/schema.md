@@ -266,6 +266,20 @@ the source lists), so a new match statistic is a config change.
 
 Unique on (source, external_id).
 
+## Fixture
+
+A match still to be played, as the league published it (decision 0021). A Match needs a score, so
+this is a table of its own; the next load drops a fixture once it is played. The next opponent page
+reads it.
+
+| Field                | Type        | Notes                                                       |
+| -------------------- | ----------- | ----------------------------------------------------------- |
+| id                   | UUID PK     |                                                             |
+| sport, competition, season | text  | As for Match.                                               |
+| day                  | date        | The day only: hours move until late.                        |
+| home_organization_id, away_organization_id | UUID FK | To Organization. Never the same club.   |
+| source, external_id  | text        | As for Match. Unique together.                              |
+
 ## VideoAnalysis
 
 One analysed stretch of match video from a fixed camera (decision 0013, `ml/vision`). The
