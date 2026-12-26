@@ -41,7 +41,7 @@ Published numbers must not move silently. `ml/run_results_check.py` re-runs each
 file publishes, with the command this file gives, reads the published number from this file and
 today's number from the evaluation's output, and prints every one that differs; the exit code is
 1 if any does. Today's value is rounded half up to the number of decimals written here before
-comparing (0.285 matches 0.29). It covers **470 numbers from 28 evaluations**, the headline
+comparing (0.285 matches 0.29). It covers **478 numbers from 28 evaluations**, the headline
 numbers of every section that runs on synthetic data. It only knows where each number is: the
 published values are read from this file, so a number edited here is checked as edited. Its
 tests (`ml/tests/test_results_check.py`) check in seconds that every one of those places still
@@ -1485,48 +1485,71 @@ The answer key: in each season after the first, about 8% of players aged 18 to 2
 jump in quality (planted, 118 cases over the five reporting seeds). The detector is told
 nothing about them. It compares each young player's season with their previous one.
 
-**v1** measures a player's share of their team's chances: non-penalty expected goals plus
-expected assists (npxG + xA) per 90 minutes, divided by the team's per match, and flags a log
-rise of at least 0.11. The **first version**, kept as a comparison, used the bare per-90 rate
-plus a little weight on the rise in minutes. The **baseline** flags a young player whose
-minutes rose by a quarter of a season or more. Every setting was chosen on seeds 101, 202 and
-303:
+**v2** (2026-12-26) measures a player's share of their team's chances: non-penalty expected
+goals plus expected assists (npxG + xA) per 90 minutes, divided by the team's per match. It takes
+the log rise on the season before, takes off the median rise of the teammates who were at the club
+both seasons, and flags what is left from 0.11 up. **v1** (2026-10-27) is the same without the
+teammates. The **first version** used the bare per-90 rate plus a little weight on the rise in
+minutes. The **baseline** flags a young player whose minutes rose by a quarter of a season or
+more. Every setting was chosen on seeds 101, 202 and 303, each version at its own best threshold:
 
-| Tuning seeds, pooled | F1 |
-|---|---|
-| v1, team share, threshold 0.11 | 0.833 |
-| first version, per 90 rate, threshold 0.15, minutes weight 0.1 | 0.686 |
-| minutes only, rise of 0.25 of a season | 0.298 |
+| Tuning seeds, pooled | F1 | TP | FP | FN |
+|---|---|---|---|---|
+| **v2, against teammates, threshold 0.11** | **0.900** | 72 | 0 | 16 |
+| v2, 600 minutes in both seasons | 0.865 | 67 | 0 | 21 |
+| v2, minutes at least 80% of last season's | 0.819 | 61 | 0 | 27 |
+| v1, team share, threshold 0.11 | 0.833 | 70 | 10 | 18 |
+| v1, minutes at least half of last season's | 0.819 | 68 | 10 | 20 |
+| v1, 600 minutes in both seasons | 0.798 | 65 | 10 | 23 |
+| v1, 900 minutes this season | 0.783 | 63 | 10 | 25 |
+| v1, minutes at least 80% of last season's | 0.771 | 59 | 6 | 29 |
+| v1, 900 minutes in both seasons | 0.702 | 53 | 10 | 35 |
+| v1, minutes must not fall | 0.657 | 45 | 4 | 43 |
+| first version, per 90 rate, threshold 0.15, minutes weight 0.1 | 0.686 | | | |
+| minutes only, rise of 0.25 of a season | 0.298 | | | |
 
-The team share was the change that mattered. When a whole club gets better, every player's
-per-90 rate rises with it; their share of the team's chances does not.
+**Rules on minutes were the plan, and every one made the detector worse.** They drop far more real
+breakouts than false alarms: 25 of v1's 70 correct flags were for players whose minutes fell. What
+v1's 10 false alarms did share is their club. In all 10 the teammates' shares had risen in the same
+season (median rise 0.055 to 0.139), and 6 of the 10 were at one club in one season. Shares add up
+to a whole: when a main striker plays less, everyone else's share goes up without anyone improving.
 
-Reporting seeds 20260827, 7, 99, 404 and 555 (pooled; 95% Wilson intervals):
+Reporting seeds 20260827, 7, 99, 404 and 555 (pooled; 95% Wilson intervals), run once after the
+settings were committed:
 
 | | TP | FP | FN | precision | recall | F1 |
 |---|---|---|---|---|---|---|
-| **v1** | 81 | 45 | 37 | 0.643 [0.56, 0.72] | 0.686 [0.60, 0.76] | **0.664** |
+| **v2** | 91 | 4 | 27 | 0.958 [0.90, 0.98] | 0.771 [0.69, 0.84] | **0.854** |
+| v2 without the age window | 91 | 6 | 27 | 0.938 [0.87, 0.97] | 0.771 [0.69, 0.84] | 0.847 |
+| v1 | 81 | 45 | 37 | 0.643 [0.56, 0.72] | 0.686 [0.60, 0.76] | 0.664 |
 | v1 without the age window | 81 | 107 | 37 | 0.431 [0.36, 0.50] | 0.686 [0.60, 0.76] | 0.529 |
 | first version, per 90 rate | 70 | 50 | 48 | 0.583 [0.49, 0.67] | 0.593 [0.50, 0.68] | 0.588 |
 | minutes only | 44 | 136 | 74 | 0.244 [0.19, 0.31] | 0.373 [0.29, 0.46] | 0.295 |
 
 What this says, including the parts that are not flattering:
 
-- **v1 beats both comparisons out of sample**, by 0.08 F1 over the first version and more than
-  double the minutes-only baseline. The F1 drops from 0.833 on the tuning seeds to 0.664 on the
-  reporting seeds, which is the honest number.
-- **It swings a lot by seed**: F1 0.826, 0.392, 0.809, 0.471 and 0.857. Seeds 7 and 404 each
-  have 18 false alarms. Looking at them (error analysis only; nothing was changed because of
-  it): they are ordinary young players growing at the normal yearly rate, often in a season
-  where their minutes fell, so their share is measured on fewer minutes and is noisier. A
-  minimum on minutes, or a rule that minutes must not fall, is the obvious next thing to try,
-  and it must be tried on the tuning seeds, not these.
-- **The age window does a lot of the work.** Without it precision falls from 0.64 to 0.43.
-  The window is the scouting meaning of a breakout, but it is also exactly where the answer
-  key plants them, so on real data the gain from it will be smaller.
-- **What v1 cannot see**: 11 of the 118 breakouts came after a season with fewer than 270
+- **v2 beats v1 out of sample**, by 0.19 F1, and false alarms fall from 45 to 4. It swings less by
+  seed: F1 0.905, 0.722, 0.926, 0.743 and 0.913, against 0.826, 0.392, 0.809, 0.471 and 0.857.
+- **Do not expect these numbers on real data.** The synthetic league splits a team's chances
+  exactly by role, quality and minutes, so a player's expected goals carry no chance of their own
+  and teammates' shares move in step. With chance added to each player's expected goals and assists
+  (as if shots and key passes were chance counts, `with_chance` in `ml/pro/evaluate.py`), both
+  versions fall to F1 0.315 on the tuning seeds: v2 has 53 right and 196 false alarms, v1 56 and
+  212. One season's chance is then about as large as the planted jump, and a higher threshold or
+  a minimum on minutes did not rescue it. The size of the added chance is our assumption, not a
+  measurement. Before breakouts are flagged from a real league, this has to be measured on real
+  consecutive seasons, and it probably needs match-level data or more than two seasons.
+- **What v2 cannot see**: 11 of the 118 breakouts came after a season with fewer than 270
   minutes, so there was nothing to compare against, and 1 had fewer than 270 minutes in the
-  breakout season itself. Breakouts from the bench are missed by design.
+  breakout season itself. Breakouts from the bench are missed by design. So are goalkeepers, who
+  have almost no share of the chances.
+
+**As a flag.** `ml/write_flags.py` writes the latest season's breakouts to the flag table, from the
+function the scout's home uses, so they reach the profile's "What the models are saying" banner for
+everyone who may see flags there, the federation included. A breakout is not an integrity concern,
+so it is not on the integrity board. It needs analytics consent, it is hidden while the player's
+record is in doubt, and last season's flags go when a new season is written unless a person has
+acted on them.
 
 ### Finishing against expected goals
 
@@ -1583,8 +1606,6 @@ rates rather than a percentage change.
   against StatsBomb's open event data.
 - **Players abroad are not scored for breakouts**: their clubs' other players are not in the
   data, so there is no team share. The reason on the profile says so.
-- **Not yet a flag.** A breakout shows on the profile's league seasons card, not on the
-  integrity board or in the "What the models are saying" banner.
 
 ## Age curves, professionals
 

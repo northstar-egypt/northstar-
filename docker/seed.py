@@ -1,14 +1,14 @@
 """Bring an empty database up to something worth looking at.
 
-Runs once when the stack starts, then exits. Five steps:
+Runs once when the stack starts, then exits. Six steps:
 
   1. `alembic upgrade head`, so the schema matches the models.
   2. Generate the synthetic dataset and load it, **only if the database has no players**,
      dated up to the day before it is loaded (`--reference-date`), so its readings are recent.
-  3. Run the detectors on the database and write their findings to the flag table.
-  4. Add synthetic tagged match events from the match records, once (for the shot map).
+  3. Add synthetic tagged match events from the match records, once (for the shot map).
+  4. Add three seasons of a synthetic Egyptian league, once (the pro tier, decision 0003).
   5. Set the governorate of synthetic clubs that have none (coverage by governorate).
-  6. Add three seasons of a synthetic Egyptian league, once (the pro tier, decision 0003).
+  6. Run the detectors on the database and write their findings to the flag table.
 
 Why step 2 is conditional
 -------------------------
@@ -33,7 +33,7 @@ yesterday as the reference, the readings are as recent as the generator makes th
 reference day, and they age from then on, as real records would. Yesterday rather than today,
 so nothing generated shares a day with a reading a coach enters on the day of loading.
 
-Why step 3 runs every time
+Why step 6 runs every time
 --------------------------
 Writing flags is idempotent. Every flag carries a `dedupe_key`, so a case already raised is
 recognised rather than duplicated, and a case somebody dismissed is not raised again. Running
@@ -126,15 +126,7 @@ def main() -> int:
         )
         name_demo_scout()
 
-    # 3. Flags, from the database itself, so they cover whatever is there now (players added
-    #    since, and data loaded on another day). Idempotent, so it runs on every boot.
-    log("running the detectors on the database and writing flags")
-    run(
-        [sys.executable, "-m", "ml.write_flags", "--from-database", "--database-url", DATABASE_URL],
-        cwd=REPO,
-    )
-
-    # 4. Tagged match events, made from the match records so the shot map has something to
+    # 3. Tagged match events, made from the match records so the shot map has something to
     #    show (data/pipelines/synthetic/tagged_events.py). Added once, and to a database that
     #    already had players too, which step 2 never touches.
     log("adding synthetic tagged match events, once")
@@ -143,7 +135,7 @@ def main() -> int:
         cwd=REPO,
     )
 
-    # 6 (before 5, so the league's new clubs get a governorate too). Three seasons of a
+    # 4 (before 5, so the league's new clubs get a governorate too). Three seasons of a
     #    synthetic Egyptian league, shaped like FootyStats' data: the pro tier's records until
     #    the subscription is live (data/pipelines/synthetic/pro_league.py). Once.
     log("adding a synthetic Egyptian league, once")
@@ -157,6 +149,15 @@ def main() -> int:
     log("setting the governorate of synthetic clubs that have none")
     run(
         [sys.executable, "-m", "data.pipelines.synthetic.backfill_regions", "--database-url", DATABASE_URL],
+        cwd=REPO,
+    )
+
+    # 6. Flags, last, because breakouts are read from the league. They come from the database
+    #    itself, so they cover whatever is there now (players added since, and data loaded on
+    #    another day). Idempotent, so it runs on every boot.
+    log("running the detectors on the database and writing flags")
+    run(
+        [sys.executable, "-m", "ml.write_flags", "--from-database", "--database-url", DATABASE_URL],
         cwd=REPO,
     )
 

@@ -62,11 +62,11 @@ def doubted_players():
 def shown_flags():
     """The condition every read of a player's live flags applies (see TALENT_TYPES).
 
-    Overlooked talent is hidden while the record is in doubt: an older boy under a younger birth
-    date, or a statistic that cannot be true, looks exactly like a standout."""
+    Overlooked talent and breakouts are hidden while the record is in doubt: an older boy under a
+    younger birth date, or a statistic that cannot be true, looks exactly like a standout."""
     return and_(
         Flag.type.not_in(RETIRED_TYPES),
-        or_(Flag.type != FlagType.OVERLOOKED.value, Flag.player_id.not_in(doubted_players())),
+        or_(Flag.type.not_in(TALENT_TYPES), Flag.player_id.not_in(doubted_players())),
         or_(
             Flag.type.not_in(TALENT_TYPES),
             Flag.player_id.in_(consent_subquery(ConsentPurpose.ANALYTICS.value)),
@@ -512,8 +512,10 @@ def upsert(
     return flag, True
 
 
-def withdraw_unlisted(db: Session, flag_type: str, listed: set[str]) -> int:
-    """Delete the undecided flags of a ranked type whose player is no longer on the list.
+def withdraw_unlisted(db: Session, flag_type: str, listed: set[str], fingerprint: str = "") -> int:
+    """Delete the undecided flags of a type that this run no longer lists. `listed` holds player ids,
+    and `fingerprint` is the one the run's flags carry: last season's breakout goes when this
+    season's list is written, even when the player is on both.
 
     A place in the top tenth is a position on the day of the run, not a case: tomorrow's matches
     can move someone else into it. A flag a person has decided or commented on is kept.
@@ -524,7 +526,8 @@ def withdraw_unlisted(db: Session, flag_type: str, listed: set[str]) -> int:
         .where(Flag.status == FlagStatus.OPEN.value)
         .where(~Flag.events.any(FlagEvent.actor_user_id.is_not(None)))
     ).scalars()
-    gone = [flag for flag in rows if str(flag.player_id) not in listed]
+    keys = {make_dedupe_key(player_id, flag_type, fingerprint) for player_id in listed}
+    gone = [flag for flag in rows if flag.dedupe_key not in keys]
     for flag in gone:
         db.delete(flag)
     db.flush()
