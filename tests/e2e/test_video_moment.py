@@ -1,7 +1,7 @@
 """A coach reads moments of a match video: a pass, a run, a lost ball, a shot, and clicks gone wrong.
 
-Needs a clip loaded with its replay (data/pipelines/video/README.md); skipped without one. Nothing
-is saved, so the clip is left as it was found. E2E_MOMENT ("clip title part;kick;arrive;passer;receiver")
+Needs a clip loaded with its replay (data/pipelines/video/README.md); skipped without one. The one
+moment it saves it removes again, so the clip is left as it was found. E2E_MOMENT ("clip title part;kick;arrive;passer;receiver")
 marks that pass, for a picture of a chosen moment; otherwise it is any two teammates.
 """
 
@@ -145,6 +145,42 @@ def test_a_coach_marks_a_pass_and_reads_it(sign_in, page, clip):
     page.get_by_role("button", name="It was a shot").click()
     page.get_by_text("Chance of a goal").wait_for()
     assert problems == []
+
+
+def test_a_moment_is_saved_counted_and_removed(sign_in, page, clip):
+    kick, arrive = float(PASS[1]), float(PASS[2])
+    sign_in("Coach", "/dashboard")
+    s = Screen(page, clip)
+    seen = {t["track"]: t for t in clip["tracks"]["tracks"]
+            if t["role"] == "player" and s.where(t, kick) and s.where(t, arrive)}
+    passer = seen[int(PASS[3])] if PASS[3] else next(iter(seen.values()))
+    before = page.get_by_role("button", name="Remove the moment at").count()
+    # A run: one player at both ends, so there is no question of who got it.
+    s.to(kick)
+    s.on(passer, kick)
+    s.to(arrive)
+    s.on(passer, arrive)
+    said = s.verdict()
+    page.get_by_role("button", name="Save this moment").click()
+    page.get_by_text("Saved.", exact=True).wait_for()
+    removes = page.get_by_role("button", name="Remove the moment at")
+    assert removes.count() == before + 1
+    if not before:
+        # Calling the answer wrong takes it out of the totals; calling it right puts it back.
+        page.locator("th", has_text="Threat added").wait_for()
+        page.get_by_role("button", name="No", exact=True).click()
+        page.get_by_text("It will not count in the totals").wait_for()
+        assert page.locator("th", has_text="Threat added").count() == 0
+        page.get_by_role("button", name="Yes", exact=True).click()
+        page.locator("th", has_text="Threat added").wait_for()
+
+    # It is still there after leaving the page, and opens as it was marked.
+    page.reload(wait_until="load")
+    at = f"{int(kick // 60)}:{int(kick % 60):02d}"
+    page.get_by_role("button", name=f"Watch the moment at {at}").last.click(timeout=60000)
+    assert s.verdict() == said
+    page.get_by_role("button", name=f"Remove the moment at {at}").last.click()
+    page.wait_for_function("n => document.querySelectorAll('[aria-label^=\"Remove the moment\"]').length === n", arg=before)
 
 
 def test_a_paused_moment_shows_shapes_and_the_3d_replay_turns(sign_in, page, clip):

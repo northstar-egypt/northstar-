@@ -16,11 +16,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Moment3D } from "@/components/video-3d";
 import { PitchLines } from "@/components/video-pitch";
-import { Button, Card, Chip, Field, SectionTitle, Skeleton, inputClass } from "@/components/ui";
+import { Button, Card, Chip, Field, SectionTitle, Skeleton, Table, Td, Th, inputClass } from "@/components/ui";
+import { OwnersField } from "@/components/video-field";
 import { ATTACK, VideoStage, at, teamColours, type Overlay, type Spot } from "@/components/video-stage";
-import { getFreeze, getMoment, getMovement, getReplay, getSpace, videoFileUrl } from "@/lib/api";
+import { getFreeze, getMarks, getMoment, getMovement, getReplay, getSpace, keepMark, removeMark, videoFileUrl } from "@/lib/api";
+import { owners as ownersAt } from "@/lib/field";
 import { cx } from "@/lib/format";
-import type { PassOption, ReplayTrack, VideoDetail, VideoFreeze, VideoMoment, VideoMovement, VideoReplay, VideoSpace } from "@/lib/types";
+import type { PassOption, ReplayTrack, VideoDetail, VideoFreeze, VideoMark, VideoMarks, VideoMoment, VideoMovement, VideoReplay, VideoSpace } from "@/lib/types";
 
 const PART = 60; // seconds of a long clip shown at a time
 const SPARE = 10; // and a little more, so an action can cross into the next part
@@ -123,6 +125,8 @@ function Marker({ clip, replay, movement, start, end }: {
   const [spotlight, setSpotlight] = useState<number | undefined>();
   const [owners, setOwners] = useState(false);
   const [space, setSpace] = useState<VideoSpace | null>(null);
+  const [marks, setMarks] = useState<VideoMarks | null>(null);
+  const [saving, setSaving] = useState(false);
   const [missed, setMissed] = useState<string | null>(null);
   const [answer, setAnswer] = useState<VideoMoment | null>(null);
   const [freeze, setFreeze] = useState<VideoFreeze | null>(null);
@@ -244,6 +248,29 @@ function Marker({ clip, replay, movement, start, end }: {
     };
   }, [clip.id, asked, paused, holder, moment]);
 
+  useEffect(() => {
+    let stale = false;
+    getMarks(clip.id).then((m) => !stale && setMarks(m)).catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [clip.id]);
+
+  async function change(ask: () => Promise<VideoMarks>) {
+    setSaving(true);
+    setMissed(null);
+    try {
+      setMarks(await ask());
+    } catch (e) {
+      setMissed(e instanceof Error ? e.message : "That did not work. Try again.");
+    }
+    setSaving(false);
+  }
+  const saved = answer && marks?.marks.find((m) => m.mine && m.first === answer.first && m.second === answer.second
+    && m.kick === answer.kick && m.arrive === (answer.second === null ? null : answer.arrive));
+  const keep = (wasRight: boolean | null) => answer && change(() => keepMark(clip.id, {
+    first: answer.first, second: answer.second, kick: answer.kick, arrive: answer.arrive, wasRight }));
+
   // Who owns the space, for this whole part at once, so it moves with the players.
   useEffect(() => {
     if (!owners || space) return;
@@ -258,7 +285,7 @@ function Marker({ clip, replay, movement, start, end }: {
     };
   }, [clip.id, owners, space, start, end]);
   const grid = owners && space ? space.frames[Math.round(t / space.step) - space.first] ?? null : null;
-  const patches = useMemo(() => (grid && space ? { cols: space.cols, rows: space.rows, grid } : null), [grid, space]);
+  const field = useMemo(() => (owners && space ? ownersAt(space, t) : null), [owners, space, t]);
 
   const go = (v: number) => {
     setPlaying(null);
@@ -335,6 +362,23 @@ function Marker({ clip, replay, movement, start, end }: {
       return;
     }
     setFirst(null);
+  }
+
+  /** Put a saved moment back on the pitch, as if it had just been marked. */
+  function open(m: VideoMark) {
+    const spot = (track: number, when: number): Spot | null => {
+      const r = replay.tracks.find((x) => x.track === track);
+      const p = r ? at(r, when, step) : null;
+      return r && p ? { t: when, track, team: r.team, x: p[0], y: p[1] } : null;
+    };
+    const from = spot(m.first, m.kick);
+    const to = m.second !== null && m.arrive !== null ? spot(m.second, m.arrive) : null;
+    if (!from || (m.second !== null && !to)) return setMissed("That player was not followed at this moment any more.");
+    again();
+    setFirst(from);
+    setSecond(to);
+    setShot(m.second === null);
+    seek(m.kick);
   }
 
   function again() {
@@ -507,7 +551,18 @@ function Marker({ clip, replay, movement, start, end }: {
       {error ? <p role="alert" className="mt-3 text-sm text-amber-200">{error}</p> : null}
       {asked === "shapes" && freeze ? <Shapes freeze={freeze} colours={colours} /> : null}
       {asked === "free" && freeze ? <Options title="Who was free?" options={freeze.options} now={freeze.danger ?? 0} after={0} who={who} /> : null}
-      {answer ? <Answer answer={answer} who={who} grade={replay.grade} /> : done && !error ? <Skeleton className="mt-4 h-32" /> : null}
+      {answer ? (
+        <>
+          <Answer answer={answer} who={who} grade={replay.grade} />
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-sm text-slate-300">Was this right?</span>
+            <Button size="sm" disabled={saving} variant={saved?.wasRight === true ? "primary" : "default"} aria-pressed={saved?.wasRight === true} onClick={() => keep(true)}>Yes</Button>
+            <Button size="sm" disabled={saving} variant={saved?.wasRight === false ? "primary" : "default"} aria-pressed={saved?.wasRight === false} onClick={() => keep(false)}>No</Button>
+            {saved ? null : <Button size="sm" variant="primary" disabled={saving} onClick={() => keep(null)}>Save this moment</Button>}
+            <span role="status" className="text-sm text-slate-400">{saved ? (saved.wasRight === false ? "Saved. It will not count in the totals." : "Saved.") : ""}</span>
+          </div>
+        </>
+      ) : done && !error ? <Skeleton className="mt-4 h-32" /> : null}
 
       <div className="mt-5">
         <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -525,25 +580,22 @@ function Marker({ clip, replay, movement, start, end }: {
           <Moment3D
             tracks={replay.tracks} step={step} t={t} length={clip.pitchLength} width={clip.pitchWidth}
             first={first} second={second} overlay={overlay} attacksRight={answer?.attacksRight ?? freeze?.attacksRight ?? null}
-            offsideLine={answer?.offsideLine ?? freeze?.offsideLine ?? null} spotlight={spotlight} kits={replay.kits} space={patches} colours={colours}
+            offsideLine={answer?.offsideLine ?? freeze?.offsideLine ?? null} spotlight={spotlight} kits={replay.kits} space={field} colours={colours}
             onPick={done ? undefined : pick} onFail={() => setSolid(false)}
           />
         ) : (
+          <div className="relative">
+          {field ? <OwnersField field={field} length={clip.pitchLength} width={clip.pitchWidth} colours={colours} /> : null}
           <svg
             ref={svg}
             viewBox={`0 0 ${W} ${H}`}
-            className={cx("w-full touch-manipulation", !done && "cursor-crosshair")}
+            className={cx("relative block w-full touch-manipulation", !done && "cursor-crosshair")}
             role="img"
             aria-label="Pitch replay. Click the player on the ball, then whoever has it next."
             onClick={mark}
           >
-            <rect x={0} y={0} width={W} height={H} fill="#131315" />
-            {patches ? [...patches.grid].map((d, k) => {
-              const sure = (Number(d) - 4.5) / 4.5;
-              const [w, h] = [W / patches.cols, H / patches.rows];
-              return <rect key={k} x={(k % patches.cols) * w} y={Math.floor(k / patches.cols) * h} width={w} height={h} shapeRendering="crispEdges" fill={colours(sure > 0 ? 0 : 1)} fillOpacity={0.05 + 0.3 * Math.abs(sure)} />;
-            }) : null}
-            <PitchLines W={W} H={H} m={M} />
+            <rect x={0} y={0} width={W} height={H} fill="#131315" fillOpacity={field ? 0 : 1} />
+            <PitchLines W={W} H={H} m={M} colour={field ? "rgba(255,255,255,0.3)" : undefined} />
             {overlay.shapes.map((s) => (
               <polygon key={s.team} points={s.outline.map((p) => `${p[0] * M},${p[1] * M}`).join(" ")} fill={colours(s.team)} fillOpacity={0.12} stroke={colours(s.team)} strokeWidth={2} />
             ))}
@@ -580,6 +632,7 @@ function Marker({ clip, replay, movement, start, end }: {
               ) : null,
             )}
           </svg>
+          </div>
         )}
         {clip.ball && !solid ? (
           <p className="mt-2 text-xs text-slate-500">
@@ -589,6 +642,15 @@ function Marker({ clip, replay, movement, start, end }: {
       </div>
 
       {owners && space ? <Owners space={space} grid={grid} colours={colours} clip={clip} first={first?.team ?? 0} known={!!first} /> : null}
+
+      {marks?.marks.length ? (
+        <Saved
+          marks={marks} start={start} end={end} who={who} busy={saving}
+          team={(track) => replay.tracks.find((r) => r.track === track)?.team ?? 0} colours={colours}
+          onOpen={open} onRemove={(m) => change(() => removeMark(clip.id, m.id))}
+          onShow={(track) => { again(); setSpotlight(track); }}
+        />
+      ) : null}
 
       {sprints.length ? (
         <div className="mt-5">
@@ -796,6 +858,87 @@ function Options({ title, options, now, after, who, shot = false }: {
   );
 }
 
+const KIND = { pass: "Pass", carry: "Run", lost: "Lost ball", shot: "Shot" } as const;
+const VERDICT = { opened: "opened them up", threat: "still dangerous", forward: "moved forward", calm: "nothing opened", exposed: "lost where it hurts" } as const;
+
+/** The moments kept from this clip, and what they add up to for each player. */
+function Saved({ marks, start, end, who, team, colours, busy, onOpen, onRemove, onShow }: {
+  marks: VideoMarks;
+  start: number;
+  end: number;
+  who: (track: number) => string | null;
+  team: (track: number) => number;
+  colours: (team: number) => string;
+  busy: boolean;
+  onOpen: (mark: VideoMark) => void;
+  onRemove: (mark: VideoMark) => void;
+  onShow: (track: number) => void;
+}) {
+  const here = marks.marks.filter((m) => m.kick >= start && m.kick < end);
+  const judged = marks.marks.filter((m) => m.wasRight !== null);
+  const right = judged.filter((m) => m.wasRight).length;
+  const more = marks.marks.length - here.length;
+  // Nobody named yet: number them in the order they were saved, the same in the list and the table.
+  const unnamed = [...new Set(marks.marks.map((m) => m.first).concat(marks.totals.map((r) => r.track)))].filter((k) => !who(k));
+  const name = (track: number) => who(track) ?? `Player ${unnamed.indexOf(track) + 1}`;
+  const none = (v: number, text: string) => (v ? text : "–");
+  return (
+    <div className="mt-6">
+      <h3 className="mb-2 text-base font-semibold text-slate-100">Saved moments</h3>
+      <ul className="grid gap-2 lg:grid-cols-2">
+        {here.map((m) => (
+          <li key={m.id} className={cx(box, "flex items-center gap-3 border-s-4 py-2")} style={{ borderInlineStartColor: colours(team(m.first)) }}>
+            <span className="min-w-0 flex-1 text-sm text-slate-200">
+              <b className="tabular-nums">{clock(m.kick)}</b> {KIND[m.kind]}, <bdi>{name(m.first)}</bdi>
+              <span className="block text-slate-400">
+                {m.kind === "shot" ? (m.xg === null ? "not sure" : `chance of a goal ${percent(m.xg)}`) : m.verdict ? VERDICT[m.verdict] : "not sure"}
+                {m.wasRight === false ? " · marked wrong" : m.wasRight ? " · marked right" : ""}{m.mine ? "" : " · saved by a colleague"}
+              </span>
+            </span>
+            <Button size="sm" onClick={() => onOpen(m)} aria-label={`Watch the moment at ${clock(m.kick)}`}>Watch</Button>
+            {m.mine ? <Button size="sm" disabled={busy} onClick={() => onRemove(m)} aria-label={`Remove the moment at ${clock(m.kick)}`}>Remove</Button> : null}
+          </li>
+        ))}
+      </ul>
+      {more ? <p className="mt-2 text-sm text-slate-400">{more} more in other parts of this video.</p> : null}
+      {marks.totals.length ? (
+        <div className="mt-4">
+          <Table>
+            <thead>
+              <tr>{["Player", "Passes", "Opened them up", "Runs", "Metres forward", "Balls lost", "Shots", "xG", "xA", "Threat added"].map((h) => <Th key={h}>{h.startsWith("x") ? <span className="normal-case">{h}</span> : h}</Th>)}</tr>
+            </thead>
+            <tbody>
+              {marks.totals.map((r) => (
+                <tr key={r.track}>
+                  <Td>
+                    <button type="button" className="flex items-center gap-2 whitespace-nowrap text-start underline decoration-slate-600 underline-offset-4 hover:decoration-brand-500" onClick={() => onShow(r.track)}>
+                      <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colours(team(r.track)) }} />
+                      <bdi>{name(r.track)}</bdi><span className="sr-only">, show on the pitch</span>
+                    </button>
+                  </Td>
+                  <Td>{none(r.passes, String(r.passes))}</Td>
+                  <Td>{none(r.opened, String(r.opened))}</Td>
+                  <Td>{none(r.runs, String(r.runs))}</Td>
+                  <Td>{none(r.passes + r.runs, String(Math.round(r.forwardM)))}</Td>
+                  <Td>{none(r.lost, String(r.lost))}</Td>
+                  <Td>{none(r.shots, String(r.shots))}</Td>
+                  <Td>{none(r.shots, r.xg.toFixed(2))}</Td>
+                  <Td>{none(r.xa, r.xa.toFixed(2))}</Td>
+                  <Td>{none(r.dangerAdded, `${r.dangerAdded >= 0 ? "+" : "−"}${Math.abs(r.dangerAdded * 100).toFixed(1)}`)}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+          <p className="mt-2 text-xs text-slate-500">
+            Only the moments saved here, not the whole match. Press a player to see them on the pitch. xA is the xG of a shot that came within 10 seconds of their pass.
+            Threat added is how many points their passes and runs moved the chance of a shot. {judged.length ? `You and your colleagues called ${right} of ${judged.length} answers right. ` : ""}Wrong ones are left out.
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** How much of the pitch each team would reach first, and of the third where it hurts the other. */
 function Owners({ space, grid, colours, clip, first, known }: {
   space: VideoSpace;
@@ -806,7 +949,7 @@ function Owners({ space, grid, colours, clip, first, known }: {
   known: boolean;
 }) {
   if (!grid) return <p className="mt-4 text-sm text-slate-300">One of the teams is not in view at this moment.</p>;
-  const cells = [...grid].map((d, k) => ({ team: Number(d) >= 5 ? 0 : 1, x: ((k % space.cols) + 0.5) / space.cols }));
+  const cells = [...grid].map((d, k) => ({ team: parseInt(d, 36) >= 18 ? 0 : 1, x: ((k % space.cols) + 0.5) / space.cols }));
   const share = (team: number, of = cells) => Math.round((100 * of.filter((c) => c.team === team).length) / Math.max(1, of.length));
   return (
     <div className="mt-4">

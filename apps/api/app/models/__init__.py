@@ -25,6 +25,7 @@ from app.models.shortlist_entry import ShortlistEntry
 from app.models.team_season_stat import TeamSeasonStat
 from app.models.user import User
 from app.models.video_analysis import VideoAnalysis
+from app.models.video_mark import VideoMark
 from app.models.video_upload import VideoUpload
 
 __all__ = [
@@ -47,5 +48,6 @@ __all__ = [
     "TeamSeasonStat",
     "User",
     "VideoAnalysis",
+    "VideoMark",
     "VideoUpload",
 ]

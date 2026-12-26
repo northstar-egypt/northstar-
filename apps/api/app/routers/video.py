@@ -40,10 +40,12 @@ from app import sports
 from app.db import get_db
 from app.deps import current_user
 from app.models.video_analysis import VideoAnalysis
+from app.models.video_mark import VideoMark
 from app.models.video_upload import VideoUpload
 from app.schemas.core import CamelModel
 from app.services import forecast  # noqa: F401  (puts ml/ on the path)
 from app.services import video as video_service
+from app.services import video_marks
 from app.services import video_upload as uploads
 from app.services.access import Caller
 
@@ -246,7 +248,7 @@ class SpaceOut(CamelModel):
     rows: int
     step: float
     first: int  # the first frame's number, counted from the clip's start
-    frames: list[str | None]  # one digit a patch, row by row: 0 surely team 1's, 9 surely team 0's
+    frames: list[str | None]  # 36 levels, 0 to z, row by row: 0 surely team 1's, z surely team 0's
     passes: int
     owner_got_it: float
     closest_got_it: float
@@ -318,6 +320,51 @@ class MomentOut(CamelModel):
     won: float | None  # metres from the goal of the team that lost it
     attacks_right: bool | None  # the first player's team
     offside_line: float | None  # metres along the pitch, when the ball was played
+
+
+class MarkIn(CamelModel):
+    """A moment to keep. Only the marks: the server reads them again itself."""
+
+    first: Annotated[int, Field(ge=0, le=1_000_000)]
+    second: Annotated[int | None, Field(ge=0, le=1_000_000)] = None
+    kick: Annotated[float, Field(ge=0, le=100_000, allow_inf_nan=False)]
+    arrive: Annotated[float | None, Field(ge=0, le=100_000, allow_inf_nan=False)] = None
+    was_right: bool | None = None
+
+
+class RightIn(CamelModel):
+    was_right: bool | None
+
+
+class MarkOut(CamelModel):
+    id: str
+    mine: bool
+    first: int
+    second: int | None
+    kick: float
+    arrive: float | None
+    kind: Literal["pass", "carry", "lost", "shot"]
+    verdict: Literal["opened", "threat", "forward", "calm", "exposed"] | None
+    xg: float | None
+    was_right: bool | None
+
+
+class MarkTotalOut(CamelModel):
+    track: int
+    passes: int
+    opened: int
+    runs: int
+    lost: int
+    shots: int
+    forward_m: float
+    danger_added: float
+    xg: float
+    xa: float
+
+
+class MarksOut(CamelModel):
+    marks: list[MarkOut]
+    totals: list[MarkTotalOut]
 
 
 class GapOut(CamelModel):
@@ -642,6 +689,69 @@ def read_moment(video_id: uuid.UUID, first: Track, kick: Seconds, second: Track 
         return MomentOut(**reading.read(_replay(clip), _size(clip), first, kick, second, arrive))
     except reading.NotAMoment as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+def _marks(db: Session, caller: Caller, clip: VideoAnalysis) -> MarksOut:
+    kept = video_marks.of_clip(db, caller, clip)
+    # Tracks this caller knows to be one player count together.
+    stands: dict[str, int] = {}
+    same = {track: stands.setdefault(name["player_id"], track)
+            for track, name in sorted(video_service.names(db, caller, clip)[0].items()) if name["player_id"]}
+    return MarksOut(
+        marks=[MarkOut(id=str(m.id), mine=m.user_id == caller.user_id, first=m.first_track, second=m.second_track,
+                       kick=m.kick, arrive=m.arrive, kind=m.reading["kind"], verdict=m.reading["verdict"],
+                       xg=m.reading["xg"], was_right=m.was_right) for m in kept],
+        totals=[MarkTotalOut(**row) for row in video_marks.totals(kept, same)])
+
+
+@router.get("/video/{video_id}/marks", response_model=MarksOut)
+def list_marks(video_id: uuid.UUID, db: Session = Depends(get_db),
+               caller: Caller = Depends(require_video)) -> MarksOut:
+    """The moments the caller and their organisation kept from this clip, and each player's totals."""
+    return _marks(db, caller, _found(db, caller, video_id))
+
+
+@router.post("/video/{video_id}/marks", response_model=MarksOut)
+def keep_mark(video_id: uuid.UUID, body: MarkIn, db: Session = Depends(get_db),
+              caller: Caller = Depends(require_video)) -> MarksOut:
+    """Keep one marked moment. Keeping it again changes nothing but the caller's verdict."""
+    clip = _found(db, caller, video_id)
+    try:
+        said = reading.read(_replay(clip), _size(clip), body.first, body.kick, body.second, body.arrive)
+        video_marks.keep(db, caller, clip, said, body.was_right)
+    except reading.NotAMoment as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    except video_service.Refused as error:
+        raise HTTPException(status_code=http_status.HTTP_409_CONFLICT, detail=str(error)) from None
+    db.commit()
+    return _marks(db, caller, clip)
+
+
+def _own_mark(db: Session, caller: Caller, clip: VideoAnalysis, mark_id: uuid.UUID) -> VideoMark:
+    try:
+        return video_marks.own(db, caller, clip, mark_id)
+    except video_service.NotFound as error:
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(error)) from None
+
+
+@router.put("/video/{video_id}/marks/{mark_id}", response_model=MarksOut)
+def judge_mark(video_id: uuid.UUID, mark_id: uuid.UUID, body: RightIn, db: Session = Depends(get_db),
+               caller: Caller = Depends(require_video)) -> MarksOut:
+    """Say whether the reading of your own saved moment was right."""
+    clip = _found(db, caller, video_id)
+    _own_mark(db, caller, clip, mark_id).was_right = body.was_right
+    db.commit()
+    return _marks(db, caller, clip)
+
+
+@router.delete("/video/{video_id}/marks/{mark_id}", response_model=MarksOut)
+def remove_mark(video_id: uuid.UUID, mark_id: uuid.UUID, db: Session = Depends(get_db),
+                caller: Caller = Depends(require_video)) -> MarksOut:
+    """Take one of your own saved moments away."""
+    clip = _found(db, caller, video_id)
+    db.delete(_own_mark(db, caller, clip, mark_id))
+    db.commit()
+    return _marks(db, caller, clip)
 
 
 @router.get("/video/{video_id}/freeze", response_model=FreezeOut)

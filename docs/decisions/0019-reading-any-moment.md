@@ -25,5 +25,4 @@ two centre backs got the same "nobody closed them down" as a through ball before
 
 ## Not done yet
 
-Saving marks and "was this right?" (needs a table), set pieces, ground or air passes, and totals per player.
-Expected goals and assists for a player need every shot marked or found, so they wait for that.
+Set pieces, and ground or air passes. Saving marks and totals per player are decision 0020.

@@ -9,13 +9,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button, Chip } from "@/components/ui";
+import type { Field } from "@/lib/field";
 import type { Moment, PitchScene, Tag, View } from "@/lib/pitch-scene";
 import type { ReplayTrack, VideoKit } from "@/lib/types";
 
 export function Moment3D({ kits, space, length, width, onPick, onFail, ...moment }: Moment & {
   kits: VideoKit[];
-  /** Who owns each patch now, painted on the grass. */
-  space: { cols: number; rows: number; grid: string } | null;
+  /** Who owns the ground now, painted on the grass. */
+  space: Field | null;
   length: number;
   width: number;
   onPick?: (tracks: ReplayTrack[]) => void;

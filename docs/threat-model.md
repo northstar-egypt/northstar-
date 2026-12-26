@@ -554,6 +554,9 @@ Known gaps:
   container without network access before accepting videos from people we do not know.
 - Reading a moment (`GET /video/{id}/moment`, `/freeze`, `/movement`, `/space`) is open to the same people as the clip,
   and stores nothing. Tested in `apps/api/tests/test_video.py`.
+- Saved moments (`/video/{id}/marks`) are seen by their author and the author's organisation, and changed only by the
+  author; anyone else gets a 404. The browser sends the marks and the server works out the reading, so a verdict or
+  an xG cannot be forged. They name tracks, not people. One organisation can keep 500 on a clip.
 - A clip's video is played back (`GET /video/{id}/file`) to exactly the people who may open the clip,
   with the same check. The file name comes from the clip's own row, cleaned of anything but letters,
   digits and dashes, never from the request.

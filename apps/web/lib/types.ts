@@ -1491,13 +1491,46 @@ export interface ReplayTrack {
   xy: ([number, number] | null)[];
 }
 
+/** A moment somebody kept from a clip, as the server read it. */
+export interface VideoMark {
+  id: string;
+  mine: boolean;
+  first: number;
+  second: number | null;
+  kick: number;
+  arrive: number | null;
+  kind: VideoMoment["kind"];
+  verdict: VideoMoment["verdict"];
+  xg: number | null;
+  wasRight: boolean | null;
+}
+
+/** What one player's saved moments add up to. */
+export interface VideoMarkTotal {
+  track: number;
+  passes: number;
+  opened: number;
+  runs: number;
+  lost: number;
+  shots: number;
+  forwardM: number;
+  dangerAdded: number;
+  xg: number;
+  xa: number;
+}
+
+export interface VideoMarks {
+  marks: VideoMark[];
+  totals: VideoMarkTotal[];
+}
+
 /** Which team would reach each patch of the pitch first, at every sample. */
 export interface VideoSpace {
   cols: number;
   rows: number;
   step: number;
   first: number;
-  /** One digit a patch, row by row: 0 surely team 1's, 9 surely team 0's. */
+  /** One of 36 levels a patch (0 to 9, a to z), row by row: 0 surely team 1's, z surely team 0's. */
   frames: (string | null)[];
   passes: number;
   ownerGotIt: number;

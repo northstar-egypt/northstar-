@@ -10,6 +10,7 @@
 
 import * as THREE from "three";
 import { at, type Overlay, type Spot } from "@/components/video-stage";
+import { ground, type Field, type Rgb } from "@/lib/field";
 import type { ReplayTrack, VideoClothes, VideoKit } from "@/lib/types";
 
 export type View = "side" | "behind" | "goal" | "spot" | "above";
@@ -221,6 +222,43 @@ class Gait {
   }
 }
 
+/**
+ * The ground of the two teams: each in its own colour, darker where it is close, with a bright line where one
+ * ends and the other starts. The white lines of the pitch are read from the grass and kept on top.
+ */
+function groundMaterial(grass: THREE.Texture, L: number, B: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      map: { value: null }, grass: { value: grass }, cell: { value: new THREE.Vector2(1, 1) }, size: { value: new THREE.Vector2(L, B) },
+      a: { value: new THREE.Color() }, b: { value: new THREE.Color() },
+    },
+    vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `
+      uniform sampler2D map, grass;
+      uniform vec2 cell, size;
+      uniform vec3 a, b;
+      varying vec2 at;
+      void main() {
+        float v = texture2D(map, at).r;
+        vec2 slope = vec2(
+          texture2D(map, at + vec2(cell.x, 0.0)).r - texture2D(map, at - vec2(cell.x, 0.0)).r,
+          texture2D(map, at + vec2(0.0, cell.y)).r - texture2D(map, at - vec2(0.0, cell.y)).r) / (2.0 * cell * size);
+        float away = abs(v - 0.5) / max(0.02, length(slope)); // metres to where the other team starts
+        float soft = clamp(fwidth(away), 0.02, 0.4);
+        float line = 1.0 - smoothstep(0.06, 0.06 + 1.2 * soft, away);
+        float sure = smoothstep(0.1, 0.9, abs(2.0 * v - 1.0));
+        float near = 1.0 - smoothstep(0.0, 1.3, away);
+        vec3 c = (v > 0.5 ? a : b) * (0.3 + 0.3 * sure + 0.5 * near);
+        float chalk = smoothstep(0.15, 0.6, texture2D(grass, (at * size + ${AROUND.toFixed(1)}) / (size + ${(2 * AROUND).toFixed(1)})).r);
+        c = mix(mix(c, vec3(0.75), chalk * 0.8), vec3(1.0), line);
+        gl_FragColor = vec4(c, mix(0.88, 0.95, line));
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
 /** The grass with its mown stripes and every line at its real width, painted once. */
 function grass(L: number, B: number, most: number): THREE.CanvasTexture {
   const around = AROUND;
@@ -389,7 +427,7 @@ export class PitchScene {
   private readonly gaits = new Map<number, Gait>();
   private readonly marks = new THREE.Group();
   private readonly ball: THREE.Mesh;
-  private readonly floor: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private readonly floor: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private tracks: ReplayTrack[] | null = null;
   private kits: VideoKit[] = [];
   private moment: Moment | null = null;
@@ -435,7 +473,7 @@ export class PitchScene {
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 14), new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.4 }));
     this.ball.castShadow = true;
     this.scene.add(this.ball);
-    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(length, width), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(length, width), groundMaterial(map, length, width));
     this.floor.rotation.x = -Math.PI / 2;
     this.floor.position.set(length / 2, 0.012, width / 2);
     this.floor.visible = false;
@@ -466,28 +504,27 @@ export class PitchScene {
     this.ask();
   }
 
-  /** Colour the grass by who would get there first. Where it is close, the grass shows through. */
-  paintSpace(space: { cols: number; rows: number; grid: string } | null, colours: (team: number) => string): void {
+  /** Colour the grass by who would get there first. */
+  paintSpace(space: Field | null, colours: (team: number) => string): void {
     this.floor.visible = !!space;
     if (space) {
-      const { cols, rows, grid } = space;
-      const data = new Uint8Array(cols * rows * 4);
-      const [a, b] = [0, 1].map((k) => new THREE.Color(colours(k)).convertLinearToSRGB());
-      for (let k = 0; k < cols * rows; k += 1) {
-        const sure = (Number(grid[k]) - 4.5) / 4.5;
-        const c = sure > 0 ? a : b;
-        // A texture's first row is at the bottom, which is the far side of the pitch when it lies down.
-        const at4 = ((rows - 1 - Math.floor(k / cols)) * cols + (k % cols)) * 4;
-        data.set([c.r * 255, c.g * 255, c.b * 255, 30 + 95 * Math.abs(sure)], at4);
+      const { cols, rows, v } = space;
+      const u = this.floor.material.uniforms;
+      let map = u.map.value as THREE.DataTexture | null;
+      if (map?.image.width !== cols || map.image.height !== rows) {
+        map?.dispose();
+        map = new THREE.DataTexture(new Uint16Array(cols * rows), cols, rows, THREE.RedFormat, THREE.HalfFloatType);
+        map.magFilter = map.minFilter = THREE.LinearFilter;
+        u.map.value = map;
+        u.cell.value.set(1 / cols, 1 / rows);
       }
-      const map = new THREE.DataTexture(data, cols, rows);
-      map.colorSpace = THREE.SRGBColorSpace;
-      map.magFilter = THREE.LinearFilter;
-      map.minFilter = THREE.LinearFilter;
+      // A texture's first row is at the bottom, which is the near side of the pitch when it lies down.
+      const data = map.image.data as Uint16Array;
+      for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols; c += 1) data[(rows - 1 - r) * cols + c] = THREE.DataUtils.toHalfFloat(v[r * cols + c]);
+      }
       map.needsUpdate = true;
-      this.floor.material.map?.dispose();
-      this.floor.material.map = map;
-      this.floor.material.needsUpdate = true;
+      [u.a, u.b].forEach((x, k) => x.value.setRGB(...(ground(colours(k)).map((n) => n / 255) as Rgb), THREE.SRGBColorSpace));
     }
     this.ask();
   }
@@ -532,6 +569,7 @@ export class PitchScene {
         }
       }
     });
+    this.floor.material.uniforms.map.value?.dispose();
     this.sun.shadow.map?.dispose();
     this.renderer.dispose();
   }

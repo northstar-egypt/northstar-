@@ -314,6 +314,23 @@ the database.
 | status            | text          | `receiving`, `waiting`, `processing`, `done` or `failed`.    |
 | problem           | text, null    | When failed: why, in words for the coach.                    |
 
+## VideoMark
+
+A moment somebody marked on a match video and kept (decision 0020, `app/services/video_marks.py`). Seen by
+its author and their organisation; changed only by its author. Deleted with the clip, the author or the
+organisation.
+
+| Field             | Type          | Notes                                                        |
+| ----------------- | ------------- | ------------------------------------------------------------ |
+| id                | UUID PK       |                                                              |
+| video_analysis_id | UUID FK       | To VideoAnalysis.                                            |
+| user_id           | UUID FK       | To User: who marked it.                                      |
+| organization_id   | UUID FK, null | To Organization: whose people share it. Empty: only the author. |
+| first_track, second_track | int, int null | Tracks in the clip's report, never people. No second one is a shot. |
+| kick, arrive      | float, float null | Seconds from the clip's start.                           |
+| reading           | JSONB         | What the server read there: `kind`, `verdict`, `before`, `after`, `metres`, `forward`, `xg`. |
+| was_right         | bool, null    | The author's own verdict on that reading.                    |
+
 ## User
 
 An account that logs into the platform. Distinct from Player: a player may or may not have a

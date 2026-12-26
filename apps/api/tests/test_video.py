@@ -195,7 +195,7 @@ def test_who_owns_the_space_is_read_over_time(client, auth, clip, db):
     assert (body["cols"], body["rows"], body["first"]) == (35, 23, 5) and len(body["frames"]) == 15
     grid = body["frames"][0]
     # Each owns the half they stand in, and once one of them is lost there is nothing to compare.
-    assert len(grid) == 35 * 23 and grid[0] == "9" and grid[34] == "0" and body["frames"][-1] is None
+    assert len(grid) == 35 * 23 and grid[0] == "z" and grid[34] == "0" and body["frames"][-1] is None
     assert client.get(f"/video/{clip.id}/space?seconds=1000", headers=auth("coach_a")).status_code == 422
 
 

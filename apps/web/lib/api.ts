@@ -33,6 +33,7 @@ import type {
   VideoListItem,
   VideoFreeze,
   VideoMoment,
+  VideoMarks,
   VideoMovement,
   VideoSpace,
   VideoReplay,
@@ -873,6 +874,24 @@ export async function getFreeze(id: string, t: number, holder?: number): Promise
   const query = new URLSearchParams({ t: t.toFixed(2) });
   if (holder !== undefined) query.set("holder", String(holder));
   return request<VideoFreeze>(`/video/${encodeURIComponent(id)}/freeze?${query}`);
+}
+
+const marksPath = (id: string) => `/video/${encodeURIComponent(id)}/marks`;
+
+export async function getMarks(id: string): Promise<VideoMarks> {
+  return request<VideoMarks>(marksPath(id));
+}
+
+/** Keep a marked moment. The server reads it again itself. */
+export async function keepMark(
+  id: string,
+  marked: { first: number; kick: number; second: number | null; arrive: number | null; wasRight: boolean | null },
+): Promise<VideoMarks> {
+  return request<VideoMarks>(marksPath(id), { method: "POST", body: JSON.stringify(marked) });
+}
+
+export async function removeMark(id: string, mark: string): Promise<VideoMarks> {
+  return request<VideoMarks>(`${marksPath(id)}/${encodeURIComponent(mark)}`, { method: "DELETE" });
 }
 
 export async function getSpace(id: string, start: number, seconds: number): Promise<VideoSpace> {
