@@ -25,18 +25,15 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.enums import ConsentPurpose, FlagStatus, FlagType
+from app.models.enums import FlagStatus, FlagType
 from app.models.flag import Flag
 from app.models.player import Player
 from app.models.shortlist_entry import ShortlistEntry
-from app.services import forecast  # noqa: F401  (puts ml/ on the path)
 from app.services import pro
-from app.services.access import Caller, consent_subquery, may_view
+from app.services.access import Caller, may_view
 from app.services.cohort import age_label
 from app.services.flags import shown_flags
 from app.services.views import organization_names
-
-from ml.pro import breakout, seasons  # noqa: E402
 
 NOTE_MAX = 1000
 BREAKOUTS_SHOWN = 8
@@ -111,15 +108,7 @@ def _shortlist(db: Session, caller: Caller, today: date) -> tuple[list[dict], in
 
 
 def breakouts(db: Session, caller: Caller, today: date) -> tuple[list[dict], str | None]:
-    consented = {str(pid) for pid in db.execute(consent_subquery(ConsentPurpose.ANALYTICS.value)).scalars()}
-    rows = [r for r in pro._rows(db) if r.player_id in consented]
-    if not rows:
-        return [], None
-    first_year = seasons.first_years(rows)
-    latest = max(r.end for r in rows)
-    flagged = [a for a in breakout.detect(rows, first_year) if a.flagged]
-    latest_label = next(r.season for r in rows if r.end == latest)
-    flagged = sorted((a for a in flagged if a.season == latest_label), key=lambda a: -(a.score or 0))
+    flagged, latest_label = pro.latest_breakouts(db)
     players = {str(p.id): p for p in db.execute(
         select(Player).where(Player.id.in_([uuid.UUID(a.player_id) for a in flagged]))).scalars()} if flagged else {}
     visible = [(a, players[a.player_id]) for a in flagged

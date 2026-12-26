@@ -247,7 +247,9 @@ export default function PlayerProfilePage() {
           </div>
           {data.flagReason ? <p className="text-slate-300">{data.flagReason}</p> : null}
           <p className="mt-1 text-xs text-slate-500">
-            Federation staff review every flag and make the decision.
+            {data.flags.every((f) => f.type === "overlooked" || f.type === "breakout")
+              ? "A reason to go and watch the player, not a verdict."
+              : "Federation staff review every flag about a record and make the decision."}
           </p>
         </Banner>
       ) : null}
@@ -1196,7 +1198,7 @@ function LeagueSeasonsCard({ playerId }: { playerId: string }) {
             </p>
           ) : null}
           <p className="text-xs text-slate-500">
-            Expected goals (xG) are what the chances were worth to an ordinary finisher. One hot season is often luck, so we look for a clear gap, and several seasons together tell you most. A breakout is a player aged 18 to 23 who clearly took on a bigger share of their team&apos;s chances than the season before.
+            Expected goals (xG) are what the chances were worth to an ordinary finisher. One hot season is often luck, so we look for a clear gap, and several seasons together tell you most. A breakout is a player aged 18 to 23 who took on a clearly bigger share of their team&apos;s chances than the season before, beyond any change their teammates saw too.
           </p>
           {trend ? (
             <div>

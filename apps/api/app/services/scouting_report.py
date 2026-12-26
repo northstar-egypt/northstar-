@@ -219,8 +219,8 @@ def player_report(db: Session, caller: Caller, player: Player, competition: str 
     assessed = None
     for previous, this in consecutive(mine, first_year):
         if this is latest:
-            assessed = breakout.assess(previous, this, breakout.team_totals(
-                [r for r in rows if r.club == latest.club]))
+            teams = breakout.team_totals(rows)
+            assessed = breakout.assess(previous, this, teams, breakout.team_changes(rows, teams))
     club = db.execute(select(Organization.name).where(Organization.id == uuid.UUID(latest.club))).scalar_one_or_none() \
         if latest.club else None
     career = sustainability.career(mine)

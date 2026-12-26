@@ -44,6 +44,34 @@ def test_a_whole_team_improving_is_not_a_breakout():
     assert not [a for a in breakout.detect(rows, END_1.year) if a.flagged]
 
 
+def test_a_rise_the_teammates_share_is_the_clubs_and_not_the_players():
+    """The striker who made most of the chances is out: everyone else's share goes up together."""
+    rows = [_row(f"m{i}", END_1, age=21, npxg=2.0, xa=1.0) for i in range(12)]
+    rows += [_row(f"m{i}", END_2, age=21, npxg=2.0, xa=1.0) for i in range(12)]
+    rows += [_row("striker", END_1, age=27, npxg=20.0, xa=5.0), _row("striker", END_2, age=27, npxg=2.0, xa=0.5)]
+    assert not [a for a in breakout.detect(rows, END_1.year) if a.flagged]
+    assert "teammates" in breakout.detect(rows, END_1.year)[0].reason
+    assert len([a for a in breakout.detect(rows, END_1.year, against_teammates=False) if a.flagged]) == 12
+
+
+def test_keeping_a_share_while_the_teammates_fall_reads_as_that_and_not_as_a_rise():
+    rows = [_row(f"m{i}", e, age=27, npxg=4.0 if e == END_1 else 2.0) for i in range(12) for e in (END_1, END_2)]
+    rows += [_row("star", END_1, age=27, npxg=5.0), _row("star", END_2, age=27, npxg=29.0)]
+    rows += [_row("p", END_1), _row("p", END_2)]
+    (p,) = [a for a in breakout.detect(rows, END_1.year) if a.player_id == "p"]
+    assert p.flagged and p.involvement_after <= p.involvement_before
+    assert p.reason.endswith("while teammates' shares typically fell")
+
+
+def test_a_player_who_changed_clubs_is_not_corrected_by_the_new_clubs_teammates():
+    rows = [_row(f"m{i}", e, age=27, npxg=2.0 if e == END_1 else 4.0) for i in range(12) for e in (END_1, END_2)]
+    rows += _team(club="old")
+    rows += [_row("p", END_1, club="old", npxg=2.0), _row("p", END_2, npxg=8.0)]
+    changes = breakout.team_changes(rows, breakout.team_totals(rows))
+    assert "p" not in changes[("c", "League", "2025/26")]
+    assert breakout.club_shift(rows[-2], rows[-1], changes) == 0.0
+
+
 def test_breakouts_are_only_judged_in_the_age_window_and_with_minutes_both_seasons():
     rows = _team()
     rows += [_row("old", END_1, npxg=2.0, xa=1.0, age=29), _row("old", END_2, npxg=6.0, xa=3.0, age=29)]
@@ -102,15 +130,12 @@ def test_trends_need_enough_minutes_in_both_seasons():
     assert trends.player_trends([_row("p", END_1, minutes=600), _row("p", END_2)], END_1.year) == []
 
 
-def test_on_the_tuning_seeds_v1_beats_both_comparisons():
+def test_on_the_tuning_seeds_v2_beats_every_comparison():
     """The tuning seeds only: the reporting seeds' numbers live in ml/README.md and are never
     used to choose anything."""
     data = [pro_eval.league_data(seed) for seed in (101, 202, 303)]
-    tp = fp = fn = 0
-    for d in data:
-        s = pro_eval.score_breakouts(d)
-        tp, fp, fn = tp + s.tp, fp + s.fp, fn + s.fn
-    f1 = 2 * tp / (2 * tp + fp + fn)
+    v2 = [pro_eval.score_breakouts(d) for d in data]
+    v1 = [pro_eval.score_breakouts(d, against_teammates=False) for d in data]
     per90 = [pro_eval.score_per90(d) for d in data]
     minutes = [pro_eval.score_minutes_only(d, 0.25) for d in data]
 
@@ -118,8 +143,9 @@ def test_on_the_tuning_seeds_v1_beats_both_comparisons():
         a, b, c = (sum(getattr(s, k) for s in scores) for k in ("tp", "fp", "fn"))
         return 2 * a / (2 * a + b + c)
 
-    assert f1 == pytest.approx(0.833, abs=0.001)
-    assert f1 > pooled(per90) > pooled(minutes)
+    assert pooled(v2) == pytest.approx(0.900, abs=0.001)
+    assert pooled(v1) == pytest.approx(0.833, abs=0.001)
+    assert pooled(v2) > pooled(v1) > pooled(per90) > pooled(minutes)
 
 
 def test_on_the_tuning_seeds_xg_predicts_next_season_better_than_goals():

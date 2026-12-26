@@ -767,7 +767,9 @@ CHECKS: tuple[Check, ...] = (
             *(
                 Number(f"breakouts, {label}, {what}", md(readme, col), out(output, idx))
                 for label, readme, output in (
-                    ("v1", r"\*\*v1\*\*", "v1, all seeds"),
+                    ("v2", r"\*\*v2\*\*", "v2, all seeds"),
+                    ("v2 without the age window", "v2 without the age window", "v2, no age window, all seeds"),
+                    ("v1", "v1", "v1, all seeds"),
                     ("v1 without the age window", "v1 without the age window", "v1, no age window, all seeds"),
                     ("per 90 rate", "first version, per 90 rate", "per 90 rate, all seeds"),
                     ("minutes only", "minutes only", "minutes only, all seeds"),

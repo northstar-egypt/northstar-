@@ -27,6 +27,9 @@ them, so they are never checked. It is the detector run the demo uses (docs/demo
     of relying on an export being in step. That is the right shape once there is real ingest,
     and it is not worth building while the only source is a generator that writes both.
 
+Breakouts are the exception: league seasons are only in the database, so they are always read
+from it, by the function the scout's home uses (`app/services/pro.py`, `latest_breakouts`).
+
 Consent
 -------
 Overlooked-talent and breakout flags are analytics about a child, so they are written only for
@@ -73,8 +76,8 @@ DEFAULT_DATABASE_URL = "postgresql+psycopg://northstar:northstar@localhost:5432/
 # Bumped when a detector's behaviour changes. Stored on every flag, because a score computed
 # six months from now has to be able to say which model produced the flags it is scoring.
 # v2: the identity engine raises duplicate cases too. v3: overlooked talent in place of late
-# bloomers.
-DETECTOR_VERSION = "v3"
+# bloomers. v4: breakouts.
+DETECTOR_VERSION = "v4"
 
 
 def _bootstrap_api_path() -> None:
@@ -174,6 +177,7 @@ def _run(args: argparse.Namespace) -> int:
     from app.models.enums import ConsentPurpose
     from app.models.player import Player
     from app.services import flags as flag_service
+    from app.services import pro as pro_service
     from app.services.access import consent_subquery
 
     from ml.detectors import duplicate, fraud, overlooked
@@ -257,6 +261,24 @@ def _run(args: argparse.Namespace) -> int:
             )
         written["withdrawn"] = flag_service.withdraw_unlisted(
             session, FlagType.OVERLOOKED.value, {f.player_id for f in found})
+
+        # Breakouts in the latest league season. A season is a new claim, so it is the fingerprint: a
+        # breakout someone dismissed last year does not hide this year's.
+        breakouts, season = pro_service.latest_breakouts(session)
+        for b in breakouts:
+            raise_flag(
+                b.player_id,
+                flag_type=FlagType.BREAKOUT.value,
+                reason=f"Stepped up in {b.season}: {b.reason}.",
+                fingerprint=f"season:{b.season}",
+                evidence={"season": b.season, "score": b.score, "points": [
+                    f"Minutes played: {b.minutes_before} the season before, {b.minutes_after} in {b.season}",
+                ]},
+                detector_name="breakout",
+            )
+        written["breakouts"] = len(breakouts)
+        written["withdrawn_breakouts"] = flag_service.withdraw_unlisted(
+            session, FlagType.BREAKOUT.value, {b.player_id for b in breakouts}, f"season:{season}")
 
         # Fraud. The two rules are separate cases with separate evidence, because one is a
         # statistical claim and the other is arithmetic, and a reviewer treats them
@@ -408,6 +430,7 @@ def _run(args: argparse.Namespace) -> int:
         f"withheld (no analytics consent) {written['withheld']}, "
         f"closed against merged records {dropped}, "
         f"overlooked talent no longer on the list {written['withdrawn']}; "
+        f"breakouts {written['breakouts']}, no longer on the list {written['withdrawn_breakouts']}; "
         f"duplicate cases from the identity engine {written['identity']}"
     )
     return 0

@@ -23,8 +23,9 @@ ordinary finisher; about 4% are near 1.3 and 4% near 0.75):
 
 from __future__ import annotations
 
+import random
 import statistics
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from ml.evaluation.metrics import Score, score_ids
@@ -61,6 +62,22 @@ def league_data(seed: int, reference: date = REFERENCE) -> LeagueData:
         breakouts={f"{pid}|{season}" for pid, season in league.breakouts},
         finishing=dict(league.finishing),
     )
+
+
+def with_chance(data: LeagueData) -> LeagueData:
+    """The same league with chance added to each player's expected goals and assists. The league
+    splits a team's chances exactly by role, quality and minutes, so teammates' shares move in
+    step; real ones do not. Each total is scaled as if the player's shots (key passes for expected
+    assists) were a chance count: a spread of one over the square root of how many there were."""
+    rng = random.Random(f"breakout-chance:{data.seed}")
+
+    def scaled(value: float, count: int) -> float:
+        return round(value * max(0.0, rng.gauss(1, 1 / max(1, count) ** 0.5)), 2)
+
+    rows = [replace(r, metrics=r.metrics | {"npxg": scaled(r.metrics["npxg"], r.metrics["shots"]),
+                                            "xa": scaled(r.metrics["xa"], r.metrics["key_passes"])})
+            for r in data.rows]
+    return replace(data, rows=rows)
 
 
 def _population(data: LeagueData) -> set[str]:

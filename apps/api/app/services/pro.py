@@ -9,7 +9,9 @@ is exactly what was evaluated.
   without analytics consent in effect gets a note and nothing else.
 - **The team's totals.** The breakout detector measures a player's share of their team's
   chances, so it reads every league season of the player's clubs. Only the club's sum is used,
-  and it is a team figure of the kind `team_season_stat` publishes, never another player's row.
+  and the typical change of the player's teammates: team figures of the kind `team_season_stat`
+  publishes, never another player's row. Players without analytics consent are left out of both,
+  here, on the scout's home and in the flags, so the three always agree.
 """
 
 from __future__ import annotations
@@ -26,10 +28,11 @@ from app.models.organization import Organization
 from app.models.performance_entry import PerformanceEntry
 from app.models.player import Player
 from app.services import forecast  # noqa: F401  (puts ml/ on the path)
-from app.services.access import has_consent
+from app.services.access import consent_subquery, has_consent
+from app.services.flags import doubted_players
 
 from ml.pro import breakout, sustainability, trends  # noqa: E402
-from ml.pro.seasons import SeasonRow  # noqa: E402
+from ml.pro.seasons import SeasonRow, first_years  # noqa: E402
 
 SCHEMA = "football.season_aggregate.v2"
 # Seasons from a source with no event data (FootyStats): appearances, minutes, goals, assists,
@@ -72,7 +75,8 @@ def _season(event: str | None, start: date, end: date) -> str:
     return found.group(1) if found else _label(start, end)
 
 
-def _rows(db: Session, player_ids: list | None = None, club_ids: list | None = None) -> list[SeasonRow]:
+def _rows(db: Session, player_ids: list | None = None, club_ids: list | None = None,
+          consented: bool = False) -> list[SeasonRow]:
     query = (
         select(PerformanceEntry, Player.position, Player.date_of_birth)
         .join(Player, Player.id == PerformanceEntry.player_id)
@@ -82,6 +86,8 @@ def _rows(db: Session, player_ids: list | None = None, club_ids: list | None = N
         query = query.where(PerformanceEntry.player_id.in_(player_ids))
     if club_ids is not None:
         query = query.where(PerformanceEntry.organization_id.in_(club_ids))
+    if consented:
+        query = query.where(PerformanceEntry.player_id.in_(consent_subquery(ConsentPurpose.ANALYTICS.value)))
     out = []
     for entry, position, dob in db.execute(query).all():
         season = _season(entry.event, entry.period_start, entry.period_end)
@@ -92,6 +98,20 @@ def _rows(db: Session, player_ids: list | None = None, club_ids: list | None = N
             position=position, date_of_birth=dob, metrics=entry.metrics, source=entry.source,
         ))
     return out
+
+
+def latest_breakouts(db: Session) -> tuple[list[breakout.Assessment], str | None]:
+    """The latest league season's breakouts, clearest first, and the season's name (None when there
+    are no league seasons). The scout's home and `ml/write_flags.py` both read this. A player whose
+    record is in doubt is left out: a statistic that cannot be true looks like a breakout."""
+    rows = _rows(db, consented=True)
+    if not rows:
+        return [], None
+    latest = max(rows, key=lambda r: r.end).season
+    doubted = {str(player_id) for player_id in db.execute(doubted_players()).scalars()}
+    found = [a for a in breakout.detect(rows, first_years(rows))
+             if a.flagged and a.season == latest and a.player_id not in doubted]
+    return sorted(found, key=lambda a: (-(a.score or 0), a.player_id)), latest
 
 
 def _finishing(f: sustainability.Finishing) -> dict:
@@ -108,7 +128,7 @@ def player_seasons(db: Session, player: Player) -> dict:
         return {"seasons": [], "career": None, "trends": [], "note": no_seasons_note(db, player)}
 
     clubs = {r.club for r in mine if r.club}
-    team_rows = _rows(db, club_ids=list(clubs)) if clubs else []
+    team_rows = _rows(db, club_ids=list(clubs), consented=True) if clubs else []
     # Seasons are compared with the one before, in the same competition, only from the second
     # season that competition's data covers.
     first_year: dict[str, int] = {}
@@ -119,6 +139,7 @@ def player_seasons(db: Session, player: Player) -> dict:
         name = _competition(event, _season(event, start, end))
         first_year[name] = min(first_year.get(name, end.year), end.year)
     teams = breakout.team_totals(team_rows)
+    changes = breakout.team_changes(team_rows, teams)
     names = dict(db.execute(select(Organization.id, Organization.name)
                             .where(Organization.id.in_(list(clubs)))).all()) if clubs else {}
 
@@ -136,7 +157,7 @@ def player_seasons(db: Session, player: Player) -> dict:
             "breakout": None,
         }
         if row.end.year > first_year.get(row.competition, row.end.year):
-            a = breakout.assess(previous, row, teams)
+            a = breakout.assess(previous, row, teams, changes)
             entry["breakout"] = {"flagged": a.flagged, "score": a.score, "reason": a.reason,
                                  "considered": a.score is not None}
         seasons.append(entry)

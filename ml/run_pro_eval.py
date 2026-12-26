@@ -74,6 +74,12 @@ def tune(seeds: list[int]) -> int:
             grid.append((s.f1, s.precision, s.recall, s.tp, s.fp, s.fn, threshold))
         f1, p, r, tp, fp, fn, t = max(grid)
         print(f"{name:44}{f1:>6.3f}{p:>7.3f}{r:>8.3f}{tp:>5}{fp:>5}{fn:>5}{t:>11.2f}")
+    print("\nWith chance added to every player's expected goals and assists (evaluate.with_chance), at the "
+          "shipped threshold")
+    noisy = [pro_eval.with_chance(d) for d in data]
+    for name, teammates in (("v1", False), ("v2", True)):
+        s = _pooled("", [pro_eval.score_breakouts(d, against_teammates=teammates) for d in noisy])
+        print(f"{name:44}{s.f1:>6.3f}{s.precision:>7.3f}{s.recall:>8.3f}{s.tp:>5}{s.fp:>5}{s.fn:>5}")
     grid = []
     for weight in PER90_WEIGHTS:
         for threshold in THRESHOLDS:
