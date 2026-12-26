@@ -1658,7 +1658,8 @@ export interface VideoUpload {
   title: string;
   playedOn: string;
   sizeBytes: number;
-  status: "receiving" | "waiting" | "processing" | "done" | "failed";
+  /** `kept`: arrived, and only for cutting clips from. */
+  status: "receiving" | "waiting" | "processing" | "done" | "failed" | "kept";
   /** When failed: why, in words for the coach. */
   problem: string | null;
   videoId: string | null;
@@ -1672,6 +1673,40 @@ export interface VideoUploads {
   points: PitchPoint[];
   uploads: VideoUpload[];
 }
+
+/** A club the coach's own club can meet (GET /opponents). */
+export interface LeagueOpponent {
+  id: string;
+  name: string;
+  next: boolean;
+}
+
+export type ClipPhase = "attack" | "defence" | "set_piece" | "other";
+
+/** A few seconds a coach kept about an opponent: from an uploaded video, or a saved moment. */
+export interface OpponentClip {
+  id: string;
+  phase: ClipPhase;
+  note: string;
+  author: string | null;
+  createdAt: string;
+  title: string;
+  playedOn: string | null;
+  start: number;
+  end: number;
+  /** One of the two: which video to play. */
+  uploadId: string | null;
+  videoId: string | null;
+  /** Of a saved moment: where the footage came from, and what the reading said. */
+  source: string | null;
+  kind: VideoMark["kind"] | null;
+  verdict: VideoMark["verdict"];
+}
+
+export type OpponentClipInput = { phase: ClipPhase; note: string } & (
+  | { markId: string }
+  | { uploadId: string; start: number; end: number }
+);
 
 export interface VideoUploadInput {
   title: string;

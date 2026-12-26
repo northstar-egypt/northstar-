@@ -20,6 +20,7 @@ const STATUS: Record<VideoUpload["status"], { label: string; tone: "default" | "
   waiting: { label: "Waiting", tone: "default", says: "In the queue. The NorthStar team starts the processing." },
   processing: { label: "Processing", tone: "brand", says: "The players are being followed. A full match takes hours." },
   done: { label: "Ready", tone: "good", says: "" },
+  kept: { label: "For clips", tone: "default", says: "Kept for clips of an opponent." },
   failed: { label: "Could not be used", tone: "bad", says: "" },
 };
 const size = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`);
@@ -89,7 +90,7 @@ export function VideoUploads({ onOpen, onRemoved }: { onOpen: (videoId: string) 
               {removing === u.id ? (
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="text-xs text-slate-300">
-                    Delete the video{u.videoId ? ", its numbers and the names given on it" : ""}?
+                    Delete the video{u.videoId ? ", its numbers and the names given on it" : ""} and any clips cut from it?
                   </span>
                   <Button size="sm" variant="danger" onClick={() => remove(u.id)}>Delete for good</Button>
                   <Button size="sm" variant="ghost" onClick={() => setRemoving(null)}>Keep</Button>

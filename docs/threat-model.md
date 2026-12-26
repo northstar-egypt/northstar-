@@ -542,9 +542,9 @@ of abuse, in `apps/api/app/services/video_upload.py`, tested in `apps/api/tests/
 - Only a coach with an academy may upload, and only that academy's coaches see, replace or remove it.
 - The size is announced first and capped (`VIDEO_MAX_MB`, 4 GB). More bytes than announced stop the
   transfer, fewer are refused, and a file that is not whole is deleted.
-- At most five videos on their way per academy, and an upload must leave `VIDEO_KEEP_FREE_MB` free.
-- The file is named by the server, kept outside the repository, never served back, and never opened by
-  the API, which only checks that it starts like an MP4 or MOV.
+- At most five videos on their way per academy, at most 20 kept only for clips, and an upload must leave `VIDEO_KEEP_FREE_MB` free.
+- The file is named by the server, kept outside the repository, played back only to the academy's own coaches
+  (`GET /video/uploads/{id}/file`, always as `video/mp4` with `nosniff`), and never opened by the API, which only checks that it starts like an MP4 or MOV.
 - The NUL guard skips this one body, because video is full of zero bytes and the guard would hold
   gigabytes in memory. The path and query are still checked.
 
@@ -557,6 +557,8 @@ Known gaps:
 - Saved moments (`/video/{id}/marks`) are seen by their author and the author's organisation, and changed only by the
   author; anyone else gets a 404. The browser sends the marks and the server works out the reading, so a verdict or
   an xG cannot be forged. They name tracks, not people. One organisation can keep 500 on a clip.
+- Clips of an opponent (`/opponents`, decision 0022) are seen, added and removed by the academy's own coaches only;
+  a clip or a video of another academy answers 404. Tested in `apps/api/tests/test_opponent_clips.py`.
 - A clip's video is played back (`GET /video/{id}/file`) to exactly the people who may open the clip,
   with the same check. The file name comes from the clip's own row, cleaned of anything but letters,
   digits and dashes, never from the request.

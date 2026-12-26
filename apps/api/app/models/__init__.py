@@ -16,6 +16,7 @@ from app.models.fixture import Fixture
 from app.models.match import Match
 from app.models.match_event import MatchEvent
 from app.models.measurement import Measurement
+from app.models.opponent_clip import OpponentClip
 from app.models.organization import Organization
 from app.models.performance_entry import PerformanceEntry
 from app.models.player import Player
@@ -40,6 +41,7 @@ __all__ = [
     "Match",
     "MatchEvent",
     "Measurement",
+    "OpponentClip",
     "Organization",
     "PerformanceEntry",
     "Player",

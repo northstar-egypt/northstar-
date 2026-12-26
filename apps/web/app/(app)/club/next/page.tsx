@@ -10,12 +10,13 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Hero } from "@/components/brand";
+import { OpponentClips } from "@/components/opponent-clips";
 import { Banner, Card, Empty, LinkButton, Skeleton, inputClass } from "@/components/ui";
-import { getClubs, getNextOpponent } from "@/lib/api";
+import { getClubs, getNextOpponent, getOpponentClips } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cx, ordinal } from "@/lib/format";
 import { ROLE_IDENTITY } from "@/lib/roles";
-import type { ClubChoices, ClubResult, NextFact, NextMatch, NextOpponentPage, NextSide } from "@/lib/types";
+import type { ClipPhase, ClubChoices, ClubResult, NextFact, NextMatch, NextOpponentPage, NextSide, OpponentClip } from "@/lib/types";
 
 const date = (iso: string, options: Intl.DateTimeFormatOptions) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { ...options, timeZone: "UTC" });
@@ -47,6 +48,17 @@ function NextScreen() {
     getNextOpponent(id).then((d) => alive && setData(d)).catch((e) => alive && setError(e.message));
     return () => { alive = false; };
   }, [id]);
+
+  // The academy's own clips of them. The page is whole without them.
+  const [clips, setClips] = useState<OpponentClip[] | null>(null);
+  const [phase, setPhase] = useState<ClipPhase | null>(null);
+  const opponent = user?.role === "coach" ? data?.next?.opponent.id : undefined;
+  useEffect(() => {
+    if (!opponent) return;
+    let alive = true;
+    getOpponentClips(opponent).then((c) => alive && setClips(c)).catch(() => undefined);
+    return () => { alive = false; };
+  }, [opponent]);
 
   if (error) return <div className="pt-8"><Banner title="Could not open the next match">{error}</Banner></div>;
   if (choices && !choices.clubs.length) {
@@ -86,7 +98,8 @@ function NextScreen() {
         {chooser}
       </Hero>
       {n.chances ? <Chances n={n} chances={n.chances} /> : null}
-      <StandsOut n={n} />
+      <StandsOut n={n} clips={clips ?? []} onSee={setPhase} />
+      {clips ? <OpponentClips opponent={n.opponent} clips={clips} phase={phase} onPhase={setPhase} onClips={setClips} /> : null}
       <Compare n={n} club={data.club.name} />
       <Shared n={n} club={data.club.name} />
       <Form n={n} />
@@ -155,7 +168,18 @@ function Chances({ n, chances }: { n: NextMatch; chances: { win: number; draw: n
   );
 }
 
-function StandsOut({ n }: { n: NextMatch }) {
+/** The clips that show what a fact says: their goals come from how they attack, the ones they let in from how they defend. */
+const SHOWN_BY: Partial<Record<NextFact["key"], ClipPhase>> = {
+  scored: "attack", no_goal: "attack", one_scorer: "attack", conceded: "defence", clean_sheet: "defence",
+};
+
+function StandsOut({ n, clips, onSee }: { n: NextMatch; clips: OpponentClip[]; onSee: (phase: ClipPhase) => void }) {
+  const see = (f: NextFact) => {
+    const phase = SHOWN_BY[f.key];
+    const count = clips.filter((c) => c.phase === phase).length;
+    if (!phase || !count) return null;
+    return <a href="#clips" onClick={() => onSee(phase)} className="mt-2 inline-block font-semibold text-white underline decoration-brand-500 decoration-2 underline-offset-4">Watch {count === 1 ? "the clip" : `${count} clips`}</a>;
+  };
   const columns = [
     { good: true, title: "Where to go at them", edge: "border-brand-500", none: "Nothing in their results is an open door." },
     { good: false, title: "What to watch for", edge: "border-gold", none: "Nothing in their results stands out." },
@@ -174,6 +198,7 @@ function StandsOut({ n }: { n: NextMatch }) {
                   <p className="mt-1 text-slate-200">
                     {f.player ? <><Player person={f.player} />: </> : null}{says(f).detail}
                   </p>
+                  {see(f)}
                 </li>
               ))}
               {!facts.length ? <li className="text-slate-300">{c.none}</li> : null}
@@ -193,8 +218,8 @@ function Compare({ n, club }: { n: NextMatch; club: string }) {
       key: c.key as string, name: c.key === "scored" ? "Goals scored a match" : "Goals conceded a match",
       ours: c.club, theirs: c.opponent, ourNote: c.clubRank ? ordinal(c.clubRank) : "", theirNote: c.opponentRank ? ordinal(c.opponentRank) : "", lower: c.better === "lower",
     })),
-    { key: "there-scored", name: `Goals scored, ${where(n.club)} against ${where(n.opponent)}`, ours: each(n.club.there.scored, n.club), theirs: each(n.opponent.there.scored, n.opponent), ourNote: where(n.club), theirNote: where(n.opponent), lower: false },
-    { key: "there-conceded", name: `Goals conceded, ${where(n.club)} against ${where(n.opponent)}`, ours: each(n.club.there.conceded, n.club), theirs: each(n.opponent.there.conceded, n.opponent), ourNote: where(n.club), theirNote: where(n.opponent), lower: true },
+    { key: "there-scored", name: `Goals scored, ${club} ${where(n.club)} and ${n.opponent.name} ${where(n.opponent)}`, ours: each(n.club.there.scored, n.club), theirs: each(n.opponent.there.scored, n.opponent), ourNote: where(n.club), theirNote: where(n.opponent), lower: false },
+    { key: "there-conceded", name: `Goals conceded, ${club} ${where(n.club)} and ${n.opponent.name} ${where(n.opponent)}`, ours: each(n.club.there.conceded, n.club), theirs: each(n.opponent.there.conceded, n.opponent), ourNote: where(n.club), theirNote: where(n.opponent), lower: true },
   ];
   const most = Math.max(0.1, ...rows.flatMap((r) => [r.ours ?? 0, r.theirs ?? 0]));
   return (

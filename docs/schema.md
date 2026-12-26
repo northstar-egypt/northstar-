@@ -324,9 +324,27 @@ the database.
 | sport             | text          | `football`, the one sport with a tracker.                    |
 | title, played_on  | text, date    | What the coach calls the match, and its day.                 |
 | size_bytes        | bigint        | Announced before the file is sent; a file of another size is refused. |
-| camera            | JSONB         | Pitch `length` and `width` in metres, `frame` size, and `points`: the pitch points the coach marked, in pixels. |
-| status            | text          | `receiving`, `waiting`, `processing`, `done` or `failed`.    |
+| camera            | JSONB, null   | Null for a video that is only cut into clips. Pitch `length` and `width` in metres, `frame` size, and `points`: the pitch points the coach marked, in pixels. |
+| status            | text          | `receiving`, `waiting`, `processing`, `done`, `failed`, or `kept` (only for clips). |
 | problem           | text, null    | When failed: why, in words for the coach.                    |
+
+## OpponentClip
+
+A few seconds of match video a coach kept about another club (decision 0022,
+`app/services/opponent_clips.py`). Seen by the academy's own coaches only. Deleted with its video,
+its saved moment or the academy.
+
+| Field             | Type          | Notes                                                        |
+| ----------------- | ------------- | ------------------------------------------------------------ |
+| id                | UUID PK       |                                                              |
+| organization_id   | UUID FK       | To Organization: whose clip it is.                           |
+| opponent_id       | UUID FK       | To Organization: the club it is about.                       |
+| created_by_user_id | UUID FK, null | To User.                                                    |
+| video_upload_id   | UUID FK, null | To VideoUpload. Exactly one of this and the next is set.     |
+| video_mark_id     | UUID FK, null | To VideoMark. Once for each academy and opponent.            |
+| start, end        | float, null   | Seconds in the uploaded file. Null for a saved moment, which has its own times. |
+| phase             | text          | `attack`, `defence`, `set_piece` or `other`: what the opponent is doing. |
+| note              | text          | What to notice.                                              |
 
 ## VideoMark
 
@@ -586,6 +604,9 @@ Match --< VideoAnalysis      (optional: a clip need not be of a match on record)
 Organization --< VideoAnalysis   (optional: outside footage belongs to nobody)
 Organization --< VideoUpload
 VideoUpload --- VideoAnalysis    (once processed)
+Organization --< OpponentClip    (whose it is, and whom it is about)
+VideoUpload --< OpponentClip
+VideoMark --< OpponentClip
 ```
 
 `--<` means one-to-many, `>--` the many side, `---` a link.
