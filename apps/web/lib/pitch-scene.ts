@@ -462,7 +462,9 @@ export class PitchScene {
     const map = grass(length, width, this.renderer.capabilities.maxTextureSize);
     map.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     const field = new THREE.Mesh(new THREE.PlaneGeometry(length + 2 * AROUND, width + 2 * AROUND), new THREE.MeshStandardMaterial({ map, roughness: 1 }));
-    const outside = new THREE.Mesh(new THREE.CircleGeometry(260, 48), new THREE.MeshStandardMaterial({ color: "#0a0a0c", roughness: 1 }));
+    const outside = new THREE.Mesh(new THREE.CircleGeometry(260, 48), new THREE.MeshStandardMaterial({ color: "#0a0a0c", roughness: 1, depthWrite: false }));
+    // Painted first and never in the way: a phone that sorts depth coarsely would draw it over the grass.
+    outside.renderOrder = -1;
     for (const [m, y] of [[field, 0], [outside, -0.05]] as [THREE.Mesh, number][]) {
       m.rotation.x = -Math.PI / 2;
       m.position.set(length / 2, y, width / 2);
@@ -819,6 +821,8 @@ export class PitchScene {
     const [x, z] = [c.x + near * Math.sin(c.yaw), c.z + near * Math.cos(c.yaw)];
     this.camera.position.set(x + c.far * Math.cos(c.tilt) * Math.sin(c.yaw), c.up + c.far * Math.sin(c.tilt), z + c.far * Math.cos(c.tilt) * Math.cos(c.yaw));
     this.camera.lookAt(x, c.up, z);
+    // Nothing on the pitch is taller than 4 m, so from high up the space above it needs no depth steps.
+    this.camera.near = Math.max(0.5, 0.8 * (this.camera.position.y - 4));
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
     const big = bigger(c.far);
