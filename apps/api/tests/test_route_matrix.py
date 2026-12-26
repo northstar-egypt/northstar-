@@ -476,6 +476,55 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "player_self": "forbidden",
         "admin": "forbidden",
     },
+    # Clips of the opponents: the academy's own coaches (services/opponent_clips.py).
+    ("GET", "/video/uploads/{upload_id}/file"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/opponents"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("POST", "/opponents/videos"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/opponents/{opponent_id}/clips"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("POST", "/opponents/{opponent_id}/clips"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("DELETE", "/opponents/{opponent_id}/clips/{clip_id}"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
     ("DELETE", "/video/uploads/{upload_id}"): {
         "signed_out": "unauth",
         "coach_a": "allow",
@@ -892,6 +941,25 @@ def _records_for(method: str, path: str, client, auth, db, world) -> dict[str, s
         made = client.post("/video/uploads", json=body(), headers=auth("coach_a"))
         assert made.status_code == 201, made.text
         ids["upload_id"] = made.json()["id"]
+        if (method, path) == ("GET", "/video/uploads/{upload_id}/file"):
+            from tests.test_video_upload import VIDEO
+
+            sent = client.put(f"/video/uploads/{ids['upload_id']}/file", content=VIDEO, headers=auth("coach_a"))
+            assert sent.status_code == 200, sent.text
+    if "{opponent_id}" in path:
+        from app.models.opponent_clip import OpponentClip
+
+        from tests.test_opponent_clips import invented_mark, two_clubs
+
+        opponent = two_clubs(db, world)
+        mark = invented_mark(db, world)
+        ids["opponent_id"], ids["mark_id"] = str(opponent.id), str(mark.id)
+        if "{clip_id}" in path:
+            clip = OpponentClip(organization_id=world["orgs"]["a"].id, opponent_id=opponent.id, video_mark_id=mark.id,
+                                phase="attack", note="Route matrix.")
+            db.add(clip)
+            db.flush()
+            ids["clip_id"] = str(clip.id)
     if "{video_id}" in path:
         # One analysed clip, its report built the way the video tests build it.
         from app.models.video_analysis import VideoAnalysis
@@ -945,7 +1013,7 @@ def _players_csv() -> str:
     )
 
 
-def _request_kwargs(method: str, path: str, world: dict[str, Any]) -> dict[str, Any]:
+def _request_kwargs(method: str, path: str, world: dict[str, Any], ids: dict[str, str]) -> dict[str, Any]:
     """A body or query that works for an allowed caller."""
     from tests.test_submissions import _payload
     from tests.test_writes import new_player
@@ -1002,6 +1070,10 @@ def _request_kwargs(method: str, path: str, world: dict[str, Any]) -> dict[str, 
         from tests.test_video_upload import body
 
         return {"json": body()}
+    if key == ("POST", "/opponents/videos"):
+        return {"json": {"title": "Route matrix", "playedOn": TODAY.isoformat(), "sizeBytes": 100}}
+    if key == ("POST", "/opponents/{opponent_id}/clips"):
+        return {"json": {"phase": "attack", "note": "Route matrix.", "markId": ids["mark_id"]}}
     if key == ("PUT", "/video/uploads/{upload_id}/file"):
         from tests.test_video_upload import VIDEO
 
@@ -1073,7 +1145,7 @@ def test_route_access_matrix(
 ) -> None:
     ids = _records_for(method, path, client, auth, db, world)
     resolved_path = path.format(**ids)
-    kwargs = _request_kwargs(method, path, world)
+    kwargs = _request_kwargs(method, path, world, ids)
     headers = {} if caller_key == "signed_out" else auth(caller_key)
     response = client.request(method, resolved_path, headers=headers, **kwargs)
     status = response.status_code

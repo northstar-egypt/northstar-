@@ -35,6 +35,8 @@ SPORT = "football"  # the one sport with a video tracker (ml/vision)
 # Videos one academy may have on their way at once, so one of them cannot fill the disk.
 MAX_OPEN = 5
 OPEN = ("receiving", "waiting", "processing")
+# And videos kept only to cut clips from, which nothing ever clears by itself.
+MAX_KEPT = 20
 MB = 1_000_000
 CHUNK = 4 * MB
 
@@ -161,7 +163,17 @@ def listed(db: Session, caller: Caller) -> list[VideoUpload]:
 
 def start(db: Session, caller: Caller, *, title: str, played_on: date, size_bytes: int, length: float,
           width: float, frame: tuple[int, int], points: dict[str, list[float]]) -> VideoUpload:
-    """Announce a video. The file follows with `receive`. Raises Off, TooLarge or Refused."""
+    """Announce a video to be tracked. The file follows with `receive`. Raises Off, TooLarge or Refused."""
+    wrong = problems_with_marks(points, frame)
+    if wrong:
+        raise Refused(wrong)
+    return announce(db, caller, title=title, played_on=played_on, size_bytes=size_bytes,
+                    camera={"length": length, "width": width, "frame": list(frame), "points": points})
+
+
+def announce(db: Session, caller: Caller, *, title: str, played_on: date, size_bytes: int,
+             camera: dict | None) -> VideoUpload:
+    """Without a camera the video is only kept, to cut clips from (services/opponent_clips.py)."""
     root = folder()
     if root is None:
         raise Off("Uploading is not set up on this server.")
@@ -171,22 +183,23 @@ def start(db: Session, caller: Caller, *, title: str, played_on: date, size_byte
         raise Refused("The match has not been played yet. Check the date.")
     if played_on < date.today() - timedelta(days=3650):
         raise Refused("Check the date: that is more than ten years ago.")
-    wrong = problems_with_marks(points, frame)
-    if wrong:
-        raise Refused(wrong)
     # The academy's row is locked so two uploads at once cannot both take the last place.
     db.execute(select(Organization.id).where(Organization.id == caller.organization_id).with_for_update())
     waiting = db.scalar(select(func.count()).select_from(VideoUpload).where(
         VideoUpload.organization_id == caller.organization_id, VideoUpload.status.in_(OPEN)))
     if waiting >= MAX_OPEN:
         raise Refused(f"Your academy already has {waiting} videos on their way. Wait for one, or remove one.")
+    if camera is None:
+        kept = db.scalar(select(func.count()).select_from(VideoUpload).where(
+            VideoUpload.organization_id == caller.organization_id, VideoUpload.camera.is_(None)))
+        if kept >= MAX_KEPT:
+            raise Refused(f"Your academy already keeps {kept} videos for clips. Remove one on the Match video page first.")
     root.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(root).free - size_bytes < get_settings().video_keep_free_mb * MB:
         raise Refused("The server is short of disk space for this video. Tell the NorthStar team.")
     upload = VideoUpload(
         id=uuid.uuid4(), organization_id=caller.organization_id, uploaded_by_user_id=caller.user_id, sport=SPORT,
-        title=title, played_on=played_on, size_bytes=size_bytes, status="receiving",
-        camera={"length": length, "width": width, "frame": list(frame), "points": points})
+        title=title, played_on=played_on, size_bytes=size_bytes, status="receiving", camera=camera)
     db.add(upload)
     _audit(db, caller, "video.upload", upload)
     db.flush()
@@ -239,9 +252,18 @@ def _is_mp4(head: bytes | bytearray) -> bool:
 def arrived(db: Session, caller: Caller, upload_id: uuid.UUID) -> VideoUpload:
     upload = _own(db, caller, upload_id, lock=True)
     if upload.status == "receiving":
-        upload.status = "waiting"
+        upload.status = "waiting" if upload.camera else "kept"
         db.flush()
     return upload
+
+
+def file_of(db: Session, caller: Caller, upload_id: uuid.UUID) -> Path:
+    """The academy's own video, to play back. Raises NotFound."""
+    upload = _own(db, caller, upload_id)
+    path = path_of(upload.id) if folder() else None
+    if upload.status == "receiving" or path is None or not path.is_file():
+        raise NotFound("The video itself is not on this server.")
+    return path
 
 
 def remove(db: Session, caller: Caller, upload_id: uuid.UUID) -> Path | None:

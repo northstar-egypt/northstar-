@@ -19,13 +19,14 @@ anything (ml/vision/reading.py and movement.py; each is graded by its own evalua
 A coach sends their own match video with POST /video/uploads (what it is, and the pitch points they
 marked on it), then PUT /video/uploads/{id}/file (the file). GET /video/uploads is their academy's
 uploads and what one needs; DELETE takes one back with everything made from it
-(services/video_upload.py).
+(services/video_upload.py). GET /video/uploads/{id}/file plays one back to the same coaches.
 """
 
 from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -548,7 +549,7 @@ def require_uploading(caller: Caller = Depends(current_user)) -> Caller:
     return caller
 
 
-def _upload_error(error: Exception) -> HTTPException:
+def upload_error(error: Exception) -> HTTPException:
     code = {video_service.NotFound: http_status.HTTP_404_NOT_FOUND,
             uploads.TooLarge: 413,
             uploads.Off: http_status.HTTP_503_SERVICE_UNAVAILABLE}.get(type(error), http_status.HTTP_409_CONFLICT)
@@ -558,7 +559,7 @@ def _upload_error(error: Exception) -> HTTPException:
 UPLOAD_ERRORS = (video_service.NotFound, video_service.Refused, uploads.TooLarge, uploads.Off)
 
 
-def _upload(u: VideoUpload) -> UploadOut:
+def upload_out(u: VideoUpload) -> UploadOut:
     return UploadOut(id=str(u.id), title=u.title, played_on=u.played_on, size_bytes=u.size_bytes, status=u.status,
                      problem=u.problem, video_id=str(u.video_analysis_id) if u.video_analysis_id else None,
                      created_at=u.created_at)
@@ -572,7 +573,7 @@ def list_uploads(db: Session = Depends(get_db), caller: Caller = Depends(require
         enabled=uploads.folder() is not None, max_bytes=uploads.max_bytes(),
         points=[PitchPointOut(key=p.key, label=p.label, required=p.required,
                               x=p.metres(*size)[0] / size[0], y=p.metres(*size)[1] / size[1]) for p in uploads.POINTS],
-        uploads=[_upload(u) for u in uploads.listed(db, caller)])
+        uploads=[upload_out(u) for u in uploads.listed(db, caller)])
 
 
 @router.post("/video/uploads", response_model=UploadOut, status_code=http_status.HTTP_201_CREATED)
@@ -588,9 +589,9 @@ def start_upload(body: UploadIn, db: Session = Depends(get_db),
             width=body.pitch_width, frame=(body.frame_width, body.frame_height),
             points={k: list(v) for k, v in body.points.items()})
     except UPLOAD_ERRORS as error:
-        raise _upload_error(error) from None
+        raise upload_error(error) from None
     db.commit()
-    return _upload(made)
+    return upload_out(made)
 
 
 @router.put("/video/uploads/{upload_id}/file", response_model=UploadOut)
@@ -607,9 +608,27 @@ async def receive_file(upload_id: uuid.UUID, request: Request, db: Session = Dep
             await run_in_threadpool(uploads.path_of(upload_id).unlink, True)
             raise
     except UPLOAD_ERRORS as error:
-        raise _upload_error(error) from None
+        raise upload_error(error) from None
     await run_in_threadpool(db.commit)
-    return await run_in_threadpool(_upload, done)
+    return await run_in_threadpool(upload_out, done)
+
+
+def video_file(path: Path) -> FileResponse:
+    """A video, in the parts a player asks for (HTTP ranges)."""
+    return FileResponse(path, media_type="video/mp4", headers={
+        "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/video/uploads/{upload_id}/file", response_class=FileResponse)
+def play_upload(upload_id: uuid.UUID, db: Session = Depends(get_db),
+                caller: Caller = Depends(require_uploading)) -> FileResponse:
+    """A video the academy sent in, played back to its own coaches."""
+    try:
+        path = uploads.file_of(db, caller, upload_id)
+    except UPLOAD_ERRORS as error:
+        raise upload_error(error) from None
+    db.commit()  # hold no connection for as long as somebody watches
+    return video_file(path)
 
 
 @router.delete("/video/uploads/{upload_id}", status_code=http_status.HTTP_204_NO_CONTENT, response_model=None)
@@ -619,7 +638,7 @@ def remove_upload(upload_id: uuid.UUID, db: Session = Depends(get_db),
     try:
         file = uploads.remove(db, caller, upload_id)
     except UPLOAD_ERRORS as error:
-        raise _upload_error(error) from None
+        raise upload_error(error) from None
     db.commit()
     if file is not None:
         file.unlink(missing_ok=True)
@@ -653,8 +672,7 @@ def get_file(video_id: uuid.UUID, db: Session = Depends(get_db),
     db.commit()  # hold no connection for as long as somebody watches
     if path is None:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="The video itself is not on this server.")
-    return FileResponse(path, media_type="video/mp4", headers={
-        "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
+    return video_file(path)
 
 
 Seconds = Annotated[float, Query(ge=0, le=36000, allow_inf_nan=False)]

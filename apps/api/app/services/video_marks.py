@@ -22,13 +22,13 @@ MOST = 500  # marks of one organisation on one clip
 SET_UP_SECONDS = 10.0  # a shot this soon after a pass arrived was made by that pass
 
 
-def _shared(caller: Caller) -> ColumnElement[bool]:
+def shared(caller: Caller) -> ColumnElement[bool]:
     mine = VideoMark.user_id == caller.user_id
     return mine if caller.organization_id is None else or_(mine, VideoMark.organization_id == caller.organization_id)
 
 
 def of_clip(db: Session, caller: Caller, clip: VideoAnalysis) -> list[VideoMark]:
-    return list(db.scalars(select(VideoMark).where(VideoMark.video_analysis_id == clip.id, _shared(caller))
+    return list(db.scalars(select(VideoMark).where(VideoMark.video_analysis_id == clip.id, shared(caller))
                            .order_by(VideoMark.kick, VideoMark.created_at, VideoMark.id)))
 
 
@@ -43,7 +43,7 @@ def keep(db: Session, caller: Caller, clip: VideoAnalysis, said: dict, was_right
         if was_right is not None:
             again.was_right = was_right
         return again
-    count = db.scalar(select(func.count()).select_from(VideoMark).where(VideoMark.video_analysis_id == clip.id, _shared(caller)))
+    count = db.scalar(select(func.count()).select_from(VideoMark).where(VideoMark.video_analysis_id == clip.id, shared(caller)))
     if count >= MOST:
         raise Refused(f"This clip already has {MOST} saved moments. Remove some to save more.")
     mark = VideoMark(

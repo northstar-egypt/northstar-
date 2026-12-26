@@ -30,6 +30,9 @@ import type {
   CaseVerdict,
   PlayerCase,
   PlayerClip,
+  LeagueOpponent,
+  OpponentClip,
+  OpponentClipInput,
   VideoDetail,
   VideoListItem,
   VideoFreeze,
@@ -935,7 +938,19 @@ export async function removeUpload(id: string): Promise<void> {
  * taken back, so it does not hold a place in the queue.
  */
 export async function uploadVideo(input: VideoUploadInput, file: File, onProgress: (share: number) => void): Promise<void> {
-  const made = await request<VideoUpload>("/video/uploads", { method: "POST", body: JSON.stringify(input) });
+  await sendFile(await request<VideoUpload>("/video/uploads", { method: "POST", body: JSON.stringify(input) }), file, onProgress);
+}
+
+/** Send a video that is only for cutting clips from. Returns its id. */
+export async function uploadClipVideo(
+  input: { title: string; playedOn: string; sizeBytes: number }, file: File, onProgress: (share: number) => void,
+): Promise<string> {
+  const made = await request<VideoUpload>("/opponents/videos", { method: "POST", body: JSON.stringify(input) });
+  await sendFile(made, file, onProgress);
+  return made.id;
+}
+
+async function sendFile(made: VideoUpload, file: File, onProgress: (share: number) => void): Promise<void> {
   try {
     await new Promise<void>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -960,6 +975,28 @@ export async function uploadVideo(input: VideoUploadInput, file: File, onProgres
     await removeUpload(made.id).catch(() => undefined);
     throw error;
   }
+}
+
+/** A video the academy sent in, to its own coaches. */
+export const uploadFileUrl = (id: string) => `${API_URL}/video/uploads/${encodeURIComponent(id)}/file`;
+
+/** The clubs a coach can keep clips of, the next one to play first. */
+export async function getOpponents(): Promise<LeagueOpponent[]> {
+  return request<LeagueOpponent[]>("/opponents");
+}
+
+const clipsPath = (opponentId: string) => `/opponents/${encodeURIComponent(opponentId)}/clips`;
+
+export async function getOpponentClips(opponentId: string): Promise<OpponentClip[]> {
+  return request<OpponentClip[]>(clipsPath(opponentId));
+}
+
+export async function keepOpponentClip(opponentId: string, clip: OpponentClipInput): Promise<OpponentClip[]> {
+  return request<OpponentClip[]>(clipsPath(opponentId), { method: "POST", body: JSON.stringify(clip) });
+}
+
+export async function removeOpponentClip(opponentId: string, id: string): Promise<OpponentClip[]> {
+  return request<OpponentClip[]>(`${clipsPath(opponentId)}/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 /** The clips a player is named on; none for a role that has no match video. */

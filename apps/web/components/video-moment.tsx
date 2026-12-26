@@ -17,9 +17,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Moment3D } from "@/components/video-3d";
 import { PitchLines } from "@/components/video-pitch";
 import { Button, Card, Chip, Field, SectionTitle, Skeleton, Table, Td, Th, inputClass } from "@/components/ui";
+import { KeepForOpponent } from "@/components/opponent-clips";
 import { OwnersField } from "@/components/video-field";
 import { ATTACK, VideoStage, at, teamColours, type Overlay, type Spot } from "@/components/video-stage";
 import { getFreeze, getMarks, getMoment, getMovement, getReplay, getSpace, keepMark, removeMark, videoFileUrl } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { owners as ownersAt } from "@/lib/field";
 import { cx } from "@/lib/format";
 import type { PassOption, ReplayTrack, VideoDetail, VideoFreeze, VideoMark, VideoMarks, VideoMoment, VideoMovement, VideoReplay, VideoSpace } from "@/lib/types";
@@ -874,6 +876,8 @@ function Saved({ marks, start, end, who, team, colours, busy, onOpen, onRemove, 
   onRemove: (mark: VideoMark) => void;
   onShow: (track: number) => void;
 }) {
+  const coach = useAuth().user?.role === "coach";
+  const [keeping, setKeeping] = useState<string | null>(null);
   const here = marks.marks.filter((m) => m.kick >= start && m.kick < end);
   const judged = marks.marks.filter((m) => m.wasRight !== null);
   const right = judged.filter((m) => m.wasRight).length;
@@ -887,8 +891,8 @@ function Saved({ marks, start, end, who, team, colours, busy, onOpen, onRemove, 
       <h3 className="mb-2 text-base font-semibold text-slate-100">Saved moments</h3>
       <ul className="grid gap-2 lg:grid-cols-2">
         {here.map((m) => (
-          <li key={m.id} className={cx(box, "flex items-center gap-3 border-s-4 py-2")} style={{ borderInlineStartColor: colours(team(m.first)) }}>
-            <span className="min-w-0 flex-1 text-sm text-slate-200">
+          <li key={m.id} className={cx(box, "flex flex-wrap items-center gap-3 border-s-4 py-2")} style={{ borderInlineStartColor: colours(team(m.first)) }}>
+            <span className="min-w-0 flex-1 basis-40 text-sm text-slate-200">
               <b className="tabular-nums">{clock(m.kick)}</b> {KIND[m.kind]}, <bdi>{name(m.first)}</bdi>
               <span className="block text-slate-400">
                 {m.kind === "shot" ? (m.xg === null ? "not sure" : `chance of a goal ${percent(m.xg)}`) : m.verdict ? VERDICT[m.verdict] : "not sure"}
@@ -896,10 +900,12 @@ function Saved({ marks, start, end, who, team, colours, busy, onOpen, onRemove, 
               </span>
             </span>
             <Button size="sm" onClick={() => onOpen(m)} aria-label={`Watch the moment at ${clock(m.kick)}`}>Watch</Button>
+            {coach ? <Button size="sm" aria-pressed={keeping === m.id} onClick={() => setKeeping(keeping === m.id ? null : m.id)} aria-label={`Keep the moment at ${clock(m.kick)} for an opponent`}>For an opponent</Button> : null}
             {m.mine ? <Button size="sm" disabled={busy} onClick={() => onRemove(m)} aria-label={`Remove the moment at ${clock(m.kick)}`}>Remove</Button> : null}
           </li>
         ))}
       </ul>
+      {keeping && here.some((m) => m.id === keeping) ? <KeepForOpponent key={keeping} markId={keeping} onClose={() => setKeeping(null)} /> : null}
       {more ? <p className="mt-2 text-sm text-slate-400">{more} more in other parts of this video.</p> : null}
       {marks.totals.length ? (
         <div className="mt-4">
