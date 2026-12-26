@@ -49,7 +49,7 @@ holds exactly one number, so moving or renaming a table without updating the che
 `pytest ml/tests`. Adding a number is one line in the file.
 
 Not checked, and why (`--list` prints the same): talent estimates, age curves, team strength,
-team rating and match insights (need the FootyStats download), expected goals and "plays most
+team rating and match insights (need the FootyStats download), expected goals, danger and "plays most
 like" (need StatsBomb's open data), identity on real data (needs a database export), the
 assistant (needs the local model), the learned detectors (XGBoost builds different trees on
 Linux, so their counts reproduce on Windows only), and the football skill checks on seed 101 (no
@@ -2062,6 +2062,35 @@ What this does and does not show:
 - **It changes verdicts.** Mohamed Salah's finishing across his three seasons was "above" the
   usual range on StatsBomb's xG (15 non-penalty goals from 9.46) and is "in line" on ours (from
   10.74, range 7 to 15). A finishing verdict is only as good as the xG under it.
+
+## Danger (how likely a shot is from here)
+
+`ml/danger` gives the chance of a shot within 10 seconds from where the ball and the defenders are, the
+chance that a pass arrives, and a goal chance for a shot. The match video screen uses it to tell a pass that opened
+a team up from one that did not.
+
+```bash
+python -m ml.run_danger_eval --data-dir D:/northstar-data/statsbomb --shots D:/northstar-data/xg_shots.json
+```
+
+Fitted on 44 World Cup 2022 matches of StatsBomb open data, scored on 20 others. Only the fitted weights are in the
+repo (`weights.json`), no match or player data.
+
+| | result | to compare |
+| --- | --- | --- |
+| shot within 10 s | AUC 0.856, log loss 0.1425 | 0.1888 always guessing the average |
+| pass arrives | AUC 0.863; of those said 90% or more, 97.4% did | |
+| goal from a shot | AUC 0.772 | 0.795 StatsBomb's own, which knows more |
+
+| verdict on a completed pass | share of passes | a shot followed |
+| --- | --- | --- |
+| opened them up | 8.7% | 27.5% |
+| still dangerous | 3.8% | 21.0% |
+| a step forward | 10.8% | 5.9% |
+| nothing broke | 76.7% | 1.5% |
+
+- Most of it is where the ball is: place alone scores AUC 0.852. The defenders add little on average.
+- It learned from professional men's matches. Whether youth matches behave the same is not known.
 
 ## Talent estimates (how good a player really is, given how much has been seen)
 

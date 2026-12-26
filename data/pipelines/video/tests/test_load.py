@@ -68,6 +68,10 @@ def test_a_replay_is_checked() -> None:
     found = problems(bad)
     assert any("team 3 is not in the report" in p for p in found) and any("leaves the pitch" in p for p in found)
     assert problems(_report() | {"replay": {"step": 0, "tracks": []}})
+    kit = {"team": 0, "shirt": "#2286ec", "shorts": None, "socks": None, "keeper": {"shirt": "#fc2d6e"}}
+    assert problems(_report() | {"replay": {"step": 0.2, "tracks": [track], "kits": [kit]}}) == []
+    for wrong in ({"team": 5}, {"shirt": "blue"}, {"shirt": "#2286ec;x"}):
+        assert problems(_report() | {"replay": {"step": 0.2, "tracks": [track], "kits": [kit | wrong]}})
 
 
 def test_a_report_that_arrives_with_names_is_refused() -> None:
