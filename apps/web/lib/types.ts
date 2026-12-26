@@ -1801,3 +1801,67 @@ export interface ClubHome {
   squad: { group: SquadGroup; players: ClubPerson[] }[];
   clubs: { id: string; name: string; position: number }[];
 }
+
+export interface ClubResult {
+  date: string;
+  home: boolean;
+  opponent: string;
+  scored: number;
+  conceded: number;
+}
+
+export interface NextSide {
+  id: string;
+  name: string;
+  position: number;
+  points: number;
+  daysRest: number | null;
+  form: ClubResult[];
+  /** Its record on its side of this match: at home, or away. */
+  there: { home: boolean; matches: number; wins: number; draws: number; losses: number; scored: number; conceded: number };
+}
+
+export interface NextFact {
+  key: "home" | "away" | "scored" | "conceded" | "winning" | "losing" | "unbeaten" | "winless" | "no_goal" | "clean_sheet" | "one_scorer";
+  /** Good news for whoever plays them. */
+  good: boolean;
+  n: number | null;
+  of: number | null;
+  rank: number | null;
+  value: number | null;
+  player: ClubPerson | null;
+}
+
+export interface NextMatch {
+  day: string;
+  home: boolean;
+  /** Matches of these two clubs played since the results were last loaded. */
+  uncounted: number;
+  chances: { win: number; draw: number; loss: number } | null;
+  graded: { matches: number; right: number; alwaysHome: number };
+  club: NextSide;
+  opponent: NextSide;
+  compare: { key: "scored" | "conceded"; club: number | null; opponent: number | null; clubRank: number | null; opponentRank: number | null; average: number | null; better: "higher" | "lower" }[];
+  facts: NextFact[];
+  met: ClubResult[];
+  shared: {
+    count: number;
+    clubPoints: number;
+    clubMatches: number;
+    opponentPoints: number;
+    opponentMatches: number;
+    rows: { id: string; name: string; position: number; club: ClubResult[]; opponent: ClubResult[] }[];
+  };
+  /** The published squad list. A coach reads it without opening the players' files. */
+  squad: { group: SquadGroup; players: ClubPerson[] }[];
+}
+
+/** GET /clubs/{id}/next (apps/api/app/services/next_match.py). */
+export interface NextOpponentPage {
+  club: { id: string; name: string; position: number };
+  competition: string;
+  season: string;
+  asOf: string;
+  of: number;
+  next: NextMatch | null;
+}

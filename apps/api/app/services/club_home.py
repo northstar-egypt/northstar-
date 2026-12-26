@@ -44,14 +44,14 @@ class NotFound(Exception):
     pass
 
 
-def _config():
+def config():
     return sports.registry()[SPORT].club_home
 
 
 def _league(db: Session) -> tuple[str, dict[str, list[TeamSeasonStat]]]:
     """(this season, every season's rows) of the league that has results-only seasons."""
     rows = list(db.execute(select(TeamSeasonStat).where(
-        TeamSeasonStat.schema_ref == _config().team_period)).scalars())
+        TeamSeasonStat.schema_ref == config().team_period)).scalars())
     seasons: dict[str, list[TeamSeasonStat]] = defaultdict(list)
     for r in rows:
         seasons[r.season].append(r)
@@ -83,65 +83,80 @@ def options(db: Session, caller: Caller) -> dict:
     except NotFound:
         return {"competition": None, "season": None, "clubs": []}
     table = _table(seasons[season])
-    names = _names(db, table)
+    called = names(db, table)
     mine = own_club(db, caller) if caller.is_coach else None
     return {"competition": table[0].competition, "season": season, "clubs": [
-        {"id": str(r.organization_id), "name": names[r.organization_id], "position": i, "points": r.metrics["points"]}
+        {"id": str(r.organization_id), "name": called[r.organization_id], "position": i, "points": r.metrics["points"]}
         for i, r in enumerate(table, 1) if not caller.is_coach or str(r.organization_id) == mine]}
 
 
-def _names(db: Session, rows: list[TeamSeasonStat]) -> dict[uuid.UUID, str]:
+def names(db: Session, rows: list[TeamSeasonStat]) -> dict[uuid.UUID, str]:
     return dict(db.execute(select(Organization.id, Organization.name).where(
         Organization.id.in_([r.organization_id for r in rows]))).all())
 
 
-def _profile(rows: list[TeamSeasonStat], club: str) -> dict[str, engine.MetricRank]:
+def profile(rows: list[TeamSeasonStat], club: str) -> dict[str, engine.MetricRank]:
     teams = [engine.TeamRow(str(r.organization_id), r.competition, r.season, r.metrics) for r in rows]
-    config = SimpleNamespace(metrics=_config().metrics)
-    return {m.key: m for m in engine.team_profile(config, teams, club, rows[0].competition, rows[0].season)}
+    return {m.key: m for m in engine.team_profile(SimpleNamespace(metrics=config().metrics), teams, club, rows[0].competition, rows[0].season)}
 
 
-def _squads(db: Session, season: list[TeamSeasonStat]) -> dict[str, list[tuple[Player, str, int | None]]]:
+def squads(db: Session, season: list[TeamSeasonStat]) -> dict[str, list[tuple[Player, str, int | None]]]:
     """Each club's listed players: (player, position group, listed league goals)."""
-    config = _config()
+    settings = config()
     out: dict[str, list] = defaultdict(list)
     for entry, player in db.execute(
         select(PerformanceEntry, Player).join(Player, Player.id == PerformanceEntry.player_id)
-        .where(PerformanceEntry.schema_ref == config.squad_period, Player.merged_into.is_(None),
+        .where(PerformanceEntry.schema_ref == settings.squad_period, Player.merged_into.is_(None),
                PerformanceEntry.organization_id.in_([r.organization_id for r in season]))
         .order_by(Player.full_name)
     ).all():
-        out[str(entry.organization_id)].append((player, entry.metrics[config.group_field], entry.metrics.get("goals")))
+        out[str(entry.organization_id)].append((player, entry.metrics[settings.group_field], entry.metrics.get("goals")))
     for players in out.values():
         players.sort(key=lambda p: -(p[2] or 0))  # the listed scorers first, then by name
     return out
 
 
-def club(db: Session, caller: Caller, club_id: uuid.UUID, today: date | None = None) -> dict:
-    today = today or date.today()
+def person(db: Session, caller: Caller, player: Player, club_key: str, club_name: str, goals: int | None, today: date) -> dict:
+    b = player.date_of_birth
+    return {
+        "player_id": str(player.id), "full_name": player.full_name, "goals": goals,
+        "age": today.year - b.year - ((today.month, today.day) < (b.month, b.day)) if b else None,
+        "club_id": club_key, "club": club_name, "can_open": may_view(db, caller, player)[0],
+    }
+
+
+def opened(db: Session, caller: Caller, club_id: uuid.UUID) -> tuple[str, dict[str, list[TeamSeasonStat]], list[TeamSeasonStat]]:
+    """(this season, every season's rows, this season's table), if this club is the caller's to open."""
     season, seasons = _league(db)
     table = _table(seasons[season])
     key = str(club_id)
-    place = {str(r.organization_id): i for i, r in enumerate(table, 1)}
-    if key not in place or (caller.is_coach and own_club(db, caller) != key):
+    if key not in {str(r.organization_id) for r in table} or (caller.is_coach and own_club(db, caller) != key):
         raise NotFound
-    names = {str(k): v for k, v in _names(db, table).items()}
+    return season, seasons, table
+
+
+def club(db: Session, caller: Caller, club_id: uuid.UUID, today: date | None = None) -> dict:
+    today = today or date.today()
+    season, seasons, table = opened(db, caller, club_id)
+    key = str(club_id)
+    place = {str(r.organization_id): i for i, r in enumerate(table, 1)}
+    called = {str(k): v for k, v in names(db, table).items()}
     rows = {str(r.organization_id): r for r in table}
     mine = rows[key].metrics
-    config = _config()
+    settings = config()
 
     # What the club lacks, and whether it was so last season.
     before = max((s for s in seasons if s < season), default=None)
-    earlier = _profile(seasons[before], key) if before else {}
+    earlier = profile(seasons[before], key) if before else {}
     metrics = []
-    for m in _profile(table, key).values():
-        spec = next(x for x in config.metrics if x.key == m.key)
+    for m in profile(table, key).values():
+        spec = next(x for x in settings.metrics if x.key == m.key)
         values = [v for r in table if (v := spec.value(r.metrics)) is not None]
         last = earlier.get(m.key)
         metrics.append({
             "key": m.key, "label": m.label, "value": m.value, "rank": m.rank, "of": m.of, "better": m.better, "weak": m.weak,
             "strong": m.rank is not None and m.rank <= m.of / 3, "average": sum(values) / len(values) if values else None,
-            "group": config.groups.get(m.key),
+            "group": settings.groups.get(m.key),
             "values": {str(r.organization_id): spec.value(r.metrics) for r in table},
             "last_season": {"season": before, "rank": last.rank, "of": last.of, "weak": last.weak}
             if last and last.rank is not None else None,
@@ -149,21 +164,16 @@ def club(db: Session, caller: Caller, club_id: uuid.UUID, today: date | None = N
     # One position's doing first, because that is what a new player can fix; then the worst rank.
     metrics.sort(key=lambda m: (not m["weak"], m["group"] is None, -(m["rank"] or 0)))
 
-    squads = _squads(db, table)
+    listed = squads(db, table)
 
-    def person(player: Player, club_key: str, goals: int | None) -> dict:
-        b = player.date_of_birth
-        return {
-            "player_id": str(player.id), "full_name": player.full_name, "goals": goals,
-            "age": today.year - b.year - ((today.month, today.day) < (b.month, b.day)) if b else None,
-            "club_id": club_key, "club": names[club_key], "can_open": may_view(db, caller, player)[0],
-        }
+    def shown(player: Player, club_key: str, goals: int | None) -> dict:
+        return person(db, caller, player, club_key, called[club_key], goals, today)
 
     squad = defaultdict(list)
-    for player, group, goals in squads.get(key, []):
+    for player, group, goals in listed.get(key, []):
         # A coach sees their own club's list; anyone else, whoever the access rules let them see.
         if caller.is_coach or may_view(db, caller, player)[0]:
-            squad[group].append(person(player, key, goals))
+            squad[group].append(shown(player, key, goals))
 
     top = {k for k, i in place.items() if i <= TOP}
     looks = []
@@ -174,23 +184,23 @@ def club(db: Session, caller: Caller, club_id: uuid.UUID, today: date | None = N
     for m in [m for m in answered if m["weak"]] or first:
         look: dict = {"metric": m["key"], "group": m["group"], "scorers": [], "clubs": []}
         if m["key"] == "scored":
-            found = [(goals, player, k) for k, players in squads.items() if k != key
+            found = [(goals, player, k) for k, players in listed.items() if k != key
                      for player, _, goals in players if goals and may_view(db, caller, player)[0]]
             found.sort(key=lambda f: (-f[0], f[1].full_name))
-            look["scorers"] = [person(p, k, g) for g, p, k in found[:SCORERS_SHOWN]]
+            look["scorers"] = [shown(p, k, g) for g, p, k in found[:SCORERS_SHOWN]]
         # The clubs best at what this one lacks, among those whose squad is on record.
-        best = sorted((k for k in place if k != key and (key in top or k not in top) and squads.get(k)
+        best = sorted((k for k in place if k != key and (key in top or k not in top) and listed.get(k)
                        and m["values"][k] is not None),
                       key=lambda k: (m["values"][k] * (1 if m["key"] == "conceded" else -1), place[k]))
         look["clubs"] = [{
-            "id": k, "name": names[k], "position": place[k], "value": m["values"][k],
-            "players": [person(p, k, g) for p, group, g in squads.get(k, [])
+            "id": k, "name": called[k], "position": place[k], "value": m["values"][k],
+            "players": [shown(p, k, g) for p, group, g in listed.get(k, [])
                         if group == m["group"] and may_view(db, caller, p)[0]],
         } for k in best[:CLUBS_SHOWN]]
         looks.append(look)
 
     matches = db.execute(
-        select(Match).where(Match.schema_ref == config.match_period, Match.season == season,
+        select(Match).where(Match.schema_ref == settings.match_period, Match.season == season,
                             or_(Match.home_organization_id == club_id, Match.away_organization_id == club_id))
         .order_by(Match.kickoff.desc()).limit(FORM)
     ).scalars()
@@ -199,14 +209,14 @@ def club(db: Session, caller: Caller, club_id: uuid.UUID, today: date | None = N
         home = m.home_organization_id == club_id
         scored, conceded = (m.home_score, m.away_score) if home else (m.away_score, m.home_score)
         form.append({"date": m.kickoff.date().isoformat(), "home": home, "scored": scored, "conceded": conceded,
-                     "opponent": names[str(m.away_organization_id if home else m.home_organization_id)]})
+                     "opponent": called[str(m.away_organization_id if home else m.home_organization_id)]})
 
     return {
-        "club": {"id": key, "name": names[key]}, "competition": table[0].competition, "season": season,
+        "club": {"id": key, "name": called[key]}, "competition": table[0].competition, "season": season,
         "as_of": max(r.period_end for r in table).isoformat(), "position": place[key], "of": len(table),
         "record": {k: mine.get(k) for k in ("matches", "wins", "draws", "losses", "points", "goals_for",
                                             "goals_against", "clean_sheets")},
         "metrics": metrics, "form": form, "looks": looks,
         "squad": [{"group": g, "players": squad[g]} for g in ("goalkeeper", "defender", "midfielder", "forward")],
-        "clubs": [{"id": k, "name": names[k], "position": i} for k, i in place.items()],
+        "clubs": [{"id": k, "name": called[k], "position": i} for k, i in place.items()],
     }
