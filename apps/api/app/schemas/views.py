@@ -295,11 +295,17 @@ class RadarAxisOut(CamelModel):
     # Null when fewer than cohort.MIN_COHORT comparable players have this statistic.
     percentile: int | None = None
     compared_with: int
+    # False for a statistic the player's role is not judged on: a comparison may draw it, the
+    # profile does not.
+    core: bool = True
 
 
 class RadarOut(CamelModel):
     """GET /players/{id}/radar. `axes` may be empty; `note` always says why or how to read it."""
 
+    # "matches": from match records (services/radar.py); "season": from a professional's league
+    # season (services/pro_radar.py). Their statistics have different keys.
+    basis: str = "matches"
     axes: list[RadarAxisOut] = []
     # Who the percentiles are among, in words. Null when there is no radar.
     population: str | None = None
@@ -550,8 +556,13 @@ class SimilarPlayerOut(CamelModel):
     full_name: str
     position: str | None = None
     age_label: str
-    # Distance between the two profiles, in standard deviations on a typical statistic.
-    distance: float
+    # Match records: the distance between the two profiles, in standard deviations on a typical
+    # statistic.
+    distance: float | None = None
+    # League seasons: how alike the style is, 0 to 100, and the season of theirs it was read from.
+    similarity: int | None = None
+    season: str | None = None
+    club: str | None = None
     # The statistics on which the two are most alike, in words.
     alike: list[str] = []
 
@@ -559,6 +570,8 @@ class SimilarPlayerOut(CamelModel):
 class SimilarPlayersOut(CamelModel):
     """GET /players/{id}/similar. `items` may be empty; `note` always says what this is or why."""
 
+    # As for RadarOut.
+    basis: str = "matches"
     items: list[SimilarPlayerOut] = []
     note: str
 

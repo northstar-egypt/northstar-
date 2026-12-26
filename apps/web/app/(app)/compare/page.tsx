@@ -383,9 +383,15 @@ function CompareRadar({ players }: { players: { id: string; name: string; sport:
   useEffect(() => {
     let alive = true;
     setRadars(null);
-    Promise.all(players.map((p) => getRadar(p.id).catch(() => null))).then(
-      (r) => alive && setRadars(r),
-    );
+    const load = (basis?: "matches") => Promise.all(players.map((p) => getRadar(p.id, basis).catch(() => null)));
+    load()
+      .then((r) => {
+        const kinds = new Set(r.filter((x) => x && x.axes.length > 0).map((x) => x!.basis));
+        // A league season and match records share no statistic, so such a pair is laid over each
+        // other on match records, where the professional has any.
+        return kinds.size > 1 ? load("matches") : r;
+      })
+      .then((r) => alive && setRadars(r));
     return () => {
       alive = false;
     };
@@ -418,7 +424,7 @@ function CompareRadar({ players }: { players: { id: string; name: string; sport:
           }
           // Axes every shown player has, in the order the first one lists them.
           const axes = usable[0].radar!.axes
-            .filter((a) => usable.every((u) => u.radar!.axes.some((b) => b.key === a.key)))
+            .filter((a) => a.core && usable.every((u) => u.radar!.axes.some((b) => b.key === a.key)))
             .map((a) => ({ key: a.key, label: a.label }));
           return (
             <div className="grid items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">

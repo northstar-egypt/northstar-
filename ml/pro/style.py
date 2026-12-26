@@ -18,7 +18,7 @@ against 3.1% by chance; weakest for centre backs (20.8%).
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ml.pro.seasons import SeasonRow
 
@@ -34,6 +34,8 @@ class Match:
     club: str | None
     minutes: int
     similarity: float  # cosine, -1 to 1
+    # The statistics that did most to make the two alike, strongest first (`shared`).
+    alike: list[str] = field(default_factory=list)
 
 
 def _value(attribute, row: SeasonRow) -> float:
@@ -62,6 +64,13 @@ def cosine(a: list[float], b: list[float]) -> float:
     return sum(x * y for x, y in zip(a, b)) / norm if norm else 0.0
 
 
+def shared(config, a: list[float], b: list[float], shown: int = 2) -> list[str]:
+    """The statistics that add most to the cosine of two standardised seasons: where both are
+    well above, or both well below, what is usual in the group."""
+    products = sorted(zip(config.attributes, (x * y for x, y in zip(a, b))), key=lambda p: -p[1])
+    return [key for key, product in products[:shown] if product > 0]
+
+
 def similar(config, rows: list[SeasonRow], row: SeasonRow, shown: int = SHOWN,
             min_minutes: int = MIN_MINUTES) -> list[Match]:
     """The seasons most like `row`'s, closest first; one per player (their closest season)."""
@@ -78,7 +87,9 @@ def similar(config, rows: list[SeasonRow], row: SeasonRow, shown: int = SHOWN,
     for r in pool:
         if r.player_id == row.player_id:
             continue
-        score = cosine(me, scale(r))
+        them = scale(r)
+        score = cosine(me, them)
         if r.player_id not in best or score > best[r.player_id].similarity:
-            best[r.player_id] = Match(r.player_id, r.competition, r.season, r.club, r.minutes, round(score, 3))
+            best[r.player_id] = Match(r.player_id, r.competition, r.season, r.club, r.minutes, round(score, 3),
+                                      shared(config, me, them))
     return sorted(best.values(), key=lambda m: -m.similarity)[:shown]
