@@ -59,6 +59,10 @@ STATISTICS = {
     "tackles": "الافتكاك", "distance_km": "المسافة المقطوعة",
     "point_share": "النقاط المكسوبة", "set_share": "الأشواط المكسوبة",
     "service_winners": "نقاط الإرسال المباشرة", "unforced_errors": "الأخطاء غير المجبرة",
+    # A professional's league season (services/pro_radar.py).
+    "npxg": "الأهداف المتوقعة بدون ركلات الجزاء", "xa": "التمريرات الحاسمة المتوقعة", "crosses": "العرضيات",
+    "dribbles_won": "المراوغات الناجحة", "interceptions": "قطع الكرات", "clearances": "تشتيت الكرات",
+    "duels_won": "الالتحامات المكسوبة", "aerials_won": "الالتحامات الهوائية المكسوبة",
 }
 # The English labels (radar.AXES) to the same words, for lists that carry only the label.
 _LABELS = {
@@ -66,7 +70,11 @@ _LABELS = {
     "Passes": "passes_attempted", "Pass completion": "pass_completion", "Tackles": "tackles",
     "Distance": "distance_km", "Points won": "point_share", "Sets won": "set_share",
     "Service winners": "service_winners", "Unforced errors": "unforced_errors",
+    "npxG": "npxg", "xA": "xa", "Crosses": "crosses", "Dribbles won": "dribbles_won",
+    "Interceptions": "interceptions", "Clearances": "clearances", "Duels won": "duels_won",
+    "Aerial duels won": "aerials_won",
 }
+_LOWER_LABELS = {label.lower(): key for label, key in _LABELS.items()}
 UNITS = {"per 90": "لكل 90 دقيقة", "km per 90": "كم لكل 90 دقيقة", "per set": "لكل شوط", "%": "%"}
 ONE_OF_GROUP = {"goalkeeper": "حارس مرمى", "defender": "مدافع", "midfielder": "لاعب وسط", "forward": "مهاجم"}
 GROUPS = {"goalkeeper": "حراس المرمى", "defender": "المدافعين", "midfielder": "لاعبي الوسط",
@@ -106,6 +114,10 @@ PRO_NOT_PUBLISHED = {
 _LEFT_OUT = re.compile(r"^(no date of birth on record|statistic not on record|under (\d+) minutes)$")
 # Fixed sentences other services return when there is nothing to compare.
 _FIXED = {
+    "Not compared: the season data has no goalkeeping statistics.":
+        "لا مقارنة: بيانات الموسم لا تحتوي إحصائيات حراسة المرمى.",
+    "No professional you can open has a similar style in the season data.":
+        "لا يوجد في بيانات الموسم محترف متاح لك بأسلوب مشابه.",
     "Analytics consent is not in effect for this player, so they are not compared.":
         "موافقة التحليلات غير سارية لهذا اللاعب، فلا يُقارن.",
     "Not enough on record to compare yet: the radar needs 450 minutes of football or 20 sets of "
@@ -117,9 +129,23 @@ _FIXED = {
 }
 
 
+# app/services/pro_radar.py `_reason`: a professional's season that cannot be compared.
+_SHORT_SEASON = re.compile(
+    r"^Not enough on record to compare yet: (\d+) minutes in the (.+) (\S+), and (\d+) are needed\.$")
+_FEW_PEERS = re.compile(r"^Too few players in the same position in the (.+) (\S+) to compare with\.$")
+
+
 def fixed(text: str | None) -> str | None:
-    """One of the fixed sentences in `_FIXED` in Arabic; any other text as it was."""
-    return _FIXED.get(" ".join((text or "").split()), text)
+    """One of the fixed sentences other services return, in Arabic; any other text as it was."""
+    text = text and " ".join(text.split())
+    if m := _SHORT_SEASON.match(text or ""):
+        played, competition, season, needed = m.groups()
+        return (f"لا توجد بيانات كافية للمقارنة بعد: {played} دقيقة في {LEAGUES.get(competition, competition)} "
+                f"{season}، والمطلوب {needed}.")
+    if m := _FEW_PEERS.match(text or ""):
+        competition, season = m.groups()
+        return f"عدد لاعبي نفس المركز في {LEAGUES.get(competition, competition)} {season} أقل من أن تتم المقارنة."
+    return _FIXED.get(text, text)
 
 
 def left_out(reason: str) -> str:
@@ -136,8 +162,15 @@ def stat(key: str) -> str:
 
 
 def stat_label(label: str) -> str:
-    """An English statistic label ("Key passes") in Arabic, or as it was."""
-    return STATISTICS.get(_LABELS.get(label, ""), label)
+    """An English statistic label ("Key passes", or "key passes per 90" inside a sentence) in
+    Arabic, or as it was."""
+    if label in _LABELS:
+        return STATISTICS[_LABELS[label]]
+    for suffix, english in ((" per 90", "per 90"), (" per set", "per set"), ("", "")):
+        key = _LOWER_LABELS.get(label.lower().removesuffix(suffix))
+        if key and label.endswith(suffix):
+            return f"{STATISTICS[key]} {UNITS.get(english, '')}".strip()
+    return label
 
 
 def unit(english: str) -> str:

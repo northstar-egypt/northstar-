@@ -856,8 +856,8 @@ function SummaryCard({ playerId }: { playerId: string }) {
 }
 
 /**
- * Percentiles of the player's match statistics among comparable players
- * (apps/api/app/services/radar.py), as a radar and as a list with the actual values. Its own
+ * Percentiles of the player's statistics among comparable players (apps/api/app/services/
+ * radar.py from match records, pro_radar.py from a professional's league season), as a radar and as a list with the actual values. Its own
  * request, so the profile never waits for it.
  */
 function RadarCard({ playerId }: { playerId: string }) {
@@ -876,9 +876,15 @@ function RadarCard({ playerId }: { playerId: string }) {
   }, [playerId]);
 
   if (radar === "failed") return null;
+  const season = radar !== "loading" && radar.basis === "season";
+  const axes = radar === "loading" ? [] : radar.axes.filter((a) => a.core);
   return (
     <Card>
-      <SectionTitle>Football skills against players of the same age and position</SectionTitle>
+      <SectionTitle>
+        {season
+          ? "League season against players in the same position"
+          : "Football skills against players of the same age and position"}
+      </SectionTitle>
       {radar === "loading" ? (
         <Skeleton className="h-64" />
       ) : radar.axes.length === 0 ? (
@@ -886,11 +892,11 @@ function RadarCard({ playerId }: { playerId: string }) {
       ) : (
         <div className="grid items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <Radar
-            axes={radar.axes.map((a) => ({ key: a.key, label: a.label }))}
+            axes={axes.map((a) => ({ key: a.key, label: a.label }))}
             series={[
               {
                 name: "This player",
-                values: Object.fromEntries(radar.axes.map((a) => [a.key, a.percentile])),
+                values: Object.fromEntries(axes.map((a) => [a.key, a.percentile])),
               },
             ]}
           />
@@ -899,7 +905,7 @@ function RadarCard({ playerId }: { playerId: string }) {
               <p className="mb-2 text-xs text-slate-400">Among {radar.population}.</p>
             ) : null}
             <ul className="flex flex-col gap-1 text-sm">
-              {radar.axes.map((a) => (
+              {axes.map((a) => (
                 <li key={a.key} className="flex items-baseline justify-between gap-3">
                   <span className="text-slate-300">{a.label}</span>
                   <span className="tabular-nums text-slate-400">
@@ -912,7 +918,8 @@ function RadarCard({ playerId }: { playerId: string }) {
               ))}
             </ul>
             <p className="mt-2 text-xs text-slate-500">{radar.note}</p>
-            {canAccess(user?.role, "/explore") ? (
+            {/* The explorer plots match records, which a league season is not. */}
+            {!season && canAccess(user?.role, "/explore") ? (
               <Link
                 href={`/explore?focus=${encodeURIComponent(playerId)}`}
                 className="mt-2 inline-block text-sm text-brand-300 hover:underline"
@@ -1483,7 +1490,11 @@ function SimilarCard({ playerId }: { playerId: string }) {
                   <bdi>{p.fullName}</bdi>
                 </Link>
                 <span className="text-xs text-slate-400">
-                  {[p.position, p.ageLabel].filter(Boolean).join(" · ")} · alike on {p.alike.join(", ")}
+                  {[p.position, p.ageLabel, p.club, p.season].filter(Boolean).join(" · ")}
+                  {p.alike.length ? ` · alike on ${p.alike.join(", ")}` : ""}
+                  {p.similarity != null ? (
+                    <span className="ml-2 font-semibold tabular-nums text-brand-300">{p.similarity}% alike</span>
+                  ) : null}
                 </span>
               </li>
             ))}

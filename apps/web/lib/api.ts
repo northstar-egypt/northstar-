@@ -399,9 +399,9 @@ export async function getEstimates(playerId: string): Promise<TalentEstimates | 
   }
 }
 
-export async function getRadar(playerId: string): Promise<PlayerRadar | null> {
+export async function getRadar(playerId: string, basis?: "matches"): Promise<PlayerRadar | null> {
   try {
-    return await request<PlayerRadar>(`/players/${encodeURIComponent(playerId)}/radar`);
+    return await request<PlayerRadar>(`/players/${encodeURIComponent(playerId)}/radar${basis ? `?basis=${basis}` : ""}`);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;

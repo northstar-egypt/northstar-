@@ -836,7 +836,8 @@ def test_the_radar_shows_on_the_profile_and_overlays_on_compare(sign_in, page, i
     for row in squad:
         pid = row["player"]["id"]
         radar = api(f"/players/{pid}/radar", identities["federation"]["email"])
-        if radar["axes"] and row["player"]["primarySport"] == "football":
+        # A professional's radar is from the league season and has its own test below.
+        if radar["axes"] and radar["basis"] == "matches" and row["player"]["primarySport"] == "football":
             with_radar.append(pid)
         if len(with_radar) == 2:
             break
@@ -855,6 +856,33 @@ def test_the_radar_shows_on_the_profile_and_overlays_on_compare(sign_in, page, i
     assert body.count(", among ") >= 2
 
 
+def test_a_professional_is_compared_on_the_league_season(sign_in, page, identities):
+    """A professional's radar and similar players come from their season: the league is named,
+    each similar player says which season, and two professionals share the compare radar."""
+    sign_in("Scout", "/scout", then="/search")
+    scout = identities["scout"]["email"]
+    pros = [p["player"]["id"] for p in api("/search", scout, body={"query": "", "tier": "pro", "limit": 40})["results"]
+            if not p["withheld"]]
+    found = []
+    for pid in pros:
+        if api(f"/players/{pid}/radar", scout)["basis"] == "season" and api(f"/players/{pid}/similar", scout)["items"]:
+            found.append(pid)
+        if len(found) == 2:
+            break
+    if len(found) < 2:
+        pytest.skip("the local data has fewer than two professionals with a full league season")
+
+    page.goto(f"{WEB_URL}/players/{found[0]}", wait_until="load")
+    page.get_by_text("League season against players in the same position").wait_for(timeout=20000)
+    assert page.locator("svg[role=img][aria-label*='This player']").count() == 1
+    assert "others with 450 minutes or more" in text_of(page)
+    page.get_by_role("tab", name="Similar players").click()
+    page.get_by_text("% alike").first.wait_for(timeout=20000)
+
+    page.goto(f"{WEB_URL}/compare?players={','.join(found)}", wait_until="load")
+    page.get_by_text("others with 450 minutes or more").nth(1).wait_for(timeout=20000)
+
+
 def test_the_explorer_plots_comparable_players_and_opens_from_a_profile(sign_in, page, identities):
     """From a profile's radar to the scatter explorer: the player is marked among comparable
     players, the group is named, and changing a statistic redraws the plot."""
@@ -863,7 +891,9 @@ def test_the_explorer_plots_comparable_players_and_opens_from_a_profile(sign_in,
     # From the plot itself: most footballers have no match statistics, so a page of search
     # results can hold none and the test would skip.
     points = api("/explore/scatter?group=forward", scout)["points"]
-    pid = next((p["playerId"] for p in points if api(f"/players/{p['playerId']}/radar", scout)["axes"]), None)
+    # The explorer plots match records, so only a radar made from them links to it.
+    radars = ((p["playerId"], api(f"/players/{p['playerId']}/radar", scout)) for p in points)
+    pid = next((pid for pid, r in radars if r["axes"] and r["basis"] == "matches"), None)
     if pid is None:
         pytest.skip("the local data has no footballer with enough match time")
 
