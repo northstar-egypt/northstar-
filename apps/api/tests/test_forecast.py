@@ -16,6 +16,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
@@ -345,3 +346,108 @@ def test_a_consent_change_rebuilds_the_model_without_waiting(db, population, mon
     withdraw_analytics(db, population["kids"][9])
     forecast._get_model(db, TODAY)
     assert calls == [TODAY]
+
+
+@pytest.fixture
+def rebuilds(monkeypatch):
+    """The days a background rebuild was asked for. None really runs."""
+    from app.services import forecast
+
+    calls = []
+
+    def start_instead(target, args=(), daemon=None):
+        def start():
+            calls.append(args[0])
+            forecast._refreshing = False  # the caller holds the lock
+
+        return SimpleNamespace(start=start)
+
+    monkeypatch.setattr(forecast.threading, "Thread", start_instead)
+    return calls
+
+
+def _sign_up(db, name: str):
+    """A new boy with two readings and the sign-up consent, as POST /players leaves him."""
+    from app.models.consent import Consent
+    from app.models.enums import ConsentPurpose
+    from app.models.measurement import Measurement
+    from app.models.player import Player
+
+    player = Player(id=uuid.uuid4(), full_name=name, date_of_birth=TODAY - timedelta(days=int(12.5 * 365.25)),
+                    sex="male", nationality=["EG"], primary_sport="football", is_minor=True)
+    db.add(player)
+    db.add(Consent(id=uuid.uuid4(), player_id=player.id, purpose=ConsentPurpose.ANALYTICS.value, granted=True,
+                   granted_by="guardian", guardian_name="Test Guardian", valid_from=TODAY, valid_until=None))
+    for days, cm in ((200, "147.0"), (10, "150.0")):
+        db.add(Measurement(player_id=player.id, measured_at=TODAY - timedelta(days=days), metric="height_cm",
+                           value=Decimal(cm), unit="cm", source="coach_logged"))
+    db.flush()
+    return player
+
+
+def test_new_players_do_not_rebuild_the_model_and_still_get_a_forecast(db, population, rebuilds):
+    """A coach adding a squad kept the model rebuilding without a break. A new player waits for
+    the next ordinary rebuild, but their own forecast is there at once, from their own readings."""
+    from app.services import forecast
+
+    built = forecast._get_model(db, TODAY)
+    for i in range(5):
+        new = _sign_up(db, f"Forecast New Boy {i}")
+        assert forecast.forecast_height(db, new, today=TODAY).points
+    assert rebuilds == []
+    assert forecast._get_model(db, TODAY) is built
+
+    built.built_at -= forecast._TTL_SECONDS + 1
+    forecast._get_model(db, TODAY)
+    assert rebuilds == [TODAY], "the ordinary rebuild still comes"
+
+
+def test_a_withdrawal_after_new_players_still_rebuilds_at_once(db, population, rebuilds):
+    from app.services import forecast
+
+    forecast._get_model(db, TODAY)
+    _sign_up(db, "Forecast New Boy")
+    forecast._get_model(db, TODAY)
+    assert rebuilds == []
+    withdraw_analytics(db, population["kids"][10])
+    # And one more in the same moment, so the number of consents held is the same as before.
+    _sign_up(db, "Forecast Another Boy")
+    forecast._get_model(db, TODAY)
+    assert rebuilds == [TODAY]
+
+
+def test_a_withdrawal_by_a_player_the_model_never_learned_from_rebuilds_nothing(db, population, rebuilds):
+    from app.services import forecast
+
+    forecast._get_model(db, TODAY)
+    new = _sign_up(db, "Forecast Brief Boy")
+    forecast._get_model(db, TODAY)
+    withdraw_analytics(db, new)
+    forecast._get_model(db, TODAY)
+    assert rebuilds == []
+    assert forecast.forecast_height(db, new, today=TODAY).points == [], "his own forecast is gone at once"
+
+
+def test_new_players_are_checked_once_not_on_every_request(db, population, rebuilds, monkeypatch):
+    from app.services import forecast
+
+    forecast._get_model(db, TODAY)
+    asked = []
+    real = forecast._consent_change_needs_rebuild
+    monkeypatch.setattr(forecast, "_consent_change_needs_rebuild", lambda *a: asked.append(1) or real(*a))
+    _sign_up(db, "Forecast New Boy")
+    for _ in range(4):
+        forecast._get_model(db, TODAY)
+    assert asked == [1]
+
+
+def test_a_model_with_too_little_to_train_on_does_not_wait_for_new_players(db, population, rebuilds):
+    """A database filled while the API is up (the demo's first start) gets its forecasts in
+    seconds, not after the cache runs out."""
+    from app.services import forecast
+
+    built = forecast._get_model(db, TODAY)
+    built.regressor = None
+    _sign_up(db, "Forecast First Boy")
+    forecast._get_model(db, TODAY)
+    assert rebuilds == [TODAY]
