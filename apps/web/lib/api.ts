@@ -31,7 +31,10 @@ import type {
   PlayerClip,
   VideoDetail,
   VideoListItem,
+  VideoFreeze,
   VideoMoment,
+  VideoMovement,
+  VideoSpace,
   VideoReplay,
   VideoUpload,
   VideoUploadInput,
@@ -852,16 +855,32 @@ export async function getReplay(id: string, start: number, seconds: number): Pro
   return request<VideoReplay>(`/video/${encodeURIComponent(id)}/replay?start=${start}&seconds=${seconds}`);
 }
 
-/** What the players around one pass, from track to track, were doing. Times in seconds. */
+/** Read one marked action. No second player means a shot. */
 export async function getMoment(
   id: string,
-  pass: { passer: number; receiver: number; kick: number; arrive: number },
+  marked: { first: number; kick: number; second?: number; arrive?: number },
 ): Promise<VideoMoment> {
-  const query = new URLSearchParams({
-    passer: String(pass.passer), receiver: String(pass.receiver),
-    kick: pass.kick.toFixed(2), arrive: pass.arrive.toFixed(2),
-  });
+  const query = new URLSearchParams({ first: String(marked.first), kick: marked.kick.toFixed(2) });
+  if (marked.second !== undefined && marked.arrive !== undefined) {
+    query.set("second", String(marked.second));
+    query.set("arrive", marked.arrive.toFixed(2));
+  }
   return request<VideoMoment>(`/video/${encodeURIComponent(id)}/moment?${query}`);
+}
+
+/** Read a paused moment, and who `holder` could find when they have the ball. */
+export async function getFreeze(id: string, t: number, holder?: number): Promise<VideoFreeze> {
+  const query = new URLSearchParams({ t: t.toFixed(2) });
+  if (holder !== undefined) query.set("holder", String(holder));
+  return request<VideoFreeze>(`/video/${encodeURIComponent(id)}/freeze?${query}`);
+}
+
+export async function getSpace(id: string, start: number, seconds: number): Promise<VideoSpace> {
+  return request<VideoSpace>(`/video/${encodeURIComponent(id)}/space?start=${start}&seconds=${seconds}`);
+}
+
+export async function getMovement(id: string): Promise<VideoMovement> {
+  return request<VideoMovement>(`/video/${encodeURIComponent(id)}/movement`);
 }
 
 /** A coach says which of their players a tracked player is. */

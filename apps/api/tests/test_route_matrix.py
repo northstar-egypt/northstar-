@@ -386,6 +386,30 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "player_self": "forbidden",
         "admin": "forbidden",
     },
+    ("GET", "/video/{video_id}/freeze"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/video/{video_id}/space"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/video/{video_id}/movement"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
     # Sending a match video: an academy's coach, and only their academy sees it.
     ("GET", "/video/uploads"): {
         "signed_out": "unauth",
@@ -903,6 +927,8 @@ def _request_kwargs(method: str, path: str, world: dict[str, Any]) -> dict[str, 
         from tests.test_video import PASS
 
         return {"params": dict(pair.split("=") for pair in PASS.split("&"))}
+    if path == "/video/{video_id}/freeze":
+        return {"params": {"t": 2}}
     if key == ("POST", "/assistant"):
         return {"json": {"question": "who are the best strikers under 16"}}
     if key == ("POST", "/events"):

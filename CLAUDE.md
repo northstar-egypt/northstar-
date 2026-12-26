@@ -54,7 +54,8 @@ table, stop. It almost certainly belongs in the JSON metrics field with a schema
   Faker (synthetic data), Ollama (local LLM).
 - **Frontend**: Next.js 15 (App Router), TypeScript, Tailwind. UI primitives are our own
   (`apps/web/components/ui.tsx`) and charts are hand-written SVG (`components/charts.tsx`);
-  there is no shadcn/ui or Recharts dependency.
+  there is no shadcn/ui or Recharts dependency. The one exception is three.js, for
+  the match video's 3D replay (`apps/web/lib/pitch-scene.ts`), loaded only when that opens.
 - **Infra**: Docker + docker-compose for local dev (Postgres + API + web + Ollama).
   GitHub Actions for CI later.
 - Everything is free / self-hosted. The only paid service is the FootyStats API subscription.

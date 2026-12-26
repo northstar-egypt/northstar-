@@ -1491,17 +1491,73 @@ export interface ReplayTrack {
   xy: ([number, number] | null)[];
 }
 
+/** Which team would reach each patch of the pitch first, at every sample. */
+export interface VideoSpace {
+  cols: number;
+  rows: number;
+  step: number;
+  first: number;
+  /** One digit a patch, row by row: 0 surely team 1's, 9 surely team 0's. */
+  frames: (string | null)[];
+  passes: number;
+  ownerGotIt: number;
+  closestGotIt: number;
+}
+
+/** Colours read from the video, #rrggbb. Null where the picture was not clear enough. */
+export interface VideoClothes {
+  shirt: string | null;
+  shorts: string | null;
+  socks: string | null;
+}
+
+export type VideoKit = VideoClothes & { team: number; keeper: VideoClothes };
+
 export interface VideoReplay {
+  kits: VideoKit[];
   /** Seconds between samples. */
   step: number;
   view: VideoView | null;
   tracks: ReplayTrack[];
-  /** How often each answer about a pass matched tracks made by hand. */
-  grade: { passes: number; pressureAgrees: number; paceAgrees: number; paceAnswered: number };
+  /** How often the verdicts matched the hand-drawn players, and how often a shot followed them. */
+  grade: {
+    actions: number;
+    clicks: number;
+    verdictGiven: number;
+    verdictRight: number;
+    calmClicks: number;
+    calmCalledDangerous: number;
+    shotAfterOpened: number;
+    shotAfterCalm: number;
+  };
 }
 
 /** What the players around one marked pass were doing. Null where the tracks cannot say. */
+/** A teammate the player on the ball could have passed to. */
+export interface PassOption {
+  track: number;
+  /** That the pass arrives, 0 to 1. */
+  chance: number;
+  /** Of a shot within ten seconds, had they got it there. */
+  danger: number;
+  space: number;
+  metres: number;
+  offside: boolean;
+  on: boolean;
+  better: boolean;
+}
+
+/** One marked action. What the tracks cannot say is null. */
 export interface VideoMoment {
+  kind: "pass" | "carry" | "lost" | "shot";
+  first: number;
+  second: number | null;
+  kick: number;
+  arrive: number | null;
+  verdict: "opened" | "threat" | "forward" | "calm" | "exposed" | null;
+  agree: number | null;
+  before: number | null;
+  after: number | null;
   pressure: { track: number; metres: number; free: boolean } | null;
   pace: {
     track: number;
@@ -1511,6 +1567,47 @@ export interface VideoMoment {
     metresApart: number;
     faster: boolean;
   } | null;
+  options: PassOption[];
+  shot: { xg: number; metres: number; angle: number; inTheWay: number } | null;
+  metres: number | null;
+  forward: number | null;
+  behindBall: number | null;
+  won: number | null;
+  attacksRight: boolean | null;
+  /** The offside line when the ball was played, metres along the pitch. */
+  offsideLine: number | null;
+}
+
+export interface TeamFreeze {
+  team: number;
+  players: number;
+  outline: [number, number][];
+  width: number;
+  depth: number;
+  area: number;
+  back: number[];
+  gap: { metres: number; between: [number, number] } | null;
+}
+
+/** A paused moment: shapes, and who the player on the ball could find. */
+export interface VideoFreeze {
+  t: number;
+  teams: TeamFreeze[];
+  holder: number | null;
+  danger: number | null;
+  options: PassOption[];
+  attacksRight: boolean | null;
+  /** The offside line when the ball was played, metres along the pitch. */
+  offsideLine: number | null;
+}
+
+/** What the tracks say with nobody marking anything. */
+export interface VideoMovement {
+  players: { track: number; team: number; roomM: number | null; finalThird: number | null }[];
+  sprints: { track: number; team: number; start: number; t: number; kmh: number }[];
+  sprintsChecked: number;
+  sprintsReal: number;
+  roomOffM: number;
 }
 
 /** A point of the pitch a coach marks on their video. x and y are shares of its length and width. */

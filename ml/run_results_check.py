@@ -1083,6 +1083,7 @@ CHECKS: tuple[Check, ...] = (
 NOT_CHECKED: dict[str, str] = {
     "talent estimates": "needs the FootyStats download (python -m ml.run_estimate_eval --cache-dir ...)",
     "expected goals": "needs StatsBomb's open data (python -m ml.run_xg_eval --data-dir ...)",
+    "danger": "needs StatsBomb's open data (python -m ml.run_danger_eval --data-dir ... --shots ...)",
     "plays most like": "needs StatsBomb's open data (python -m ml.run_style_eval --data-dir ...)",
     "identity, real data": "needs a database export (python -m ml.run_identity_eval --real-export DIR)",
     "assistant": "needs the local Ollama model (apps/api/eval)",
@@ -1132,6 +1133,7 @@ SECTIONS: dict[str, tuple[str, ...] | str] = {
     "Team gap analysis": ("gap",),
     "Scouting report": ("report",),
     "Expected goals (our own model)": ("expected goals",),
+    "Danger (how likely a shot is from here)": ("danger",),
     "Talent estimates (how good a player really is, given how much has been seen)": ("talent estimates",),
     "Who to measure next (decision support)": ("measurement", "measurement-fresh", "measurement-paired"),
     "Player identity (one person, one record, across sources)": ("identity", "identity, real data"),

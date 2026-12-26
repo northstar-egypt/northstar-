@@ -104,7 +104,7 @@ def test_a_clip_without_a_ball_block_has_none(client, auth, clip):
 
 
 # ---------------------------------------------------------------------------
-# The replay, and explaining a marked pass
+# The replay, and reading a marked moment
 # ---------------------------------------------------------------------------
 
 
@@ -121,7 +121,7 @@ def _replay() -> dict:
                                     track(3, 1, line(15.0, 10.0, 0.0)), track(4, 0, line(10.0, 10.0, 0.0))]}
 
 
-PASS = "passer=4&receiver=1&kick=2&arrive=4"
+PASS = "first=4&second=1&kick=2&arrive=4"
 
 
 def test_a_marked_pass_is_explained(client, auth, clip, db):
@@ -129,6 +129,9 @@ def test_a_marked_pass_is_explained(client, auth, clip, db):
     db.flush()
     assert client.get(f"/video/{clip.id}", headers=auth("coach_a")).json()["hasReplay"] is True
     body = client.get(f"/video/{clip.id}/moment?{PASS}", headers=auth("coach_a")).json()
+    assert body["kind"] == "pass" and body["metres"] is not None
+    # Two defenders are not a team: no verdict is made up from them.
+    assert body["verdict"] is None and body["options"] == []
     assert body["pressure"] == {"track": 3, "metres": 5.0, "free": True}
     assert body["pace"]["track"] == 1 and body["pace"]["defender"] == 2 and body["pace"]["faster"] is True
     assert body["pace"]["kmh"] == pytest.approx(25.2, abs=0.4)
@@ -140,19 +143,60 @@ def test_the_replay_comes_in_the_part_asked_for(client, auth, clip, db):
     db.flush()
     body = client.get(f"/video/{clip.id}/replay?start=4&seconds=2", headers=auth("scout")).json()
     assert body["tracks"][0]["start"] == 20 and len(body["tracks"][0]["xy"]) == 11
-    assert 0 < body["grade"]["pressureAgrees"] <= 1
+    assert 0 < body["grade"]["verdictRight"] <= 1
     assert client.get(f"/video/{clip.id}/replay?seconds=9999", headers=auth("scout")).status_code == 422
 
 
-def test_a_moment_that_is_not_a_pass_or_has_no_replay_is_refused(client, auth, clip, db):
-    assert client.get(f"/video/{clip.id}", headers=auth("scout")).json()["hasReplay"] is False
-    assert client.get(f"/video/{clip.id}/moment?{PASS}", headers=auth("scout")).status_code == 404
+def test_the_second_player_says_what_the_action_was(client, auth, clip, db):
     clip.report = {**_report(), "replay": _replay()}
     db.flush()
-    backwards, to_the_other_team, to_nobody = (PASS.replace(*change) for change in (
-        ("arrive=4", "arrive=1"), ("receiver=1", "receiver=2"), ("receiver=1", "receiver=99")))
-    for wrong in (backwards, to_the_other_team, to_nobody):
-        assert client.get(f"/video/{clip.id}/moment?{wrong}", headers=auth("scout")).status_code == 422
+
+    def kind(query: str) -> str:
+        return client.get(f"/video/{clip.id}/moment?{query}", headers=auth("scout")).json()["kind"]
+
+    assert kind("first=4&second=4&kick=2&arrive=4") == "carry"
+    assert kind("first=4&second=2&kick=2&arrive=4") == "lost"
+    assert kind("first=4&kick=2") == "shot"
+    backwards = client.get(f"/video/{clip.id}/moment?first=1&second=4&kick=4&arrive=2", headers=auth("scout")).json()
+    assert (backwards["first"], backwards["second"], backwards["kick"]) == (4, 1, 2)
+
+
+def test_a_moment_that_cannot_be_or_has_no_replay_is_refused(client, auth, clip, db):
+    assert client.get(f"/video/{clip.id}", headers=auth("scout")).json()["hasReplay"] is False
+    for path in (f"moment?{PASS}", "freeze?t=2", "movement"):
+        assert client.get(f"/video/{clip.id}/{path}", headers=auth("scout")).status_code == 404
+    clip.report = {**_report(), "replay": _replay()}
+    db.flush()
+    for wrong in ("moment?first=4&second=99&kick=2&arrive=4", "moment?first=4&second=1&kick=2",
+                  "moment?first=4&second=1&kick=2&arrive=90", "freeze?t=2&holder=99", "freeze?t=nan"):
+        assert client.get(f"/video/{clip.id}/{wrong}", headers=auth("scout")).status_code == 422, wrong
+
+
+def test_a_paused_moment_and_the_movement_are_read(client, auth, clip, db):
+    line = [{"track": 20 + k, "team": 1, "role": "player", "start": 0, "xy": [[80.0, 6.0 + 7 * k]] * 200} for k in range(8)]
+    holder = {"track": 50, "team": 0, "role": "player", "start": 0, "xy": [[50.0, 30.0]] * 200}
+    free = {"track": 51, "team": 0, "role": "player", "start": 0, "xy": [[60.0, 40.0]] * 200}
+    clip.report = {**_report(), "replay": {"step": 0.2, "tracks": [*line, holder, free]}}
+    db.flush()
+    body = client.get(f"/video/{clip.id}/freeze?t=5&holder=50", headers=auth("coach_a")).json()
+    assert [t["team"] for t in body["teams"]] == [1] and body["teams"][0]["gap"]["metres"] == 7.0
+    assert body["options"][0]["track"] == 51 and body["options"][0]["on"] is True
+    moved = client.get(f"/video/{clip.id}/movement", headers=auth("coach_a")).json()
+    assert {p["track"] for p in moved["players"]} == {*range(20, 28), 50, 51} and moved["sprints"] == []
+    assert next(p for p in moved["players"] if p["track"] == 51)["roomM"] == pytest.approx(20.0, abs=0.1)
+
+
+def test_who_owns_the_space_is_read_over_time(client, auth, clip, db):
+    left = {"track": 1, "team": 0, "role": "player", "start": 0, "xy": [[20.0, 34.0]] * 20}
+    right = {"track": 2, "team": 1, "role": "player", "start": 0, "xy": [[85.0, 34.0]] * 10}
+    clip.report = {**_report(), "replay": {"step": 0.2, "tracks": [left, right]}}
+    db.flush()
+    body = client.get(f"/video/{clip.id}/space?start=1&seconds=60", headers=auth("coach_a")).json()
+    assert (body["cols"], body["rows"], body["first"]) == (35, 23, 5) and len(body["frames"]) == 15
+    grid = body["frames"][0]
+    # Each owns the half they stand in, and once one of them is lost there is nothing to compare.
+    assert len(grid) == 35 * 23 and grid[0] == "9" and grid[34] == "0" and body["frames"][-1] is None
+    assert client.get(f"/video/{clip.id}/space?seconds=1000", headers=auth("coach_a")).status_code == 422
 
 
 VIEW = {"frame": [4096, 1080], "x": [0.0, 105.0, 2], "y": [0.0, 68.0, 2],
@@ -209,7 +253,8 @@ def test_another_academys_clip_keeps_its_replay_to_itself(client, auth, clip, db
     db.flush()
     assert client.get(f"/video/{clip.id}/replay", headers=auth("coach_a")).status_code == 404
     assert client.get(f"/video/{clip.id}/file", headers=auth("coach_a")).status_code == 404
-    assert client.get(f"/video/{clip.id}/moment?{PASS}", headers=auth("coach_a")).status_code == 404
+    for path in (f"moment?{PASS}", "freeze?t=2", "movement"):
+        assert client.get(f"/video/{clip.id}/{path}", headers=auth("coach_a")).status_code == 404
 
 
 # ---------------------------------------------------------------------------

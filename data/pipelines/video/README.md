@@ -19,7 +19,8 @@ The report (`video_analysis.report`, JSON):
 | `step_seconds` | time between analysed frames |
 | `players` | tracks seen at least 30 s: `track`, `team`, `role` (player or keeper), `metrics` (`football.video_player.v1`), `mean_xy`, `heatmap` |
 | `teams` | `team`, `own_goal_x`, `metrics` (`football.video_team.v1`), `timeline` (shape once a second), `heatmap` of its outfield players |
-| `replay` | every tracked player over time: `step` (seconds between samples) and `tracks` (`track`, `team`, `role`, `start` sample, `xy` in metres, null where not seen). About 90 KB a minute. The screen's pitch replay and `ml/vision/moments.py` use it; a report without one has no "What opened them up?" section |
+| `replay` | every tracked player over time: `step` (seconds between samples) and `tracks` (`track`, `team`, `role`, `start` sample, `xy` in metres, null where not seen). About 90 KB a minute. The screen's pitch replay and `ml/vision/moments.py` use it; a report without one has no "Read the moment" section |
+| `replay` `kits` | optional (`ml/vision/kits.py`): the colours each team and its goalkeeper wear, for the 3D replay |
 | `view` | optional (`stats.py --frame-size`): the pixel of a grid of points on the grass, so the screen can draw rings and paths on the video itself |
 | `accuracy` | optional: scores against hand-drawn boxes for this clip (`--truth`) |
 | `ball` | optional (`--ball`, from `ml/vision/ball.py`): `path` (seconds, x, y), each team's `possession` share, `passes`, and an `accuracy` block when graded against the match's annotated events |

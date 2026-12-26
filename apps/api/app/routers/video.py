@@ -11,8 +11,10 @@ is named on (services/video.py).
 
 GET /video/{id}/file is the video itself, for a clip whose file is on this server, to whoever may
 open the clip. GET /video/{id}/replay is where every tracked player was over part of the clip, and
-GET /video/{id}/moment explains one pass a coach marked on it: how close the nearest defender
-was, and whether the receiver outran theirs (ml/vision/moments.py, graded by evaluate_moments.py).
+GET /video/{id}/moment reads one action somebody marked on it, a pass, a run, a lost ball or a shot:
+first whether it opened the other team up at all, then what the players did. GET /video/{id}/freeze
+reads a paused moment, and GET /video/{id}/movement is what the tracks say with nobody marking
+anything (ml/vision/reading.py and movement.py; each is graded by its own evaluate_ file).
 
 A coach sends their own match video with POST /video/uploads (what it is, and the pitch points they
 marked on it), then PUT /video/uploads/{id}/file (the file). GET /video/uploads is their academy's
@@ -24,7 +26,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi import status as http_status
@@ -45,7 +47,7 @@ from app.services import video as video_service
 from app.services import video_upload as uploads
 from app.services.access import Caller
 
-from ml.vision import moments  # noqa: E402
+from ml.vision import moments, movement, reading, space  # noqa: E402
 
 router = APIRouter(tags=["video"])
 
@@ -202,12 +204,17 @@ class ReplayTrackOut(CamelModel):
 
 
 class MomentGradeOut(CamelModel):
-    """How often each answer matched the hand-made tracks, on the clips it was graded on."""
+    """How often the answers matched the hand-drawn players, and what followed the verdicts
+    (ml/vision/reading.py, GRADED)."""
 
-    passes: int
-    pressure_agrees: float
-    pace_agrees: float
-    pace_answered: float
+    actions: int
+    clicks: int
+    verdict_given: float
+    verdict_right: float
+    calm_clicks: int
+    calm_called_dangerous: int
+    shot_after_opened: float
+    shot_after_calm: float
 
 
 class ViewOut(CamelModel):
@@ -219,10 +226,37 @@ class ViewOut(CamelModel):
     pixels: list[tuple[float, float] | None]
 
 
+class ClothesOut(CamelModel):
+    """Colours read from the picture (ml/vision/kits.py), as #rrggbb. What could not be read is null."""
+
+    shirt: str | None = None
+    shorts: str | None = None
+    socks: str | None = None
+
+
+class KitOut(ClothesOut):
+    team: int
+    keeper: ClothesOut
+
+
+class SpaceOut(CamelModel):
+    """Who would get to each patch of the pitch first, at every sample (ml/vision/space.py)."""
+
+    cols: int
+    rows: int
+    step: float
+    first: int  # the first frame's number, counted from the clip's start
+    frames: list[str | None]  # one digit a patch, row by row: 0 surely team 1's, 9 surely team 0's
+    passes: int
+    owner_got_it: float
+    closest_got_it: float
+
+
 class ReplayOut(CamelModel):
     step: float
     view: ViewOut | None = None
     tracks: list[ReplayTrackOut]
+    kits: list[KitOut] = []
     grade: MomentGradeOut
 
 
@@ -241,10 +275,98 @@ class PaceOut(CamelModel):
     faster: bool
 
 
+class OptionOut(CamelModel):
+    """One teammate the player on the ball could have passed to."""
+
+    track: int
+    chance: float  # that the pass arrives
+    danger: float  # of a shot within ten seconds, had they got it there
+    space: float  # metres to the nearest defender
+    metres: float
+    offside: bool  # when the ball was played
+    on: bool
+    better: bool
+
+
+class ShotOut(CamelModel):
+    xg: float
+    metres: float
+    angle: int
+    in_the_way: int
+
+
 class MomentOut(CamelModel):
-    # Null when the tracks cannot say.
-    pressure: PressureOut | None = None
-    pace: PaceOut | None = None
+    """One marked action. Everything the tracks cannot say is null, the verdict too when a slightly
+    different click would have changed it."""
+
+    kind: Literal["pass", "carry", "lost", "shot"]
+    first: int
+    second: int | None
+    kick: float
+    arrive: float | None
+    verdict: Literal["opened", "threat", "forward", "calm", "exposed"] | None
+    agree: float | None
+    before: float | None
+    after: float | None
+    pressure: PressureOut | None
+    pace: PaceOut | None
+    options: list[OptionOut]
+    shot: ShotOut | None
+    metres: float | None
+    forward: float | None
+    behind_ball: int | None
+    won: float | None  # metres from the goal of the team that lost it
+    attacks_right: bool | None  # the first player's team
+    offside_line: float | None  # metres along the pitch, when the ball was played
+
+
+class GapOut(CamelModel):
+    metres: float
+    between: tuple[int, int]
+
+
+class TeamFreezeOut(CamelModel):
+    team: int
+    players: int
+    outline: list[tuple[float, float]]
+    width: float
+    depth: float
+    area: int
+    back: list[int]
+    gap: GapOut | None
+
+
+class FreezeOut(CamelModel):
+    t: float
+    teams: list[TeamFreezeOut]
+    holder: int | None
+    danger: float | None
+    options: list[OptionOut]
+    attacks_right: bool | None
+    offside_line: float | None
+
+
+class MoverOut(CamelModel):
+    track: int
+    team: int
+    room_m: float | None
+    final_third: float | None
+
+
+class SprintOut(CamelModel):
+    track: int
+    team: int
+    start: float
+    t: float
+    kmh: float
+
+
+class MovementOut(CamelModel):
+    players: list[MoverOut]
+    sprints: list[SprintOut]
+    sprints_checked: int
+    sprints_real: int
+    room_off_m: float
 
 
 class PlayerClipOut(CamelModel):
@@ -499,19 +621,58 @@ def get_replay(video_id: uuid.UUID, start: Seconds = 0.0,
     """Where every tracked player was, for up to two minutes of the clip."""
     clip = _found(db, caller, video_id)
     replay = _replay(clip)
-    return ReplayOut(step=replay["step"], view=clip.report.get("view"), grade=MomentGradeOut(**moments.GRADED),
+    return ReplayOut(step=replay["step"], view=clip.report.get("view"), grade=MomentGradeOut(**reading.GRADED),
+                     kits=replay.get("kits", []),
                      tracks=[ReplayTrackOut(**t) for t in moments.window(replay, start, seconds)])
 
 
+def _size(clip: VideoAnalysis) -> tuple[float, float]:
+    pitch = _pitch(clip.report)
+    return pitch["pitch_length"], pitch["pitch_width"]
+
+
 @router.get("/video/{video_id}/moment", response_model=MomentOut)
-def explain_moment(video_id: uuid.UUID, passer: Track, receiver: Track, kick: Seconds, arrive: Seconds,
-                   db: Session = Depends(get_db), caller: Caller = Depends(require_video)) -> MomentOut:
-    """What the players around one marked pass were doing. Nothing is stored."""
-    replay = _replay(_found(db, caller, video_id))
+def read_moment(video_id: uuid.UUID, first: Track, kick: Seconds, second: Track | None = None,
+                arrive: Seconds | None = None, db: Session = Depends(get_db),
+                caller: Caller = Depends(require_video)) -> MomentOut:
+    """What one marked action was. The second player says which: a teammate, a pass; the same player, a
+    run with the ball; an opponent, a lost ball; nobody, a shot. Nothing is stored."""
+    clip = _found(db, caller, video_id)
     try:
-        return MomentOut(**moments.explain(replay, passer, receiver, kick, arrive))
-    except ValueError as error:
+        return MomentOut(**reading.read(_replay(clip), _size(clip), first, kick, second, arrive))
+    except reading.NotAMoment as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+@router.get("/video/{video_id}/freeze", response_model=FreezeOut)
+def read_freeze(video_id: uuid.UUID, t: Seconds, holder: Track | None = None, db: Session = Depends(get_db),
+                caller: Caller = Depends(require_video)) -> FreezeOut:
+    """A paused moment: each team's shape and, for the player said to have the ball, who was free."""
+    clip = _found(db, caller, video_id)
+    try:
+        return FreezeOut(**reading.freeze(_replay(clip), _size(clip), t, holder))
+    except reading.NotAMoment as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+@router.get("/video/{video_id}/space", response_model=SpaceOut)
+def get_space(video_id: uuid.UUID, start: Seconds = 0.0,
+              seconds: Annotated[float, Query(gt=0, le=120, allow_inf_nan=False)] = 60.0,
+              db: Session = Depends(get_db), caller: Caller = Depends(require_video)) -> SpaceOut:
+    """Which team owns which part of the pitch, for up to two minutes of the clip."""
+    clip = _found(db, caller, video_id)
+    return SpaceOut(**space.over_time(_replay(clip), _size(clip), start, seconds), **space.GRADED)
+
+
+@router.get("/video/{video_id}/movement", response_model=MovementOut)
+def get_movement(video_id: uuid.UUID, db: Session = Depends(get_db),
+                 caller: Caller = Depends(require_video)) -> MovementOut:
+    """What every followed player did without the ball, and the clip's sprints."""
+    clip = _found(db, caller, video_id)
+    replay = _replay(clip)
+    return MovementOut(players=movement.players(replay, _size(clip)), sprints=movement.sprints(replay),
+                       sprints_checked=movement.GRADED["sprints"], sprints_real=movement.GRADED["sprints_real"],
+                       room_off_m=movement.GRADED["room_off_m"])
 
 
 def require_naming(caller: Caller = Depends(current_user)) -> Caller:
