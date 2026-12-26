@@ -76,9 +76,15 @@ def score_breakouts(
     data: LeagueData,
     threshold: float = breakout.THRESHOLD,
     age_window: bool = True,
-    name: str = "breakout v1",
+    name: str = "breakout v2",
+    against_teammates: bool = True,
+    keep=None,
 ) -> Score:
-    found = breakout.detect(data.rows, data.first_year, threshold, age_window)
+    """v2 as shipped by default. `keep(minutes before, minutes after)` drops the seasons a rule on
+    minutes would not judge, for the rules that were tried (`run_pro_eval --tune`)."""
+    found = breakout.detect(data.rows, data.first_year, threshold, age_window, against_teammates)
+    if keep is not None:
+        found = [a for a in found if keep(a.minutes_before, a.minutes_after)]
     predicted = {f"{a.player_id}|{a.season}" for a in found if a.flagged}
     return score_ids(name, predicted, data.breakouts, _population(data))
 
@@ -94,7 +100,7 @@ def score_minutes_only(data: LeagueData, threshold: float) -> Score:
 
 
 def unscorable(data: LeagueData) -> dict[str, int]:
-    """Why planted breakouts could not be scored: what v1 cannot see, counted."""
+    """Why planted breakouts could not be scored: what the detector cannot see, counted."""
     out: dict[str, int] = {}
     found = {f"{a.player_id}|{a.season}": a for a in breakout.detect(data.rows, data.first_year)}
     for key in data.breakouts:

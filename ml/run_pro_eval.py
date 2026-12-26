@@ -27,6 +27,20 @@ from ml.pro import evaluate as pro_eval
 REPORT_SEEDS = [20260827, 7, 99, 404, 555]
 TUNING_SEEDS = [101, 202, 303]
 THRESHOLDS = [round(0.03 + 0.02 * i, 2) for i in range(16)]
+# What the tuning run compares: name, whether the teammates' change is taken off, and the rule on
+# minutes (before, after), if any. The rules on minutes all lose more breakouts than false alarms.
+TRIED = [
+    ("v1", False, None),
+    ("v1, 600 minutes in both seasons", False, lambda a, b: min(a, b) >= 600),
+    ("v1, 900 minutes in both seasons", False, lambda a, b: min(a, b) >= 900),
+    ("v1, 900 minutes this season", False, lambda a, b: b >= 900),
+    ("v1, minutes at least half of last season's", False, lambda a, b: b >= 0.5 * a),
+    ("v1, minutes at least 80% of last season's", False, lambda a, b: b >= 0.8 * a),
+    ("v1, minutes must not fall", False, lambda a, b: b >= a),
+    ("v2, against teammates", True, None),
+    ("v2, 600 minutes in both seasons", True, lambda a, b: min(a, b) >= 600),
+    ("v2, minutes at least 80% of last season's", True, lambda a, b: b >= 0.8 * a),
+]
 PER90_WEIGHTS = [0.0, 0.1, 0.2, 0.3, 0.5]
 MINUTES_ONLY = [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4]
 
@@ -50,14 +64,16 @@ def _header() -> str:
 
 def tune(seeds: list[int]) -> int:
     data = [pro_eval.league_data(s) for s in seeds]
-    grid = []
-    for threshold in THRESHOLDS:
-        pooled = _pooled("", [pro_eval.score_breakouts(d, threshold) for d in data])
-        grid.append((pooled.f1, pooled.precision, pooled.recall, threshold))
-    print(f"Breakout v1 (share of the team's chances) on seeds {seeds}, pooled; best 6 by F1")
-    print(f"{'F1':>6}{'prec':>7}{'recall':>8}{'threshold':>11}")
-    for f1, p, r, t in sorted(grid, reverse=True)[:6]:
-        print(f"{f1:>6.3f}{p:>7.3f}{r:>8.3f}{t:>11.2f}")
+    print(f"Breakouts on seeds {seeds}, pooled: each version and rule at its own best threshold")
+    print(f"{'':44}{'F1':>6}{'prec':>7}{'recall':>8}{'TP':>5}{'FP':>5}{'FN':>5}{'threshold':>11}")
+    for name, teammates, keep in TRIED:
+        grid = []
+        for threshold in THRESHOLDS:
+            s = _pooled("", [pro_eval.score_breakouts(d, threshold, against_teammates=teammates, keep=keep)
+                             for d in data])
+            grid.append((s.f1, s.precision, s.recall, s.tp, s.fp, s.fn, threshold))
+        f1, p, r, tp, fp, fn, t = max(grid)
+        print(f"{name:44}{f1:>6.3f}{p:>7.3f}{r:>8.3f}{tp:>5}{fp:>5}{fn:>5}{t:>11.2f}")
     grid = []
     for weight in PER90_WEIGHTS:
         for threshold in THRESHOLDS:
@@ -83,14 +99,16 @@ MINUTES_ONLY_THRESHOLD = 0.25
 
 
 def report(seeds: list[int]) -> int:
-    rows: dict[str, list[Score]] = {"v1": [], "v1, no age window": [], "per 90 rate": [], "minutes only": []}
+    rows: dict[str, list[Score]] = {"v2": [], "v2, no age window": [], "v1": [], "v1, no age window": [], "per 90 rate": [], "minutes only": []}
     finishing = []
     reasons: dict[str, int] = {}
     for seed in seeds:
         print(f"building league for seed {seed} ...", file=sys.stderr)
         data = pro_eval.league_data(seed)
-        rows["v1"].append(pro_eval.score_breakouts(data))
-        rows["v1, no age window"].append(pro_eval.score_breakouts(data, age_window=False))
+        rows["v2"].append(pro_eval.score_breakouts(data))
+        rows["v2, no age window"].append(pro_eval.score_breakouts(data, age_window=False))
+        rows["v1"].append(pro_eval.score_breakouts(data, against_teammates=False))
+        rows["v1, no age window"].append(pro_eval.score_breakouts(data, age_window=False, against_teammates=False))
         rows["per 90 rate"].append(pro_eval.score_per90(data))
         rows["minutes only"].append(pro_eval.score_minutes_only(data, MINUTES_ONLY_THRESHOLD))
         finishing.append(pro_eval.score_finishing(data))
@@ -104,8 +122,8 @@ def report(seeds: list[int]) -> int:
             print(_line(Score(f"{name}, seed {seed}", score.tp, score.fp, score.fn, score.tn)))
         print(_line(_pooled(f"{name}, all seeds", scores)))
         print()
-    support = sum(s.support for s in rows["v1"])
-    print(f"Planted breakouts v1 cannot score, of {support}:")
+    support = sum(s.support for s in rows["v2"])
+    print(f"Planted breakouts v2 cannot score, of {support}:")
     for reason, n in reasons.items():
         print(f"  {reason}: {n}")
 

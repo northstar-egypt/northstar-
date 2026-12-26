@@ -1,4 +1,4 @@
-"""Breakout detector, v1: young players whose season stepped clearly above their last.
+"""Breakout detector, v2: young players whose season stepped clearly above their last.
 
 What a breakout looks like in league numbers
 --------------------------------------------
@@ -14,10 +14,14 @@ and a centre back are each judged on their own scale:
 - **change**: a log ratio of this season's involvement to last season's, so doubling counts the
   same for a winger and a centre back (a small floor keeps a centre back's tiny share from
   counting as a doubling).
+- **against teammates**: the median change of the teammates who were at the club both seasons is
+  taken off. Shares add up to a whole, so when a club's main striker is out, everyone else's
+  share rises in the same season. That is the club changing, not the player, and it was behind
+  every false alarm of v1 on the tuning seeds.
 
-A season is flagged when the change reaches `THRESHOLD`, chosen on the tuning seeds (101, 202,
-303) and nothing else; see ml/README.md, "Pro tier", for the grid, the version this replaced
-(a bare per-90 rate) and the scores on the reporting seeds.
+A season is flagged when what is left reaches `THRESHOLD`, chosen on the tuning seeds (101, 202,
+303) and nothing else; see ml/README.md, "Pro tier", for the grid, the rules on minutes that
+were tried and not used, the versions this replaced and the scores on the reporting seeds.
 
 What it cannot see
 ------------------
@@ -25,6 +29,9 @@ What it cannot see
   nothing to compare against, so a breakout from the bench is missed and the reason says so.
 - It needs the team: a season at a club with fewer than `MIN_TEAM_PLAYERS` players on record
   (a player abroad, whose club's other players are not in the data) is not scored.
+- A goalkeeper has almost no share of the team's chances, so a goalkeeper's breakout is missed.
+- A player who changed clubs is compared without the teammates' correction: they had other
+  teammates the season before.
 - Only players aged `MIN_AGE` to under `MAX_AGE` at the end of the season are considered. That
   is the scouting meaning of a breakout, and it is also exactly the window the synthetic answer
   key plants breakouts in; the README reports the score without the age window too, so the gain
@@ -34,6 +41,7 @@ What it cannot see
 from __future__ import annotations
 
 import math
+import statistics
 from dataclasses import dataclass
 
 from ml.pro.seasons import FULL_SEASON_MINUTES, SeasonRow, by_player, consecutive
@@ -42,6 +50,8 @@ MIN_AGE = 18
 MAX_AGE = 24
 MIN_MINUTES = 270
 MIN_TEAM_PLAYERS = 11
+# Fewer teammates than this with both seasons say nothing about the club, so nothing is taken off.
+MIN_TEAMMATES = 5
 MATCHES = 34
 # About a twentieth of a typical team's npxG + xA per match.
 FLOOR = 0.025
@@ -52,7 +62,8 @@ THRESHOLD = 0.11
 class Assessment:
     player_id: str
     season: str
-    # None when the season cannot be scored; `reason` then says why.
+    # The change with the teammates' taken off. None when the season cannot be scored; `reason`
+    # then says why.
     score: float | None
     flagged: bool
     # Share of the team's npxG + xA, per 90 against per match; None when not measurable.
@@ -64,6 +75,8 @@ class Assessment:
 
 
 TeamTotals = dict[tuple[str, str, str], tuple[int, float]]
+# (club, competition, season) -> each player's change on the season before at the same club.
+TeamChanges = dict[tuple[str, str, str], dict[str, float]]
 
 
 def team_totals(rows: list[SeasonRow]) -> TeamTotals:
@@ -89,13 +102,43 @@ def involvement(row: SeasonRow | None, teams: TeamTotals) -> float | None:
     return (row.metrics["npxg"] + row.metrics["xa"]) * 90 / row.minutes / (total / MATCHES)
 
 
+def _change(before: float, after: float) -> float:
+    return math.log((after + FLOOR) / (before + FLOOR))
+
+
+def team_changes(rows: list[SeasonRow], teams: TeamTotals) -> TeamChanges:
+    """How much each player's share moved, by club and season, whatever their age. Players who
+    changed clubs are left out: their change is not the club's."""
+    out: TeamChanges = {}
+    for seasons in by_player(rows).values():
+        for previous, this in consecutive(seasons, 0):
+            if previous is None or previous.club != this.club:
+                continue
+            before, after = involvement(previous, teams), involvement(this, teams)
+            if before is not None and after is not None:
+                out.setdefault((this.club, this.competition, this.season), {})[this.player_id] = _change(before, after)
+    return out
+
+
+def club_shift(previous: SeasonRow, this: SeasonRow, changes: TeamChanges | None) -> float:
+    """The median change of the player's teammates; 0 when it cannot be measured."""
+    if changes is None or previous.club != this.club:
+        return 0.0
+    club = changes.get((this.club, this.competition, this.season), {})
+    mates = [change for player_id, change in club.items() if player_id != this.player_id]
+    return statistics.median(mates) if len(mates) >= MIN_TEAMMATES else 0.0
+
+
 def assess(
     previous: SeasonRow | None,
     this: SeasonRow,
     teams: TeamTotals,
+    changes: TeamChanges | None,
     threshold: float = THRESHOLD,
     age_window: bool = True,
 ) -> Assessment:
+    """One season judged. `changes` is `team_changes` of the same rows as `teams`; None leaves the
+    teammates out, which is v1, kept as a comparison."""
     before, after = involvement(previous, teams), involvement(this, teams)
     minutes_before = previous.minutes if previous else 0
     common = dict(
@@ -118,13 +161,19 @@ def assess(
     if before is None:
         return Assessment(score=None, flagged=False,
                           reason="last season's team is not on record to compare against", **common)
-    value = math.log((after + FLOOR) / (before + FLOOR))
-    if value >= threshold:
+    change = _change(before, after)
+    value = change - club_shift(previous, this, changes)
+    if value >= threshold and 0 < after <= before * 1.005:
+        reason = (f"accounted for {before:.1%} of the team's chances (npxG + xA) per 90 minutes played "
+                  f"the season before and {after:.1%} this season, while teammates' shares typically fell")
+    elif value >= threshold:
         reason = (f"accounted for {before:.1%} of the team's chances (npxG + xA) per 90 minutes "
                   f"played the season before and {after:.1%} this season, a rise of {after / before - 1:.0%}"
                   if before > 0 else
                   f"accounted for {after:.1%} of the team's chances (npxG + xA) per 90 minutes, "
                   "from none the season before")
+    elif change >= threshold:
+        reason = "the share of the team's chances rose, but so did the teammates', so it is not this player's step up"
     else:
         reason = "no clear step up on the season before"
     return Assessment(score=round(value, 3), flagged=value >= threshold, reason=reason, **common)
@@ -135,13 +184,16 @@ def detect(
     first_year: int,
     threshold: float = THRESHOLD,
     age_window: bool = True,
+    against_teammates: bool = True,
 ) -> list[Assessment]:
-    """Every season after the first that the detector considers, flagged or not."""
+    """Every season after the first that the detector considers, flagged or not. Without
+    `against_teammates` this is v1, kept as a comparison."""
     teams = team_totals(rows)
+    changes = team_changes(rows, teams) if against_teammates else None
     out = []
     for seasons in by_player(rows).values():
         for previous, this in consecutive(seasons, first_year):
-            out.append(assess(previous, this, teams, threshold, age_window))
+            out.append(assess(previous, this, teams, changes, threshold, age_window))
     return out
 
 
