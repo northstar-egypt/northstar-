@@ -171,6 +171,19 @@ class AccountConfig:
 
 
 @dataclass(frozen=True)
+class ScoutsConfig:
+    """Simulated scouts with a hidden eye for players, for one evaluation. See scouts.py."""
+
+    # Off by default, so the committed dataset and every reported score are unchanged.
+    enabled: bool = False
+    n_scouts: int = 60
+    # Every scout decides on this many players; the evaluation uses the first few or all of them.
+    decisions_per_scout: int = 320
+    # The share of scouts with a better eye for one position group.
+    specialist_fraction: float = 0.4
+
+
+@dataclass(frozen=True)
 class GeneratorConfig:
     seed: int = DEFAULT_SEED
     # Faker locale for names. The population is Egyptian; the previous pass used
@@ -187,6 +200,7 @@ class GeneratorConfig:
     # default, so the committed dataset and every reported score are unchanged. See
     # attrition.py.
     attrition: bool = False
+    scouts: ScoutsConfig = field(default_factory=ScoutsConfig)
 
     def scaled(self, n_players: int) -> GeneratorConfig:
         """Return a copy sized for a different population.
@@ -225,4 +239,5 @@ class GeneratorConfig:
             ),
             accounts=self.accounts,
             attrition=self.attrition,
+            scouts=self.scouts,
         )

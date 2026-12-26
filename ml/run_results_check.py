@@ -485,6 +485,42 @@ _PATHWAY_WEIGHTS = (
 )
 
 
+def _scout_numbers() -> list[Number]:
+    """The scouts' track records: a row per number of decisions, and the mixed department."""
+    table, numbers = "What the platform can say after N decisions", []
+    for d in (10, 20, 40, 80, 160, 320):
+        line = rf"^ +{d} decisions[^\n]*?"
+        for what, column, pattern in (
+            ("follows the eye", 1, rf"{line}hidden eye {NUM} "),
+            ("signings who made it", 2, rf"{line}\n +signings who made it {NUM}"),
+            ("raw ranking", 3, rf"{line}\n[^\n]*no shrinkage {NUM}"),
+            ("best six found", 4, rf"{line}best 6 found {NUM} "),
+            ("speaks about", 5, rf"{line}speaks about {NUM} "),
+            ("right", 6, rf"{line}speaks about[^\n]*?right {NUM} "),
+            ("best group guessed", 7, rf"{line}specialist {NUM} "),
+        ):
+            numbers.append(Number(f"{d} decisions, {what}", md(str(d), column), pattern, readme_after=table))
+    for name, readme in (("track record", r"\*\*track record\*\*"), ("raw ranking, no shrinkage", "raw ranking, no shrinkage"),
+                         ("signings who made it", "share of signings who made it"),
+                         ("decisions that were right", "decisions that were right")):
+        mixed = {"readme_after": "beginners and veterans together", "after": "decisions together"}
+        numbers += [
+            Number(f"mixed, {name}, follows the eye", md(readme, 1), rf"^  {name} +follows the hidden eye {NUM} ", **mixed),
+            Number(f"mixed, {name}, best six found", md(readme, 2), rf"^  {name} [^\n]*best 6 found {NUM} ", **mixed),
+        ]
+    numbers += [
+        Number("mixed, speaks about", r"There it speaks about (\d+) of", rf"^  speaks about {NUM} ", after="decisions together"),
+        Number("mixed, right", r"and is right about (\d+)\.", rf"^  speaks about [^\n]*right {NUM} ", after="decisions together"),
+    ]
+    for k in range(5):
+        skip = r"(?:\d+(?:, | and ))" + f"{{{k}}}"
+        numbers += [
+            Number(f"NorthStar's place, country {k + 1}", rf"is placed\s+{skip}(\d+)", r"^NorthStar's own[^\n]*\n" + r"[^\n]*\n" * k + r"[^\n]*place (\d+) of"),
+            Number(f"NorthStar's true place, country {k + 1}", rf"its true places are {skip}(\d+)", r"^NorthStar's own[^\n]*\n" + r"[^\n]*\n" * k + r"[^\n]*really (\d+)"),
+        ]
+    return numbers
+
+
 def _share(label: str) -> str:
     """An output line of the diaspora check's breakdown, "  LABEL   hits/of (pct%)": the hits."""
     return rf"^  {label}[ \t]+(\d+)/\d+ "
@@ -1026,6 +1062,7 @@ CHECKS: tuple[Check, ...] = (
             ),
         ),
     ),
+    Check("scouts", "Scouts' track records", ("ml.run_scout_eval",), tuple(_scout_numbers())),
     Check(
         "overlooked",
         "Overlooked talent",
@@ -1120,6 +1157,7 @@ SECTIONS: dict[str, tuple[str, ...] | str] = {
     "Overlooked talent (2026-12-22)": ("overlooked",),
     "Where scouts should go (2026-12-02)": ("scouting",),
     "Policy simulation: the whole pipeline (2026-12-05)": ("policy-sim",),
+    "Scouts' track records (2026-12-25)": ("scouts",),
     "Height forecasts, v1": ("forecast",),
     "Challenger models": (
         "forecast", "detectors-20", "detectors-20-whatif", "age-bands", "age-bands-whatif",

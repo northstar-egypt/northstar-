@@ -156,6 +156,7 @@ Each planted player carries exactly one label, so the answer key is unambiguous.
 | `config.py` | Every tunable. Population sizes, planted case counts, the default seed. |
 | `rng.py` | The single seeded random source. Nothing else calls `random.*`. |
 | `growth.py` | Height, weight and sprint as functions of age. |
+| `scouts.py` | Simulated scouts with a hidden eye for players, and the cases they leave. Off by default (`ScoutsConfig.enabled`) and only for `ml/run_scout_eval.py`; no other row changes. |
 | `names.py` | Egyptian names. See the note below. |
 | `reference.py` | Organizations, positions, country codes, Arabic name variants. |
 | `players.py` | Identity and demographics. Tier, minor status and eligibility are derived here. |
