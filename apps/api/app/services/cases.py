@@ -141,7 +141,7 @@ def decide(db: Session, caller: Caller, player_id: uuid.UUID, *, verdict: str, b
     """Sign, keep watching or drop, with the reason. Raises scout_home.NotVisible or CaseError."""
     body = _words(body, "Give the reason. The next scout to open this file needs it.")
     case, player = _case_for_writing(db, caller, player_id)
-    still_open = [c["label"] for c in _checks(db, [player])[player.id] if c["state"] == "open"]
+    still_open = [c["label"] for c in record_checks(db, [player])[player.id] if c["state"] == "open"]
     reports = sum(e.kind == CaseEntryKind.REPORT.value for e in case.entries)
     entry = CaseEntry(case_id=case.id, author_user_id=caller.user_id, created_at=datetime.now(UTC),
                       kind=CaseEntryKind.DECISION.value,
@@ -159,7 +159,7 @@ def decide(db: Session, caller: Caller, player_id: uuid.UUID, *, verdict: str, b
 # ---------------------------------------------------------------------------
 
 
-def _checks(db: Session, players: list[Player]) -> dict[uuid.UUID, list[dict]]:
+def record_checks(db: Session, players: list[Player]) -> dict[uuid.UUID, list[dict]]:
     """The questions about each player's record: state "ok", "open" or "unknown"."""
     today = date.today()
     ids = [p.id for p in players]
@@ -264,7 +264,7 @@ def for_player(db: Session, caller: Caller, player_id: uuid.UUID) -> dict:
         return {"organization": caller.organization_name, "canOpen": caller.organization_id is not None, "case": None}
     return {
         "organization": caller.organization_name, "canOpen": True,
-        "case": _view(case, _checks(db, [player])[player.id], _names(db, [case]),
+        "case": _view(case, record_checks(db, [player])[player.id], _names(db, [case]),
                       has_consent(db, player.id, ConsentPurpose.ANALYTICS.value), caller),
     }
 
@@ -281,7 +281,7 @@ def listing(db: Session, caller: Caller) -> dict:
     ).all()
     seen = [(c, p) for c, p in rows if p.merged_into is None and may_view(db, caller, p)[0]]
     players = [p for _, p in seen]
-    checks, clubs = _checks(db, players), organization_names(db, [p.id for p in players])
+    checks, clubs = record_checks(db, players), organization_names(db, [p.id for p in players])
     names = _names(db, [c for c, _ in seen])
     consented = set(db.execute(consent_subquery(ConsentPurpose.ANALYTICS.value)).scalars()) if players else set()
     today = date.today()

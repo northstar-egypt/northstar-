@@ -168,6 +168,8 @@ class PermissionsOut(CamelModel):
     can_edit: bool = False
     can_log: bool = False
     can_see_flags: bool = False
+    # Open a release check (services/release.py): a coach of the young player's own academy.
+    can_release: bool = False
 
 
 class MetricColumnOut(CamelModel):

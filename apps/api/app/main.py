@@ -29,6 +29,7 @@ from app.routers import (
     opponents,
     oversight,
     players,
+    release,
     results,
     scout,
     search,
@@ -85,6 +86,7 @@ app.include_router(video.router)
 app.include_router(opponents.router)
 app.include_router(scout.router)
 app.include_router(cases.router)
+app.include_router(release.router)
 app.include_router(results.router)
 app.include_router(oversight.router)
 app.include_router(integrity.router)

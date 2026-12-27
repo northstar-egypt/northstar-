@@ -64,57 +64,72 @@ class Row:
     z: dict | None = None
 
 
+def row_of(pid: str, pf) -> Row | None:
+    """One player's row before it is compared with anyone, or None when the model does not cover him."""
+    p = pf.player
+    group = GROUPS.get(p.get("position") or "")
+    if p.get("tier") != "youth" or p.get("primary_sport") != "football" or group is None:
+        return None
+    matches = [e for e in pf.performance if e.get("schema_ref") == "football.match.v1"]
+    minutes = sum((e.get("metrics") or {}).get("minutes_played", 0) for e in matches)
+    if minutes < MIN_MINUTES:
+        return None
+    totals = defaultdict(float)
+    for e in matches:
+        for k, v in (e.get("metrics") or {}).items():
+            if isinstance(v, (int, float)):
+                totals[k] += v
+    rates = {s: totals[s] * 90 / minutes for s in STATS}
+    rates["pass_completion"] = (totals["passes_completed"] / totals["passes_attempted"]
+                                if totals["passes_attempted"] else None)
+    return Row(pid, group, pf.sex, pf.stated_age, minutes, rates, pf.height_z_last)
+
+
 def rows(features: FeatureSet) -> list[Row]:
     """One row per academy outfield player with MIN_MINUTES of matches."""
-    out = []
-    for pid, pf in features.players.items():
-        p = pf.player
-        group = GROUPS.get(p.get("position") or "")
-        if p.get("tier") != "youth" or p.get("primary_sport") != "football" or group is None:
-            continue
-        matches = [e for e in pf.performance if e.get("schema_ref") == "football.match.v1"]
-        minutes = sum((e.get("metrics") or {}).get("minutes_played", 0) for e in matches)
-        if minutes < MIN_MINUTES:
-            continue
-        totals = defaultdict(float)
-        for e in matches:
-            for k, v in (e.get("metrics") or {}).items():
-                if isinstance(v, (int, float)):
-                    totals[k] += v
-        rates = {s: totals[s] * 90 / minutes for s in STATS}
-        rates["pass_completion"] = (totals["passes_completed"] / totals["passes_attempted"]
-                                    if totals["passes_attempted"] else None)
-        out.append(Row(pid, group, pf.sex, pf.stated_age, minutes, rates, pf.height_z_last))
+    out = [r for pid, pf in features.players.items() if (r := row_of(pid, pf)) is not None]
     _standardise(out)
     return out
 
 
+def _value(r: Row, key: str) -> float | None:
+    return r.rates[key] if key == "pass_completion" else math.log(r.rates[key] + 0.05)
+
+
+def spread_of(cohort: list[Row]) -> dict:
+    """Mean and standard deviation of every statistic among these players; None where there is none."""
+    out = {}
+    for key in (*STATS, "pass_completion"):
+        vals = [v for c in cohort if (v := _value(c, key)) is not None]
+        sd = st.pstdev(vals) if len(vals) >= 2 else 0
+        out[key] = (st.fmean(vals), sd) if sd else None
+    return out
+
+
+def z_of(r: Row, spread: dict) -> dict:
+    out = {}
+    for key, at in spread.items():
+        mine = _value(r, key)
+        out[key] = 0.0 if mine is None or at is None else (mine - at[0]) / at[1]
+    return out
+
+
+def peers_of(r: Row, rs: list[Row]) -> tuple[list[Row], bool]:
+    """Who a player is measured against, and whether they are his age: players of the same sex,
+    position group and age in whole years, or of every age when those are too few."""
+    group = [o for o in rs if o.sex == r.sex and o.group == r.group]
+    same_age = [o for o in group if int(o.age) == int(r.age)]
+    return (same_age, True) if len(same_age) >= MIN_COHORT else (group, False)
+
+
 def _standardise(rs: list[Row]) -> None:
     """z scores within sex, position group and age year, pooled over ages when too few."""
-    def value(r, key):
-        if key == "pass_completion":
-            return r.rates[key]
-        return math.log(r.rates[key] + 0.05)
-
-    keys = (*STATS, "pass_completion")
-    cohorts = defaultdict(list)
+    spreads: dict[tuple, dict] = {}
     for r in rs:
-        cohorts[(r.sex, r.group, int(r.age))].append(r)
-    wide = defaultdict(list)
-    for r in rs:
-        wide[(r.sex, r.group)].append(r)
-    for r in rs:
-        cohort = cohorts[(r.sex, r.group, int(r.age))]
-        if len(cohort) < MIN_COHORT:
-            cohort = wide[(r.sex, r.group)]
-        r.z = {}
-        for key in keys:
-            vals = [value(c, key) for c in cohort if value(c, key) is not None]
-            mine = value(r, key)
-            if mine is None or len(vals) < 2 or st.pstdev(vals) == 0:
-                r.z[key] = 0.0
-            else:
-                r.z[key] = (mine - st.fmean(vals)) / st.pstdev(vals)
+        key = (r.sex, r.group, int(r.age))
+        if key not in spreads:
+            spreads[key] = spread_of(peers_of(r, rs)[0])
+        r.z = z_of(r, spreads[key])
 
 
 def vector(r: Row) -> list[float]:

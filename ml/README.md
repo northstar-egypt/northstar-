@@ -468,6 +468,35 @@ academy outfield players by the pathway model, without players the age rule susp
 - Synthetic data: the skills behind the statistics also decide the outcome ("Talent pathway").
   Goalkeepers are left out.
 
+## Release check (2026-12-27)
+
+```bash
+python -m ml.run_release_eval           # about 40 seconds
+python -m ml.run_release_eval --save    # also write ml/pathway/release_bands.json, which the app quotes
+```
+
+Before a coach lets a player go, the app shows where the pathway model ranks him among academy outfield
+players and how players ranked there turned out (`apps/api/app/services/release.py`). The ranking, without
+players the age rule suspects, is cut into five equal groups, fixed before the first run. 20 reported
+seeds, 1,684 players, 174 future professionals:
+
+| ranked in the | players | future pros | share | 95% interval | of all future pros |
+| --- | --- | --- | --- | --- | --- |
+| **top fifth** | 344 | **100** | **29.1%** | 26.3% to 32.2% | 57% |
+| second fifth | 336 | 40 | 11.9% | 9.1% to 14.8% | 23% |
+| middle fifth | 338 | 20 | 5.9% | 3.6% to 8.1% | 11% |
+| fourth fifth | 336 | 12 | 3.6% | 1.8% to 5.6% | 7% |
+| bottom fifth | 330 | 2 | 0.6% | 0.0% to 1.5% | 1% |
+
+- **A high place is a reason to look again, not a forecast.** Seven in ten of the top fifth did not make it.
+- **A low place is not proof.** 34 of the 174 future professionals were in the lower three fifths.
+- **These shares flatter the model**, like everything in "Talent pathway": the skills behind the
+  statistics also decide the outcome. The app says they come from simulated players, not real careers.
+- The interval resamples whole datasets. The range the app gives around one player's place is a
+  different doubt: his own matches resampled 400 times, the middle 80%. When it runs from the upper
+  two fifths to the lower two, the app says the matches on record are not enough, whatever the place.
+- Goalkeepers, players under 270 minutes and records in doubt get no opinion, and are told why.
+
 ## Where scouts should go (2026-12-02)
 
 `python -m ml.run_scouting_eval`. Scouts based in Cairo; a visit sees an academy's players and

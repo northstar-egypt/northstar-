@@ -472,7 +472,7 @@ export interface PlayerProfile {
     consents: { purpose: string; granted: boolean }[];
   };
   /** What the current role is permitted to do, decided by the API, not by the frontend. */
-  permissions: { canEdit: boolean; canLog: boolean; canSeeFlags: boolean };
+  permissions: { canEdit: boolean; canLog: boolean; canSeeFlags: boolean; canRelease: boolean };
 }
 
 export interface MergedRecord {
@@ -1089,6 +1089,45 @@ export interface CaseCheck {
   label: string;
   state: "ok" | "open" | "unknown";
   detail: string;
+}
+
+/** The release check (apps/api/app/services/release.py). */
+export type ReleaseAnswer = "keep" | "wait" | "release";
+
+export interface ReleaseOpinion {
+  available: boolean;
+  /** Why there is no opinion; the rest is null then. */
+  reason: string | null;
+  headline: string | null;
+  /** Which fifth of the ranking, 0 the top one. */
+  group: number | null;
+  rank: number | null;
+  rankLow: number | null;
+  rankHigh: number | null;
+  pool: number | null;
+  strengths: string | null;
+  points: string[];
+  matches: number | null;
+  minutes: number | null;
+  share: number | null;
+  shareLow: number | null;
+  shareHigh: number | null;
+}
+
+export interface ReleaseCheck {
+  playerId: string;
+  fullName: string;
+  opinion: ReleaseOpinion;
+  checks: CaseCheck[];
+  /** Newest first. */
+  decisions: {
+    decision: ReleaseAnswer;
+    reason: string;
+    decidedOn: string;
+    decidedBy: string | null;
+    rank: number | null;
+    pool: number | null;
+  }[];
 }
 
 export interface CaseEntry {

@@ -1042,6 +1042,22 @@ CHECKS: tuple[Check, ...] = (
         ),
     ),
     Check(
+        "release",
+        "Release check",
+        ("ml.run_release_eval",),
+        tuple(
+            Number(f"{name}, {what}", md(readme, col), out(f"  {name}", idx))
+            for name, readme in (
+                ("top fifth", r"\*\*top fifth\*\*"),
+                ("second fifth", "second fifth"),
+                ("middle fifth", "middle fifth"),
+                ("fourth fifth", "fourth fifth"),
+                ("bottom fifth", "bottom fifth"),
+            )
+            for what, col, idx in (("players", 1, 0), ("future pros", 2, 1), ("share", 3, 2), ("of all future pros", 5, 6))
+        ),
+    ),
+    Check(
         "submissions",
         "Diaspora submission checks",
         ("ml.run_submission_eval",),
@@ -1118,6 +1134,7 @@ SECTIONS: dict[str, tuple[str, ...] | str] = {
     "Football skill in the generator (2026-11-28)": ("football skill",),
     "Talent pathway (2026-12-02)": ("pathway",),
     "Overlooked talent (2026-12-22)": ("overlooked",),
+    "Release check (2026-12-27)": ("release",),
     "Where scouts should go (2026-12-02)": ("scouting",),
     "Policy simulation: the whole pipeline (2026-12-05)": ("policy-sim",),
     "Height forecasts, v1": ("forecast",),

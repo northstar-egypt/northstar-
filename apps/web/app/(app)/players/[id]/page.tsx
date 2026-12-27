@@ -194,6 +194,7 @@ export default function PlayerProfilePage() {
                 Log test day
               </Button>
             ) : null}
+            {data.permissions.canRelease ? <LinkButton href={`/players/${p.id}/release`}>Release check</LinkButton> : null}
           </>
         }
       >

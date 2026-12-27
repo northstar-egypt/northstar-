@@ -273,6 +273,13 @@ def permissions(db: Session, caller: Caller, player: Player) -> dict[str, bool]:
     return {"can_edit": False, "can_log": False, "can_see_flags": False}
 
 
+def may_release(db: Session, caller: Caller, player: Player) -> bool:
+    """Whether this caller may open a release check on this player: a coach, on a young player of
+    their own academy. Nobody else, not even staff: that an academy is thinking of letting a child
+    go is not something the child's guardian agreed to share."""
+    return caller.is_coach and (player.is_minor or player.tier == "youth") and may_view(db, caller, player)[0]
+
+
 def may_create_player(
     caller: Caller, organization_id: uuid.UUID | None
 ) -> tuple[uuid.UUID | None, str | None]:
