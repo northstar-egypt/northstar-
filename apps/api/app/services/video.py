@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -37,6 +39,9 @@ from app.models.video_upload import VideoUpload
 from app.services.access import Caller, may_view, permissions, visible_players
 
 NAMED = "named"
+# A top speed needs time to show: a player filmed for a minute may never have had to sprint. Our
+# own choice, not a measured one; 20 minutes is about a quarter of a youth match.
+SPEED_MINUTES = 20.0
 
 
 class NotFound(LookupError):
@@ -203,6 +208,37 @@ def unname_track(db: Session, caller: Caller, video_id: uuid.UUID, track: int) -
     clip.report = clip.report | {NAMED: {str(t): str(e.id) for t, (e, _) in named.items()}}
     _audit(db, caller, "video.unname", player.id, clip, track)
     db.flush()
+
+
+@dataclass(frozen=True)
+class TopSpeed:
+    value: float  # metres a second
+    day: date
+    # How far off a top speed typically was on that clip, or None when it was not graded.
+    error: float | None
+
+    def words(self) -> str:
+        trust = f"typically within {self.error:.2f} m/s" if self.error is not None else "accuracy not measured"
+        return f"top speed {self.value:.1f} m/s on video, {trust}"
+
+
+def top_speeds(db: Session, player_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, TopSpeed]:
+    """Each player's highest top speed on match video, from clips that saw them long enough."""
+    named = {uuid.UUID(entry): (accuracy or {}).get("top_speed_error_median_ms")
+             for names_, accuracy in db.execute(select(VideoAnalysis.report[NAMED], VideoAnalysis.report["accuracy"])
+                                                .where(VideoAnalysis.report.has_key(NAMED))).all()
+             for entry in names_.values()}
+    out: dict[uuid.UUID, TopSpeed] = {}
+    rows = db.execute(select(PerformanceEntry.id, PerformanceEntry.player_id, PerformanceEntry.period_start,
+                             PerformanceEntry.metrics).where(PerformanceEntry.id.in_(named))).all()
+    wanted = set(player_ids)
+    for entry_id, player_id, day, metrics in rows:
+        if player_id not in wanted or metrics.get("minutes", 0) < SPEED_MINUTES or "top_speed_ms" not in metrics:
+            continue
+        found = TopSpeed(metrics["top_speed_ms"], day, named[entry_id])
+        if player_id not in out or found.value > out[player_id].value:
+            out[player_id] = found
+    return out
 
 
 def for_player(db: Session, caller: Caller, player_id: uuid.UUID) -> list[dict]:

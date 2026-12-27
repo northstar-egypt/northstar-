@@ -26,6 +26,7 @@ viewer. Fed into profiles it is the platform's largest source of measurements.
    - Late bloomer: a player whose speed and involvement climb over seasons while still small.
    - Fraud: physical output that is impossible for the stated age is flagged.
    - Scout search can filter on video metrics ("fastest U15 wingers").
+     Built 2026-12-26 for top speed: "U15 wingers, fast on video".
    - Federation oversight shows which academies and regions are filmed and which are not.
 5. **Every video number carries its grade.** A metric shows how accurate that metric was on
    graded clips (passes currently F1 0.47 on held-out clips), and a metric below a set bar is

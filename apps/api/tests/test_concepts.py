@@ -387,3 +387,78 @@ def test_a_two_word_name_finds_that_player_through_the_api(client, auth, db, wor
     assert str(player.id) in [r["player"]["id"] for r in body["results"]]
     assert all("حجازي" in r["player"]["fullName"] for r in body["results"])
     assert [c["label"] for c in body["parsed"]["chips"]] == ["name: منير", "name: حجازي"]
+
+
+# ---------------------------------------------------------------------------
+# Fast on video
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def filmed(db, squad):
+    """The squad on one graded match video, Concept Boy 11 the fastest. Boy 10 was seen for only two
+    minutes, at a speed that would otherwise lead."""
+    from app.models.performance_entry import PerformanceEntry
+    from app.models.video_analysis import VideoAnalysis
+    from tests.conftest import TODAY
+
+    named = {}
+    for i, player in enumerate(squad):
+        short = i == 10
+        entry = PerformanceEntry(
+            player_id=player.id, sport="football", period_type="video_player", period_start=TODAY,
+            metrics={"minutes": 2.0 if short else 40.0, "distance_m": 4000.0, "metres_per_minute": 100.0,
+                     "top_speed_ms": 12.0 if short else 5.0 + i * 0.2, "sprints": 0},
+            schema_ref="football.video_player.v1", source="test", is_validated=True)
+        db.add(entry)
+        db.flush()
+        named[str(i)] = str(entry.id)
+    clip = VideoAnalysis(
+        sport="football", title="Speed clip", start_seconds=0.0, duration_seconds=2400.0,
+        player_schema_ref="football.video_player.v1", team_schema_ref="football.video_team.v1",
+        report={"players": [], "teams": [], "named": named, "accuracy": {"top_speed_error_median_ms": 0.12}},
+        source="test", external_id=str(uuid.uuid4()))
+    db.add(clip)
+    db.flush()
+    return clip
+
+
+@pytest.mark.parametrize("query", ["fast on video", "boys, top speed on video", "سريع في الفيديو"])
+def test_fast_on_video_goes_by_the_speed_measured_on_video(client, auth, squad, filmed, query):
+    body = _search(client, auth, query)
+    found = {r["player"]["id"]: r for r in body["results"]}
+    # Boy 11 has the slowest sprint test and the highest speed on video.
+    assert "top speed 7.2 m/s on video, typically within 0.12 m/s" in found[str(squad[11].id)]["highlights"]
+    assert str(squad[0].id) not in found
+    assert str(squad[10].id) not in found, "two minutes of video is too little to go by"
+    assert all(c["understood"] for c in body["parsed"]["chips"])
+
+
+def test_fast_alone_stays_the_sprint_test(client, auth, squad, filmed):
+    body = _search(client, auth, "fast")
+    found = {r["player"]["id"]: r for r in body["results"]}
+    assert str(squad[0].id) in found and str(squad[11].id) not in found
+    assert not any("on video" in h for r in body["results"] for h in r["highlights"])
+
+
+def test_a_clip_that_was_not_graded_says_so(client, auth, db, squad, filmed):
+    filmed.report = {k: v for k, v in filmed.report.items() if k != "accuracy"}
+    db.flush()
+    body = _search(client, auth, "fast on video")
+    mine = next(r for r in body["results"] if r["player"]["id"] == str(squad[11].id))
+    assert mine["highlights"][-1].endswith("accuracy not measured")
+
+
+def test_video_speed_leaves_out_a_player_without_analytics_consent(client, auth, db, squad, filmed):
+    from app.models.consent import Consent
+
+    db.query(Consent).filter_by(player_id=squad[11].id, purpose="analytics").delete()
+    db.flush()
+    found = {r["player"]["id"] for r in _search(client, auth, "fast on video")["results"]}
+    assert str(squad[11].id) not in found and str(squad[9].id) in found
+
+
+def test_video_speed_needs_enough_players_to_compare_with(client, auth, db, squad, filmed):
+    filmed.report = filmed.report | {"named": dict(list(filmed.report["named"].items())[:7])}
+    db.flush()
+    assert not {str(p.id) for p in squad} & {r["player"]["id"] for r in _search(client, auth, "fast on video")["results"]}

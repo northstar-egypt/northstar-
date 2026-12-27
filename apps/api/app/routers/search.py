@@ -17,7 +17,7 @@ from app.db import get_db
 from app.deps import current_user
 from app.models.player import Player
 from app.schemas.views import SearchRequest, SearchResponse, SearchResultOut
-from app.services import cohort, search as search_service, views
+from app.services import cohort, search as search_service, video, views
 from app.services.access import Caller, may_view, redact
 
 router = APIRouter(tags=["search"])
@@ -69,6 +69,9 @@ def search(
     heights = views.measurement_series(db, player_ids, "height_cm")
     org_names = views.organization_names(db, player_ids)
 
+    # The speed a video search went by, with how far to trust it, on each result.
+    speeds = video.top_speeds(db, player_ids) if "fast_on_video" in parsed_filters.get("concepts", []) else {}
+
     results: list[SearchResultOut] = []
     for player in players:
         series = heights.get(player.id, [])
@@ -103,7 +106,8 @@ def search(
                 # filters too), so there is nothing to rank by. A fabricated relevance score
                 # would imply an ordering the filters do not produce.
                 match_score=1.0,
-                highlights=search_service.highlights(player, height_cm, age),
+                highlights=search_service.highlights(player, height_cm, age)
+                + ([speeds[player.id].words()] if player.id in speeds else []),
                 trend=[value for _, value in series[-views.TREND_POINTS :]],
                 withheld=False,
             )
