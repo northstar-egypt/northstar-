@@ -29,7 +29,7 @@ from app.models.organization import Organization
 from app.models.performance_entry import PerformanceEntry
 from app.models.player import Player
 from app.models.player_organization import PlayerOrganization
-from app.services import cohort, flags, forecast, merge, pro_compare, radar, rating
+from app.services import cohort, flags, forecast, merge, pro_compare, radar, rating, video
 from app.services.writes import TEST_DAY
 from app.services.access import (
     Caller,
@@ -764,6 +764,7 @@ def _academy_coverage(db: Session, sport: str, today: date) -> list[dict]:
         ).scalars()
     )
 
+    filmed = video.filmed_by_academy(db, sport)
     rows: list[dict] = []
     for organization in organizations:
         player_ids = list(
@@ -789,6 +790,7 @@ def _academy_coverage(db: Session, sport: str, today: date) -> list[dict]:
         ).all() if youth_ids else []
         staleness = [(today - last_at).days for _, last_at in last_logs]
 
+        film = filmed.get(organization.id)
         complete = sum(
             1 for player_id in player_ids if consent_complete(consent_state(db, player_id))
         )
@@ -804,6 +806,9 @@ def _academy_coverage(db: Session, sport: str, today: date) -> list[dict]:
                     round(100 * complete / len(player_ids), 1) if player_ids else 0.0
                 ),
                 "open_flags": flags.open_flag_count(db, organization.id),
+                "match_videos": film["videos"] if film else 0,
+                "last_filmed_on": film["last"] if film else None,
+                "players_named_on_video": len(film["players"] & set(player_ids)) if film else 0,
             }
         )
     return rows

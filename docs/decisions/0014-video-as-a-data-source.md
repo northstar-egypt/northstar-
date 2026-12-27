@@ -48,4 +48,6 @@ viewer. Fed into profiles it is the platform's largest source of measurements.
   `football.video_player.v1` period rather than a new schema. Touches, passes and possession per
   player are not measured yet.
 - 2026-12-23: point 1, upload (decision 0017). An uploaded clip belongs to the coach's academy.
-- Not built: the forecasts, detectors, search and oversight of point 4.
+- 2026-12-26: the oversight part of point 4. The federation home shows which academies have a
+  measured match video and the governorates with young players where none has.
+- Not built: the forecasts and detectors of point 4. Search by video numbers is a separate change.

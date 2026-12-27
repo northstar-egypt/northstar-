@@ -411,3 +411,48 @@ def test_loading_a_new_analysis_takes_the_old_names_and_their_numbers(client, au
     assert db.query(VideoAnalysis).filter_by(external_id=clip.external_id).count() == 0
     assert db.query(PerformanceEntry).filter_by(schema_ref="football.video_player.v1", source="test").count() == 0
     assert remove(db, "test", "never loaded") == 0
+
+
+def test_oversight_counts_an_academys_own_measured_videos(client, auth, db, world, clip):
+    """Its own analysed videos, the latest match day and the players named. Outside footage (`clip`
+    belongs to nobody), another sport and a video kept only for clips do not count."""
+    from app.models.video_analysis import VideoAnalysis
+    from app.models.video_upload import VideoUpload
+
+    academy = world["orgs"]["a"]
+
+    def rows(sport="football"):
+        body = client.get(f"/oversight?sport={sport}", headers=auth("federation")).json()
+        return {r["organization"]["id"]: r for r in body["academies"]}
+
+    before = rows()
+    assert before[str(academy.id)]["matchVideos"] == 0 and before[str(academy.id)]["lastFilmedOn"] is None
+
+    def filmed(day, status="done"):
+        v = None
+        if status == "done":
+            v = VideoAnalysis(sport="football", title="Own match", start_seconds=0.0, duration_seconds=60.0,
+                              player_schema_ref=clip.player_schema_ref, team_schema_ref=clip.team_schema_ref,
+                              report=_report(), source="academy_video", external_id=str(uuid.uuid4()),
+                              organization_id=academy.id)
+            db.add(v)
+            db.flush()
+        db.add(VideoUpload(organization_id=academy.id, video_analysis_id=v.id if v else None, sport="football",
+                           title="Own match", played_on=day, size_bytes=1, status=status))
+        db.flush()
+        return v
+
+    old, new = date.today() - timedelta(days=30), date.today() - timedelta(days=5)
+    first, second = filmed(new), filmed(old)
+    filmed(date.today(), status="kept")
+    player = world["players"]["adult_a"]
+    # The same player on both videos is one player.
+    for v, day in ((first, new), (second, old)):
+        done = _name(client, auth, v, player, day=day.isoformat())
+        assert done.status_code in (200, 204), done.text
+
+    after = rows()
+    mine = after[str(academy.id)]
+    assert (mine["matchVideos"], mine["lastFilmedOn"], mine["playersNamedOnVideo"]) == (2, new.isoformat(), 1)
+    assert all(r["matchVideos"] == before[k]["matchVideos"] for k, r in after.items() if k != str(academy.id))
+    assert all(r["matchVideos"] == 0 for r in rows("table_tennis").values() if r["organization"]["id"] == str(academy.id))

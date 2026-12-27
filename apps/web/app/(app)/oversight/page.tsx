@@ -20,6 +20,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { StackedAges } from "@/components/charts";
 import { CoverageBars, CoverageGaps, EgyptMap } from "@/components/egypt-map";
+import { FilmedAcademies } from "@/components/filmed-academies";
 import {
   Button,
   Card,
@@ -306,6 +307,13 @@ export default function OversightPage() {
           )}
         </Card>
 
+        {youthAcademies.length > 0 ? (
+          <Card>
+            <SectionTitle>Filmed matches</SectionTitle>
+            <FilmedAcademies academies={youthAcademies} regionName={regionName} />
+          </Card>
+        ) : null}
+
         <Card>
           <SectionTitle>{football ? "Players by age and tier" : "Players by age"}</SectionTitle>
           <StackedAges rows={data.byAgeTier} />
@@ -336,6 +344,7 @@ export default function OversightPage() {
               <Th>Last submission</Th>
               <Th>Median staleness</Th>
               <Th>Consent complete</Th>
+              <Th>Match videos</Th>
               <Th>Flags</Th>
             </tr>
           </thead>
@@ -364,6 +373,7 @@ export default function OversightPage() {
                 >
                   {a.consentCompletePct}%
                 </Td>
+                <Td className="tabular-nums">{a.matchVideos || "none"}</Td>
                 <Td className="tabular-nums">{a.openFlags}</Td>
               </tr>
             ))}

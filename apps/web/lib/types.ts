@@ -552,6 +552,12 @@ export interface CoverageRow {
   medianStalenessDays: number | null;
   consentCompletePct: number;
   openFlags: number;
+  /** The academy's own match videos that were measured. */
+  matchVideos: number;
+  /** Null when none was measured, or the match day is not known. */
+  lastFilmedOn: string | null;
+  /** Of its players, how many a coach has named on one of those videos. */
+  playersNamedOnVideo: number;
 }
 
 export interface OversightSummary {
