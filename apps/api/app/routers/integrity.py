@@ -160,14 +160,14 @@ def decide_flag(
         )
     db.commit()
 
-    updated = flag_service.list_integrity_flags(db, status=None, limit=500)
-    for row in updated:
-        if row["id"] == str(flag_id):
-            return IntegrityFlagOut.model_validate(row)
-
-    raise HTTPException(
-        status_code=http_status.HTTP_404_NOT_FOUND, detail="No such flag."
-    )
+    # The case itself, by its id. It used to be searched for in the first 500 of the queue, so
+    # a case decided further down was saved and then answered 404.
+    row = flag_service.integrity_flag(db, flag_id)
+    if row is None:
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND, detail="No such flag."
+        )
+    return IntegrityFlagOut.model_validate(row)
 
 
 @router.post(
