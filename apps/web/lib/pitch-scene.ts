@@ -423,6 +423,7 @@ export class PitchScene {
   private readonly sun = new THREE.DirectionalLight("#fff6e6", 2.7);
   private readonly shapes = bodyShapes();
   private readonly cloths = new Map<string, THREE.Material>();
+  private readonly paints = new Map<string, THREE.Material>();
   private readonly figures = new Map<number, Figure>();
   private readonly gaits = new Map<number, Gait>();
   private readonly marks = new THREE.Group();
@@ -571,6 +572,7 @@ export class PitchScene {
         }
       }
     });
+    this.paints.forEach((m) => m.dispose());
     this.floor.material.uniforms.map.value?.dispose();
     this.sun.shadow.map?.dispose();
     this.renderer.dispose();
@@ -620,10 +622,22 @@ export class PitchScene {
     }
   }
 
+  /**
+   * Shapes are made anew for every picture, their materials are kept. Throwing away the last material of a
+   * kind also throws away its program on the graphics chip, and building that again stops the replay.
+   */
+  private paintOf(colour: string, opacity: number, vertexColors: boolean): THREE.Material {
+    const key = `${colour} ${opacity} ${vertexColors}`;
+    let m = this.paints.get(key);
+    if (!m) {
+      m = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, vertexColors, toneMapped: false });
+      this.paints.set(key, m);
+    }
+    return m;
+  }
+
   private flat(g: THREE.BufferGeometry, colour: string, opacity: number, order: number): THREE.Mesh {
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
-      color: colour, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, vertexColors: g.hasAttribute("color"), toneMapped: false,
-    }));
+    const m = new THREE.Mesh(g, this.paintOf(colour, opacity, g.hasAttribute("color")));
     m.renderOrder = order;
     this.marks.add(m);
     return m;
@@ -657,7 +671,6 @@ export class PitchScene {
   private draw(): void {
     for (const m of [...this.marks.children] as THREE.Mesh[]) {
       m.geometry.dispose();
-      (m.material as THREE.Material).dispose();
       this.marks.remove(m);
     }
     const { t, first, second, overlay, offsideLine, spotlight } = this.moment!;
