@@ -117,6 +117,7 @@ function Top({ data, kit, chooser }: { data: ClubHome; kit: "home" | "away" | "t
         { label: "goals", value: `${r.goalsFor}:${r.goalsAgainst}`, hint: difference === 0 ? "level" : `${difference > 0 ? "+" : "−"}${Math.abs(difference)}` },
       ]}>
       {chooser}
+      <div className="mt-6"><LinkButton href={`/club/next?id=${data.club.id}`}>Who we play next</LinkButton></div>
       {data.form.length ? (
         <ol aria-label="Last matches, newest first" className="mt-7 flex flex-wrap gap-2">
           {data.form.map((m) => {

@@ -24,6 +24,7 @@ def test_the_saved_results_equal_the_readme(budget: int, name: str) -> None:
     saved = SAVED["plans"][scouting_map.PLANS[name]][str(budget)]
     # The README sums future pros over the seeds and the screens show the mean.
     assert saved["seen"] == round(SEEN[(budget, name)] / len(SAVED["seeds"]), 1)
+    assert sum(saved["seenBySeed"]) == SEEN[(budget, name)] and len(saved["seenBySeed"]) == len(SAVED["seeds"])
     assert saved["governorates"] == VISITED[(budget, name)]
 
 

@@ -12,7 +12,8 @@ equal the README's two tables, or it stops without writing.
 
 The map's dots are one seed (DOT_SEED), academy by academy: which academies each plan visits
 and how many future professionals each holds. Totals are means over the five seeds (each seed is one synthetic national academy system), to
-one decimal. Synthetic, like everything committed here; named `.sample.json` as the repo's data
+one decimal, with each seed's own count beside them, so the simulator can say how much a
+difference between two plans varies from one simulated country to the next. Synthetic, like everything committed here; named `.sample.json` as the repo's data
 rules ask.
 """
 
@@ -77,6 +78,7 @@ def main() -> int:
     seen = defaultdict(float)        # (plan, budget, governorate): pros seen, summed over seeds
     visited = defaultdict(float)     # (plan, budget, governorate): academies visited
     totals = defaultdict(int)        # (plan, budget): pros seen, summed over seeds
+    by_seed = defaultdict(int)       # (plan, budget, seed): pros seen in that one country
     reached = defaultdict(int)       # (plan, budget): governorates visited, summed over seeds
     calls = defaultdict(int)         # (plan, budget): academies visited, summed over seeds
     pros_in = defaultdict(float)     # governorate: future pros, summed over seeds
@@ -121,6 +123,7 @@ def main() -> int:
                         seen[(name, b, region[a])] += n
                         visited[(name, b, region[a])] += 1
                         totals[(name, b)] += n
+                        by_seed[(name, b, seed)] += n
 
     n = len(REPORTED)
     seen_table, visited_table = readme_tables(Path("ml/README.md").read_text(encoding="utf-8"))
@@ -146,6 +149,7 @@ def main() -> int:
             label: {
                 str(b): {
                     "seen": round(totals[(name, b)] / n, 1),
+                    "seenBySeed": [by_seed[(name, b, s)] for s in REPORTED],
                     "governorates": round(reached[(name, b)] / n, 1),
                     "visits": round(calls[(name, b)] / n, 1),
                     "byGovernorate": {g: [round(seen[(name, b, g)] / n, 1), round(visited[(name, b, g)] / n, 1)]

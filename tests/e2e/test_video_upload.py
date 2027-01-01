@@ -83,7 +83,8 @@ def test_a_coach_marks_the_pitch_sends_the_video_and_takes_it_back(sign_in, page
     finally:
         page.get_by_role("button", name=f"Remove {TITLE}").first.click()
         page.get_by_role("button", name="Delete for good").click()
-        page.get_by_role("button", name=f"Remove {TITLE}").wait_for(state="detached", timeout=15000)
+        # This button goes once the server has answered; "Remove" went as soon as it was pressed.
+        page.get_by_role("button", name="Delete for good").wait_for(state="detached", timeout=15000)
     assert all(u["title"] != TITLE for u in api("/video/uploads", coach)["uploads"])
 
 

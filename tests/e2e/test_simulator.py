@@ -7,6 +7,7 @@ holds equal to ml/README.md, so no number is typed in here.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -16,13 +17,14 @@ from conftest import SETTLE_MS, WEB_URL, text_of
 DATA = json.loads(
     (Path(__file__).resolve().parents[2] / "apps/web/public/story/scouting-map.sample.json").read_text("utf-8")
 )
-FAIR, GREEDY = "NorthStar, every governorate", "NorthStar, most pros"
+FAIR, GREEDY, NEAREST = "NorthStar, every governorate", "NorthStar, most pros", "Nearest academies first"
 EVERYONE = sum(g["pros"] for g in DATA["governorates"].values())
 PHONE = {"width": 390, "height": 844}
 
 
-def shown(x: float) -> str:
-    return str(round(x)) if abs(x - round(x)) < 0.05 else f"{x:.1f}"
+def whole(x: float) -> int:
+    """As the browser rounds: a half goes up."""
+    return math.floor(x + 0.5)
 
 
 def figures(page) -> list[str]:
@@ -32,7 +34,8 @@ def figures(page) -> list[str]:
 
 def expected(plan: str, days: int) -> list[str]:
     at = DATA["plans"][plan][str(days)]
-    return [shown(at["seen"]), shown(EVERYONE - at["seen"]), shown(at["governorates"]), shown(at["visits"])]
+    found = whole(at["seen"])
+    return [str(n) for n in (found, whole(EVERYONE) - found, whole(at["governorates"]), whole(at["visits"]))]
 
 
 def test_the_federation_moves_the_days_and_the_rule(sign_in, page):
@@ -40,7 +43,13 @@ def test_the_federation_moves_the_days_and_the_rule(sign_in, page):
     page.get_by_role("navigation", name="Main").get_by_role("link", name="Simulator").click()
     page.get_by_role("heading", name="Egypt simulator").wait_for(timeout=20000)
     body = text_of(page)
-    assert "simulated" in body and "made-up players" in body
+    assert "simulated" in body and "made-up players" in body and "readme" not in body
+    # It opens on the strongest plan, and every difference comes with its range.
+    assert figures(page) == expected(GREEDY, 60)
+    ahead = [a - b for a, b in zip(*(DATA["plans"][p]["60"]["seenBySeed"] for p in (GREEDY, NEAREST)))]
+    assert min(ahead) > 0
+    assert f"{whole(sum(ahead) / len(ahead))} more than visiting the nearest academies first" in body
+    assert f"it ran from {min(ahead)} more to {max(ahead)} more" in body
 
     days = page.get_by_label("Scouting days in a season")
     for budget in (30, 60, 120):  # the budgets ml/README.md publishes
@@ -51,8 +60,10 @@ def test_the_federation_moves_the_days_and_the_rule(sign_in, page):
 
     # At 60 days covering every governorate finds fewer than going nearest first, and it says so.
     days.fill("60")
-    nearest = DATA["plans"]["Nearest academies first"]["60"]["seen"] - DATA["plans"][FAIR]["60"]["seen"]
-    assert f"{shown(nearest)} fewer than visiting the nearest academies first" in text_of(page)
+    behind = DATA["plans"][NEAREST]["60"]["seen"] - DATA["plans"][FAIR]["60"]["seen"]
+    body = text_of(page)
+    assert f"{whole(behind)} fewer than visiting the nearest academies first" in body
+    assert "so neither is clearly better" in body
     assert not page.console_errors, page.console_errors
 
 
@@ -62,7 +73,7 @@ def test_enough_days_find_everyone(sign_in, page):
     days.wait_for(timeout=20000)
     days.press("End")
     found, missed, governorates, academies = figures(page)
-    assert (found, missed) == (shown(EVERYONE), "0")
+    assert (found, missed) == (str(whole(EVERYONE)), "0")
     assert (governorates, academies) == (str(len(DATA["governorates"])), str(DATA["academies"]))
     assert "more days would find nobody new" in text_of(page)
 
@@ -70,8 +81,8 @@ def test_enough_days_find_everyone(sign_in, page):
 def test_pointing_at_a_governorate_gives_its_numbers(sign_in, page):
     sign_in("Federation", "/oversight", then="/simulator")
     page.locator("g[data-code='EG-SHG']").click(timeout=20000)
-    at, whole = DATA["plans"][FAIR]["60"]["byGovernorate"]["EG-SHG"][0], DATA["governorates"]["EG-SHG"]
-    assert f"{whole['name']}: {shown(at)} of its {shown(whole['pros'])} future pros found".lower() in text_of(page)
+    at, place = DATA["plans"][GREEDY]["60"]["byGovernorate"].get("EG-SHG", [0])[0], DATA["governorates"]["EG-SHG"]
+    assert f"{place['name']}: {whole(at)} of its {whole(place['pros'])} future pros found".lower() in text_of(page)
 
 
 @pytest.mark.parametrize("role, home", [("Coach", "/dashboard"), ("Player", "/me")])

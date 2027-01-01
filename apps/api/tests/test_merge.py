@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 from app.models.audit_log import AuditLog
 from app.models.enums import FlagStatus, FlagType
-from app.models.flag import Flag
+from app.models.flag import Flag, FlagEvent
 from app.models.match_event import MatchEvent
 from app.models.measurement import Measurement
 from app.models.performance_entry import PerformanceEntry
@@ -58,6 +58,14 @@ def _undo(client, auth, merged_id, who="federation"):
     )
 
 
+def _written(db, flag_id):
+    """How many history entries and audit rows a case has."""
+    return (
+        db.query(FlagEvent).filter(FlagEvent.flag_id == flag_id).count(),
+        db.query(AuditLog).filter(AuditLog.entity_id == flag_id).count(),
+    )
+
+
 def _heights(db, player_id):
     return sorted(
         (m.measured_at, float(m.value))
@@ -81,6 +89,25 @@ def test_confirming_a_duplicate_merges_into_the_record_with_more_history(client,
     # Same metric, same day: B's own readings win and A's stay behind on A.
     assert len(_heights(db, b.id)) == 7
     assert len(_heights(db, a.id)) == 6
+
+
+def test_confirming_a_duplicate_past_the_500th_merges_and_answers(client, auth, db, world, case):
+    """The answer used to be searched for in the first 500 cases of the queue: past them the
+    two records were merged and the reviewer was told "No such flag"."""
+    from tests.test_flags import bury
+
+    a, b = world["players"]["adult_a"], world["players"]["adult_b"]
+    bury(db, world)
+    first_500 = client.get("/integrity/flags?status=&limit=500", headers=auth("federation")).json()
+    assert str(case.id) not in {row["id"] for row in first_500}, "the case is not past the 500th"
+
+    response = _confirm(client, auth, case)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["id"], body["status"]) == (str(case.id), FlagStatus.CONFIRMED.value)
+    assert any("Same boy" in entry["what"] for entry in body["history"])
+    db.expire_all()
+    assert db.get(Player, a.id).status == "merged" and db.get(Player, a.id).merged_into == b.id
 
 
 def test_the_reviewer_may_choose_the_record_to_keep(client, auth, db, world, case):
@@ -256,6 +283,51 @@ def test_dismissing_a_duplicate_merges_nothing(client, auth, db, world, case):
     db.expire_all()
     assert db.get(Player, world["players"]["adult_a"].id).status == "active"
     assert db.get(Player, world["players"]["adult_b"].id).status == "active"
+
+
+@pytest.mark.parametrize("decision", ["dismissed", "needs_info", "confirmed"])
+def test_a_merged_case_is_not_decided_again_until_the_merge_is_undone(
+    client, auth, db, world, case, decision
+):
+    """It used to be saved: the case said "dismissed" while the two records stayed merged."""
+    a = world["players"]["adult_a"]
+    assert _confirm(client, auth, case).status_code == 200
+    written = _written(db, case.id)
+
+    def decide():
+        return client.post(
+            f"/integrity/flags/{case.id}/decision",
+            json={"decision": decision, "reason": "Two different boys."}, headers=auth("federation"),
+        )
+
+    response = decide()
+    assert response.status_code == 409
+    assert "undo the merge first" in response.json()["detail"]
+    db.expire_all()
+    assert db.get(Flag, case.id).status == FlagStatus.CONFIRMED.value
+    assert _written(db, case.id) == written
+
+    assert _undo(client, auth, a.id).status_code == 204
+    response = decide()
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == decision
+
+
+def test_another_case_on_the_merged_record_is_not_decided(client, auth, db, world, case):
+    """The merge closed it. A reviewer who still has it open gets the reason."""
+    other, _ = flag_service.upsert(
+        db, player_id=world["players"]["adult_a"].id, flag_type=FlagType.FRAUD.value,
+        reason="Test reason, long enough to be a sentence.", evidence={"points": []},
+        detector_name="test_detector", detector_version="v1", fingerprint="other",
+    )
+    assert _confirm(client, auth, case).status_code == 200
+    response = client.post(
+        f"/integrity/flags/{other.id}/decision",
+        json={"decision": "confirmed", "reason": "His birth date is wrong."}, headers=auth("federation"),
+    )
+    assert response.status_code == 409
+    db.expire_all()
+    assert db.get(Flag, other.id).status == FlagStatus.DISMISSED.value
 
 
 def test_a_match_between_the_two_records_is_not_turned_into_one_against_himself(

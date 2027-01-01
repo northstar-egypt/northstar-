@@ -8,6 +8,8 @@
 export interface PlanAtBudget {
   /** Future professionals seen, mean of the simulated countries. */
   seen: number;
+  /** The same count in each simulated country, in the order of `seeds`. */
+  seenBySeed: number[];
   /** Governorates with at least one visit, mean of the simulated countries. */
   governorates: number;
   /** Academies visited, mean of the simulated countries. */
@@ -42,8 +44,25 @@ export const PERFECT = "Perfect knowledge";
 
 export async function getScoutingPlans(): Promise<ScoutingPlans> {
   const response = await fetch("/story/scouting-map.sample.json");
-  if (!response.ok) throw new Error("The simulation's saved results are missing. Run python -m ml.scouting_map.");
+  if (!response.ok) throw new Error("The simulation's results could not be loaded.");
   return response.json();
+}
+
+/** How one plan's count compares with another's: the mean difference, and the lowest and highest of
+ * it in one simulated country, all in whole players. */
+export function difference(a: PlanAtBudget, b: PlanAtBudget): { mean: number; low: number; high: number } {
+  const each = a.seenBySeed.map((n, i) => n - b.seenBySeed[i]);
+  return { mean: Math.round(each.reduce((sum, d) => sum + d, 0) / each.length), low: Math.min(...each), high: Math.max(...each) };
+}
+
+/** "6 fewer", "14 more", "the same number". */
+export const moreOrFewer = (d: number) => (d === 0 ? "the same number" : `${Math.abs(d)} ${d > 0 ? "more" : "fewer"}`);
+
+/** How far a difference moved between the simulated countries. */
+export function spreadWords({ low, high }: { low: number; high: number }, countries: number): string {
+  if (low === high) return `It was the same in all ${countries} simulated countries.`;
+  const words = `Across the ${countries} simulated countries it ran from ${moreOrFewer(low)} to ${moreOrFewer(high)}`;
+  return low < 0 && high > 0 ? `${words}, so neither is clearly better.` : `${words}.`;
 }
 
 /** A mean to one decimal, without a needless ".0". */

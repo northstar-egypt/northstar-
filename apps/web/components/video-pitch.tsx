@@ -1,5 +1,6 @@
 /** The pitch a match video is drawn on: the clip's own screen and a player's file share it. */
 
+import { HeatField } from "@/components/video-field";
 import type { VideoDetail } from "@/lib/types";
 
 /** Neutral team colours: the report knows which players belong together, not the kit colours. */
@@ -26,27 +27,12 @@ export function VideoPitch({
   const m = 5; // SVG units per metre
   const W = clip.pitchLength * m;
   const H = clip.pitchWidth * m;
-  const peak = Math.max(1, ...grid.flat());
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={label}>
-      <rect x={0} y={0} width={W} height={H} fill="#131315" />
-      {grid.map((row, r) =>
-        row.map((count, c) =>
-          count > 0 ? (
-            <rect
-              key={`${r}-${c}`}
-              x={c * clip.cell * m}
-              y={r * clip.cell * m}
-              width={clip.cell * m}
-              height={clip.cell * m}
-              fill={tint}
-              fillOpacity={0.08 + 0.6 * (count / peak)}
-            />
-          ) : null,
-        ),
-      )}
-      <PitchLines W={W} H={H} m={m} />
+    <div className="relative bg-[#131315]">
+    <HeatField grid={grid} length={clip.pitchLength} width={clip.pitchWidth} tint={tint} />
+    <svg viewBox={`0 0 ${W} ${H}`} className="relative block w-full" role="img" aria-label={label}>
+      <PitchLines W={W} H={H} m={m} colour="rgba(255,255,255,0.28)" />
       {clip.players.map((p) => {
         const on = p.track === selected;
         return (
@@ -77,11 +63,12 @@ export function VideoPitch({
         );
       })}
     </svg>
+    </div>
   );
 }
 
-export function PitchLines({ W, H, m }: { W: number; H: number; m: number }) {
-  const line = { stroke: "#3a3a40", strokeWidth: 2, fill: "none" };
+export function PitchLines({ W, H, m, colour = "#3a3a40" }: { W: number; H: number; m: number; colour?: string }) {
+  const line = { stroke: colour, strokeWidth: 2, fill: "none" };
   const boxTop = (H - 40.32 * m) / 2;
   return (
     <g>

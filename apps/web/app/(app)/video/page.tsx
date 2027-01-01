@@ -149,7 +149,7 @@ function ClipView({ clip, track, onChange }: { clip: VideoDetail; track: number;
           onPick={(track) => setFocus({ kind: "player", track })}
         />
         <p className="mt-2 text-xs text-slate-500">
-          Shading is time spent in each 5 m square{player ? " by this player" : " by the team's outfield players"}. Dots
+          Brighter means more time spent there{player ? " by this player" : " by the team's outfield players"}. Dots
           are average positions; a ringed dot is a goalkeeper. Click a dot to see that player. Each team&apos;s own goal
           is the end its goalkeeper stood at.
         </p>

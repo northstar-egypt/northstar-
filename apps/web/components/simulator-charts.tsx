@@ -15,12 +15,17 @@ import { useMemo, useState } from "react";
 import { niceTicks } from "@/components/charts";
 import { GOVERNORATE_PATHS } from "@/components/egypt-map-data";
 import { placeGovernorates } from "@/lib/academy-dots";
-import { FAIR, NEAREST, PERFECT, one, type PlanAtBudget, type ScoutingPlans } from "@/lib/scouting-plans";
+import { FAIR, NEAREST, PERFECT, type PlanAtBudget, type ScoutingPlans } from "@/lib/scouting-plans";
 
 const FOUND = "#f0c75e";
 const MISSED = "#a50f26";
 /** The Delta, the Nile valley down to Aswan, and the edge of Sinai, as on the public map. */
 const CROP = { x: 190, y: -4, w: 270, h: 538 };
+/** People are counted whole; missed is what is left, so the two always add up. */
+const whole = (r: { pros: number; found: number }) => {
+  const [pros, found] = [Math.round(r.pros), Math.round(r.found)];
+  return { pros, found, missed: pros - found };
+};
 /** A circle's area is its number of future professionals. */
 const size = (pros: number) => 1.9 * Math.sqrt(pros);
 
@@ -70,7 +75,7 @@ export function FoundMapByGovernorate({ data, at }: { data: ScoutingPlans; at: P
         {shown ? (
           <>
             <span className="font-semibold">{shown.name}</span>
-            <span className="text-slate-400">{`: ${one(shown.found)} of its ${one(shown.pros)} future pros found`}</span>
+            <span className="text-slate-400">{`: ${whole(shown).found} of its ${whole(shown).pros} future pros found`}</span>
           </>
         ) : (
           <span className="text-slate-500">Touch or point at a governorate for its numbers.</span>
@@ -111,7 +116,7 @@ export function FoundCurve({ data, budgets, days, plan, other }: {
   ];
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`Future professionals found by scouting days. With ${days} days your choice finds ${one(seen(plan, days))}.`}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`Future professionals found by scouting days. With ${days} days your choice finds ${Math.round(seen(plan, days))}.`}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="#2c2c31" strokeWidth={0.7} />
@@ -141,7 +146,7 @@ export function FoundCurve({ data, budgets, days, plan, other }: {
 }
 
 export function MissedList({ data, at, limit = 6 }: { data: ScoutingPlans; at: PlanAtBudget; limit?: number }) {
-  const rows = outcomes(data, at).filter((r) => r.missed >= 0.05).sort((a, b) => b.missed - a.missed);
+  const rows = outcomes(data, at).filter((r) => whole(r).missed > 0).sort((a, b) => b.missed - a.missed);
   if (!rows.length) return <p className="text-slate-400">Nowhere. Every academy is visited.</p>;
   const max = Math.max(...Object.values(data.governorates).map((g) => g.pros));
   return (
@@ -154,7 +159,7 @@ export function MissedList({ data, at, limit = 6 }: { data: ScoutingPlans; at: P
             <span className="block h-full" style={{ background: MISSED, width: `${(r.missed / max) * 100}%` }} />
           </span>
           <span className="w-24 text-end tabular-nums text-slate-400">
-            <span className="font-semibold text-white">{one(r.missed)}</span> of {one(r.pros)}
+            <span className="font-semibold text-white">{whole(r).missed}</span> of {whole(r).pros}
           </span>
         </li>
       ))}

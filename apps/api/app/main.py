@@ -26,6 +26,7 @@ from app.routers import (
     events,
     health,
     integrity,
+    opponents,
     oversight,
     players,
     results,
@@ -81,6 +82,7 @@ app.include_router(gaps.router)
 app.include_router(club_home.router)
 app.include_router(insights.router)
 app.include_router(video.router)
+app.include_router(opponents.router)
 app.include_router(scout.router)
 app.include_router(cases.router)
 app.include_router(results.router)
