@@ -577,6 +577,27 @@ def test_deciding_a_flag_that_does_not_exist(client, auth):
     assert response.status_code == 404
 
 
+@pytest.mark.parametrize("flag_type", flag_service.TALENT_TYPES)
+def test_a_talent_flag_is_no_such_flag_and_nothing_is_written(client, auth, raise_flag, db, flag_type):
+    """The board decides integrity cases only. A decision on a talent flag used to be saved,
+    with its event and audit row, and then answered 404."""
+    from app.models.audit_log import AuditLog
+
+    flag, _ = raise_flag("adult_a", flag_type=flag_type)
+    db.commit()
+    response = client.post(
+        f"/integrity/flags/{flag.id}/decision",
+        json={"decision": "dismissed", "reason": "Not a case for the integrity board."},
+        headers=auth("federation"),
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"] == "No such flag."
+    db.expire_all()
+    assert db.get(Flag, flag.id).status == FlagStatus.OPEN.value
+    assert [e.action for e in db.query(FlagEvent).filter(FlagEvent.flag_id == flag.id)] == ["raised"]
+    assert db.query(AuditLog).filter(AuditLog.entity_type == "flag", AuditLog.entity_id == flag.id).count() == 0
+
+
 def test_a_decision_writes_an_audit_row(client, auth, world, raise_flag, db):
     from app.models.audit_log import AuditLog
 

@@ -127,7 +127,10 @@ def decide_flag(
         )
 
     flag = db.get(Flag, flag_id)
-    if flag is None:
+    # Only an integrity case is decided here. A talent flag (overlooked, for example) is not on
+    # the board, so it is "no such flag" before anything is written. It used to be saved, with
+    # its event and audit row, and then answered 404.
+    if flag is None or flag.type not in flag_service.INTEGRITY_TYPES:
         raise HTTPException(
             status_code=http_status.HTTP_404_NOT_FOUND, detail="No such flag."
         )
