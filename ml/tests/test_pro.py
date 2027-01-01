@@ -54,13 +54,13 @@ def test_a_rise_the_teammates_share_is_the_clubs_and_not_the_players():
     assert len([a for a in breakout.detect(rows, END_1.year, against_teammates=False) if a.flagged]) == 12
 
 
-def test_keeping_a_share_while_the_teammates_fall_reads_as_that_and_not_as_a_rise():
+def test_keeping_a_share_while_the_teammates_fall_is_not_a_breakout():
     rows = [_row(f"m{i}", e, age=27, npxg=4.0 if e == END_1 else 2.0) for i in range(12) for e in (END_1, END_2)]
     rows += [_row("star", END_1, age=27, npxg=5.0), _row("star", END_2, age=27, npxg=29.0)]
     rows += [_row("p", END_1), _row("p", END_2)]
     (p,) = [a for a in breakout.detect(rows, END_1.year) if a.player_id == "p"]
-    assert p.flagged and p.involvement_after <= p.involvement_before
-    assert p.reason.endswith("while teammates' shares typically fell")
+    assert p.score >= breakout.THRESHOLD and p.involvement_after <= p.involvement_before
+    assert not p.flagged and "own did not rise" in p.reason
 
 
 def test_a_player_who_changed_clubs_is_not_corrected_by_the_new_clubs_teammates():

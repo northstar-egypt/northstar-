@@ -100,14 +100,29 @@ def _rows(db: Session, player_ids: list | None = None, club_ids: list | None = N
     return out
 
 
-def latest_breakouts(db: Session) -> tuple[list[breakout.Assessment], str | None]:
-    """The latest league season's breakouts, clearest first, and the season's name (None when there
-    are no league seasons). The scout's home and `ml/write_flags.py` both read this. A player whose
-    record is in doubt is left out: a statistic that cannot be true looks like a breakout."""
-    rows = _rows(db, consented=True)
+def _latest_season_to_judge(rows: list[SeasonRow]) -> str:
+    """The latest season with enough players to judge: at least half as many with the detector's
+    minimum minutes as the same competition's season before. A new season's first rounds are not a
+    season yet, and until they are, last season's breakouts stand."""
+    ready: dict[tuple[str, int], int] = {}
+    for r in rows:
+        if r.minutes >= breakout.MIN_MINUTES:
+            ready[(r.competition, r.end.year)] = ready.get((r.competition, r.end.year), 0) + 1
+    enough = [r for r in rows if 0 < ready.get((r.competition, r.end.year - 1), 0)
+              <= 2 * ready.get((r.competition, r.end.year), 0)]
+    return max(enough or rows, key=lambda r: r.end).season
+
+
+def latest_breakouts(db: Session, sources: frozenset[str] | None = None
+                     ) -> tuple[list[breakout.Assessment], str | None]:
+    """The latest judged league season's breakouts, clearest first, and the season's name (None when
+    there are no league seasons). The scout's home and `ml/write_flags.py` both read this; the flags
+    only from the `sources` the detector has been measured on. A player whose record is in doubt is
+    left out: a statistic that cannot be true looks like a breakout."""
+    rows = [r for r in _rows(db, consented=True) if sources is None or r.source in sources]
     if not rows:
         return [], None
-    latest = max(rows, key=lambda r: r.end).season
+    latest = _latest_season_to_judge(rows)
     doubted = {str(player_id) for player_id in db.execute(doubted_players()).scalars()}
     found = [a for a in breakout.detect(rows, first_years(rows))
              if a.flagged and a.season == latest and a.player_id not in doubted]

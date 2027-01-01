@@ -28,7 +28,8 @@ them, so they are never checked. It is the detector run the demo uses (docs/demo
     and it is not worth building while the only source is a generator that writes both.
 
 Breakouts are the exception: league seasons are only in the database, so they are always read
-from it, by the function the scout's home uses (`app/services/pro.py`, `latest_breakouts`).
+from it, by the function the scout's home uses (`app/services/pro.py`, `latest_breakouts`). They
+are written for the synthetic league only (`BREAKOUT_SOURCES`), whatever else is loaded.
 
 Consent
 -------
@@ -78,6 +79,12 @@ DEFAULT_DATABASE_URL = "postgresql+psycopg://northstar:northstar@localhost:5432/
 # v2: the identity engine raises duplicate cases too. v3: overlooked talent in place of late
 # bloomers. v4: breakouts.
 DETECTOR_VERSION = "v4"
+
+# The league sources a breakout may be flagged from: the synthetic league, which its loader writes
+# as "api" (data/pipelines/synthetic/pro_league.py). With realistic chance in each player's numbers
+# most of the detector's flags are wrong (ml/README.md, "Pro tier"), so a real league's source is
+# added here only after the detector has been measured on that league's own consecutive seasons.
+BREAKOUT_SOURCES = frozenset({"api"})
 
 
 def _bootstrap_api_path() -> None:
@@ -264,7 +271,7 @@ def _run(args: argparse.Namespace) -> int:
 
         # Breakouts in the latest league season. A season is a new claim, so it is the fingerprint: a
         # breakout someone dismissed last year does not hide this year's.
-        breakouts, season = pro_service.latest_breakouts(session)
+        breakouts, season = pro_service.latest_breakouts(session, BREAKOUT_SOURCES)
         for b in breakouts:
             raise_flag(
                 b.player_id,

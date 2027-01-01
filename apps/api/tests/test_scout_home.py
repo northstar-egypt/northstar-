@@ -208,6 +208,51 @@ def test_a_teammate_without_consent_counts_in_neither_the_list_nor_the_profile(c
     assert season["breakout"]["considered"] is False
 
 
+def test_a_new_seasons_first_rounds_do_not_replace_last_seasons_breakouts(db, world):
+    """Once a few rows of a season are in, it is the latest one, and nobody in it has the minutes."""
+    from datetime import date
+
+    from app.models.performance_entry import PerformanceEntry
+    from app.models.player import Player
+    from app.services import pro
+    from tests.test_pro_seasons import Season, _season, _write
+
+    org = world["orgs"]["a"]
+    rising, last = _rising(db, org, "Early Rising")
+    year = last.end.year + 1
+    new = Season(f"{year - 1}/{str(year)[-2:]}", date(year - 1, 8, 1), date(year, 5, 31))
+    mates = [db.query(Player).filter(Player.full_name == f"Early Rising Mate {i}").one() for i in range(11)]
+    for player in (rising, *mates[:4]):
+        _write(db, player, org, new, _season(minutes=180))
+    db.flush()
+    found, season = pro.latest_breakouts(db)
+    assert season == last.label and str(rising.id) in [b.player_id for b in found]
+
+    # Ten rounds later most of them have the minutes: now it is this season that is judged.
+    for entry in db.query(PerformanceEntry).filter(PerformanceEntry.event.endswith(new.label)):
+        entry.metrics = {**entry.metrics, "minutes_played": 900}
+    for player in mates[4:]:
+        _write(db, player, org, new, _season(minutes=900))
+    db.flush()
+    assert pro.latest_breakouts(db)[1] == new.label
+
+
+def test_breakouts_are_flagged_from_the_synthetic_league_only(db, world):
+    """The scout's home may list a real league's; the flag table may not, until it is measured."""
+    from app.models.performance_entry import PerformanceEntry
+    from app.services import pro
+    from ml.write_flags import BREAKOUT_SOURCES
+
+    rising, _ = _rising(db, world["orgs"]["a"], "Source Rising")
+    db.flush()
+    assert str(rising.id) in [b.player_id for b in pro.latest_breakouts(db, BREAKOUT_SOURCES)[0]]
+    for entry in db.query(PerformanceEntry).filter(PerformanceEntry.schema_ref == pro.SCHEMA):
+        entry.source = "footystats"
+    db.flush()
+    assert str(rising.id) in [b.player_id for b in pro.latest_breakouts(db)[0]]
+    assert pro.latest_breakouts(db, BREAKOUT_SOURCES) == ([], None)
+
+
 def test_last_seasons_breakout_goes_when_this_seasons_are_written(db, world):
     """The player is on both lists: only this season's flag stays. A dismissed one is history."""
     from sqlalchemy import select

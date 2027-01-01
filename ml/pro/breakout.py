@@ -19,7 +19,8 @@ and a centre back are each judged on their own scale:
   share rises in the same season. That is the club changing, not the player, and it was behind
   every false alarm of v1 on the tuning seeds.
 
-A season is flagged when what is left reaches `THRESHOLD`, chosen on the tuning seeds (101, 202,
+A season is flagged when the player's own share rose and what is left reaches `THRESHOLD`. Keeping a
+share while the teammates' fell is not a step up, however large the gap. The threshold was chosen on the tuning seeds (101, 202,
 303) and nothing else; see ml/README.md, "Pro tier", for the grid, the rules on minutes that
 were tried and not used, the versions this replaced and the scores on the reporting seeds.
 
@@ -163,20 +164,20 @@ def assess(
                           reason="last season's team is not on record to compare against", **common)
     change = _change(before, after)
     value = change - club_shift(previous, this, changes)
-    if value >= threshold and 0 < after <= before * 1.005:
-        reason = (f"accounted for {before:.1%} of the team's chances (npxG + xA) per 90 minutes played "
-                  f"the season before and {after:.1%} this season, while teammates' shares typically fell")
-    elif value >= threshold:
+    flagged = value >= threshold and after > before
+    if flagged:
         reason = (f"accounted for {before:.1%} of the team's chances (npxG + xA) per 90 minutes "
                   f"played the season before and {after:.1%} this season, a rise of {after / before - 1:.0%}"
                   if before > 0 else
                   f"accounted for {after:.1%} of the team's chances (npxG + xA) per 90 minutes, "
                   "from none the season before")
+    elif value >= threshold:
+        reason = "the teammates' shares of the chances fell but this player's own did not rise, so it is not a step up"
     elif change >= threshold:
         reason = "the share of the team's chances rose, but so did the teammates', so it is not this player's step up"
     else:
         reason = "no clear step up on the season before"
-    return Assessment(score=round(value, 3), flagged=value >= threshold, reason=reason, **common)
+    return Assessment(score=round(value, 3), flagged=flagged, reason=reason, **common)
 
 
 def detect(

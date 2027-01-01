@@ -1488,7 +1488,7 @@ nothing about them. It compares each young player's season with their previous o
 **v2** (2026-12-26) measures a player's share of their team's chances: non-penalty expected
 goals plus expected assists (npxG + xA) per 90 minutes, divided by the team's per match. It takes
 the log rise on the season before, takes off the median rise of the teammates who were at the club
-both seasons, and flags what is left from 0.11 up. **v1** (2026-10-27) is the same without the
+both seasons, and flags what is left from 0.11 up, if the player's own share rose. **v1** (2026-10-27) is the same without the
 teammates. The **first version** used the bare per-90 rate plus a little weight on the rise in
 minutes. The **baseline** flags a young player whose minutes rose by a quarter of a season or
 more. Every setting was chosen on seeds 101, 202 and 303, each version at its own best threshold:
@@ -1514,13 +1514,15 @@ v1's 10 false alarms did share is their club. In all 10 the teammates' shares ha
 season (median rise 0.055 to 0.139), and 6 of the 10 were at one club in one season. Shares add up
 to a whole: when a main striker plays less, everyone else's share goes up without anyone improving.
 
-Reporting seeds 20260827, 7, 99, 404 and 555 (pooled; 95% Wilson intervals), run once after the
-settings were committed:
+Reporting seeds 20260827, 7, 99, 404 and 555 (pooled; 95% Wilson intervals), run after the
+settings were committed. In review (2027-01-01) the rule that the player's own share must rise was
+added, because a fall called a step up is wrong by definition. It was not chosen on any seed, and it
+took v2 from F1 0.854 with 4 false alarms to the figures here:
 
 | | TP | FP | FN | precision | recall | F1 |
 |---|---|---|---|---|---|---|
-| **v2** | 91 | 4 | 27 | 0.958 [0.90, 0.98] | 0.771 [0.69, 0.84] | **0.854** |
-| v2 without the age window | 91 | 6 | 27 | 0.938 [0.87, 0.97] | 0.771 [0.69, 0.84] | 0.847 |
+| **v2** | 91 | 0 | 27 | 1.000 [0.96, 1.00] | 0.771 [0.69, 0.84] | **0.871** |
+| v2 without the age window | 91 | 0 | 27 | 1.000 [0.96, 1.00] | 0.771 [0.69, 0.84] | 0.871 |
 | v1 | 81 | 45 | 37 | 0.643 [0.56, 0.72] | 0.686 [0.60, 0.76] | 0.664 |
 | v1 without the age window | 81 | 107 | 37 | 0.431 [0.36, 0.50] | 0.686 [0.60, 0.76] | 0.529 |
 | first version, per 90 rate | 70 | 50 | 48 | 0.583 [0.49, 0.67] | 0.593 [0.50, 0.68] | 0.588 |
@@ -1528,16 +1530,17 @@ settings were committed:
 
 What this says, including the parts that are not flattering:
 
-- **v2 beats v1 out of sample**, by 0.19 F1, and false alarms fall from 45 to 4. It swings less by
-  seed: F1 0.905, 0.722, 0.926, 0.743 and 0.913, against 0.826, 0.392, 0.809, 0.471 and 0.857.
+- **v2 beats v1 out of sample**, by 0.21 F1, and false alarms fall from 45 to 0. It swings less by
+  seed: F1 0.905, 0.722, 0.943, 0.765 and 0.955, against 0.826, 0.392, 0.809, 0.471 and 0.857.
 - **Do not expect these numbers on real data.** The synthetic league splits a team's chances
   exactly by role, quality and minutes, so a player's expected goals carry no chance of their own
   and teammates' shares move in step. With chance added to each player's expected goals and assists
   (as if shots and key passes were chance counts, `with_chance` in `ml/pro/evaluate.py`), both
-  versions fall to F1 0.315 on the tuning seeds: v2 has 53 right and 196 false alarms, v1 56 and
+  versions fall to F1 0.315 on the tuning seeds: v2 has 53 right and 195 false alarms, v1 56 and
   212. One season's chance is then about as large as the planted jump, and a higher threshold or
   a minimum on minutes did not rescue it. The size of the added chance is our assumption, not a
-  measurement. Before breakouts are flagged from a real league, this has to be measured on real
+  measurement. So `ml/write_flags.py` writes breakout flags for the synthetic league only
+  (`BREAKOUT_SOURCES`). A real league is added once this is measured on its own
   consecutive seasons, and it probably needs match-level data or more than two seasons.
 - **What v2 cannot see**: 11 of the 118 breakouts came after a season with fewer than 270
   minutes, so there was nothing to compare against, and 1 had fewer than 270 minutes in the
@@ -1549,7 +1552,8 @@ function the scout's home uses, so they reach the profile's "What the models are
 everyone who may see flags there, the federation included. A breakout is not an integrity concern,
 so it is not on the integrity board. It needs analytics consent, it is hidden while the player's
 record is in doubt, and last season's flags go when a new season is written unless a person has
-acted on them.
+acted on them. A season counts as the latest once at least half as many players have 270 minutes in
+it as in the season before, so a new season's first rounds do not clear last season's list.
 
 ### Finishing against expected goals
 
