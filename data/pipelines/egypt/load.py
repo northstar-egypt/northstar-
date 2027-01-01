@@ -9,6 +9,7 @@ It reads `league.json` (fetch.py) and writes, all with `source = 'public_record'
 - `team_season_stat` in `football.team_results.v1`: this season from its matches, and the last
   seasons from their published tables (2024/25 on: the league's first phase);
 - `match` rows in `football.match_result.v1`: the score, which is all that is published;
+- `fixture` rows: the matches still to come, by their day;
 - the listed senior players, found again by `external_ids.egypt`, with a birthday where one is
   known, and `football.squad_listing.v1`: the position group, and the league goals of the listed
   top scorers. Anyone known to be under 18 is left out, and so is a player two clubs list: one of
@@ -42,6 +43,7 @@ from sqlalchemy.orm import Session  # noqa: E402
 from app import sports  # noqa: E402
 from app.models.consent import Consent  # noqa: E402
 from app.models.enums import ConsentPurpose, PerformanceSource  # noqa: E402
+from app.models.fixture import Fixture  # noqa: E402
 from app.models.match import Match  # noqa: E402
 from app.models.organization import Organization  # noqa: E402
 from app.models.performance_entry import PerformanceEntry  # noqa: E402
@@ -159,7 +161,7 @@ def write(db: Session, league: dict) -> dict:
     """Everything `league` holds, in the caller's transaction. Returns the load report."""
     home = sports.registry()["football"].club_home
     season = sources.season(league["matches"])
-    for model in (PerformanceEntry, TeamSeasonStat, Match):
+    for model in (PerformanceEntry, TeamSeasonStat, Match, Fixture):
         db.execute(delete(model).where(model.source == SOURCE))
     orgs = _clubs(db, set(season).union(*league["past"].values()))
     days = [date.fromisoformat(m["date"]) for m in league["matches"]]
@@ -188,8 +190,14 @@ def write(db: Session, league: dict) -> dict:
             home_organization_id=orgs[m["home"]].id, away_organization_id=orgs[m["away"]].id,
             home_score=m["home_goals"], away_score=m["away_goals"], schema_ref=home.match_period,
             home_metrics=sides[0], away_metrics=sides[1], source=SOURCE, external_id=m["id"]))
+    for m in league["fixtures"]:
+        db.add(Fixture(
+            sport="football", competition=COMPETITION, season=league["season"], day=date.fromisoformat(m["date"]),
+            home_organization_id=orgs[m["home"]].id, away_organization_id=orgs[m["away"]].id, source=SOURCE,
+            external_id=m["id"]))
     report = _squads(db, league, orgs, span, home.squad_period)
-    return {"season": league["season"], "clubs": len(season), "matches": len(league["matches"]), **report}
+    return {"season": league["season"], "clubs": len(season), "matches": len(league["matches"]),
+            "fixtures": len(league["fixtures"]), **report}
 
 
 def load(league: dict, database_url: str) -> dict:

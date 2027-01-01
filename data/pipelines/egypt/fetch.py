@@ -60,7 +60,7 @@ def _final(query: dict, title: str) -> str:
 
 
 def _people(http: httpx.Client, pages: list[str]) -> dict[str, dict]:
-    """Wikidata's id and birthday (when it is known to the day) for the players with a page."""
+    """Wikidata's id and birthday (when its statements agree on the day) for the players with a page."""
     items = {}
     for i in range(0, len(pages), 50):
         part = pages[i:i + 50]
@@ -70,7 +70,7 @@ def _people(http: httpx.Client, pages: list[str]) -> dict[str, dict]:
         found = {p["title"]: p.get("pageprops", {}).get("wikibase_item") for p in query["pages"]}
         items |= {t: q for t in part if (q := found.get(_final(query, t)))}
         time.sleep(1)
-    known: dict[str, str | None] = {}
+    said: dict[str, set[str]] = {}
     ids = sorted(set(items.values()))
     for i in range(0, len(ids), 120):
         rows = http.get(WIKIDATA, params={"format": "json", "query": (
@@ -80,9 +80,11 @@ def _people(http: httpx.Client, pages: list[str]) -> dict[str, dict]:
         for b in rows["results"]["bindings"]:
             q = b["p"]["value"].rsplit("/", 1)[1]
             exact = int(b.get("precision", {}).get("value", 0)) >= 11
-            known[q] = b["born"]["value"][:10] if exact else known.get(q)
+            said.setdefault(q, set())
+            if exact:
+                said[q].add(b["born"]["value"][:10])
         time.sleep(2)
-    return {t: {"wikidata": q, "born": known[q]} for t, q in items.items() if q in known}
+    return {t: {"wikidata": q, "born": sources.birthday(said[q])} for t, q in items.items() if q in said}
 
 
 def _rounds(http: httpx.Client, label: str) -> list[dict]:

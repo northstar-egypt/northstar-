@@ -127,3 +127,10 @@ def test_only_a_known_child_is_left_out():
 def test_the_folder_must_be_outside_the_repository():
     with pytest.raises(SystemExit):
         fetch.main(["--out-dir", str(fetch.REPO / "out")])
+
+
+def test_a_birthday_is_kept_only_when_the_statements_agree():
+    assert sources.birthday({"1997-11-16"}) == "1997-11-16"
+    assert sources.birthday({"1997-01-01", "1997-11-16"}) == "1997-11-16"
+    assert sources.birthday({"1993-02-10", "1989-05-08"}) is None
+    assert sources.birthday(set()) is None

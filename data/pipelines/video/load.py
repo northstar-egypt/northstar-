@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -79,6 +80,10 @@ def replay_problems(report: dict) -> list[str]:
     teams = {t.get("team") for t in report.get("teams", [])}
     pitch = report.get("pitch", {})
     length, width = pitch.get("length", 105.0) + 10, pitch.get("width", 68.0) + 10
+    for kit in replay.get("kits", []):
+        colours = [w.get(p) for w in (kit, kit.get("keeper", {})) for p in ("shirt", "shorts", "socks")]
+        if kit.get("team") not in teams or any(c is not None and not re.fullmatch(r"#[0-9a-f]{6}", str(c)) for c in colours):
+            found.append(f"replay: the kit of team {kit.get('team')} is not a team and its colours")
     for t in replay.get("tracks", []):
         if t.get("team") not in teams:
             found.append(f"replay: track {t.get('track')}: team {t.get('team')} is not in the report")
