@@ -762,6 +762,12 @@ class CoverageRowOut(CamelModel):
     median_staleness_days: int | None = None
     consent_complete_pct: float = 0.0
     open_flags: int = 0
+    # The academy's own measured videos of this season's matches (services/video.py, filmed_by_academy).
+    match_videos: int = 0
+    # Null when there is none.
+    last_filmed_on: date | None = None
+    # Of the players counted above, how many a coach has named on one of those videos.
+    players_named_on_video: int = 0
 
 
 class RegionRowOut(CamelModel):

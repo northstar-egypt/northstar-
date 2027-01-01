@@ -542,6 +542,11 @@ def test_oversight_shows_aggregates_that_match_the_api(sign_in, page, identities
     body = text_of(page)
     assert "players tracked" in body
     assert f"{summary['playersTracked']:,}" in body
+    youth = [a for a in summary["academies"] if a["youthPlayers"] > 0 and a["organization"]["country"] == "EG"]
+    filmed = sum(a["matchVideos"] > 0 for a in youth)
+    said = (f"{filmed} of {len(youth)} egyptian academies with young players" if filmed
+            else f"none of the {len(youth)} egyptian academies with young players has a measured match video")
+    assert said in " ".join(body.split())
 
 
 def test_the_integrity_board_lists_real_flags(sign_in, page, identities):
