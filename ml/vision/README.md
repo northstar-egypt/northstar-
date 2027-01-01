@@ -18,6 +18,7 @@ python -m ml.vision.track --video CLIP --model D:/northstar-data/vision/models/y
   heights, weak boxes continue tracks but never start them).
 - `track.py`: detect, track, split two teams by shirt colour; writes one row per player and frame.
 - `evaluate.py`: recall, precision, ID switches, MOTA and IDF1 against MOT-format truth.
+- `evaluate_whole.py`: the same, minute by minute over whole clips, and error causes (see Whole clips).
 
 ## Graded on SoccerTrack v2 (2026-12-09)
 
@@ -108,6 +109,54 @@ Clip: "Amateurfussball Torschuss von oben" (Wikimedia Commons, CC BY-SA 4.0, Max
 Schoenherr), 4K drone straight above, players about 30 px tall, 10 seconds at 5 fps: 9 to 13
 boxes a frame for about 11 people, 11 steady tracks, 14 short fragments in a goalmouth crowd,
 no boxes on goals or bikes. No answer key, so not graded.
+
+## Whole clips
+
+The tables above grade the first minute of each clip. This section is for the rest of it: every
+minute on its own, and what causes the errors. **Not run yet: there are no numbers here until it
+is.** It measures the tracker as it is on `main`; no setting changes because a minute looks bad.
+
+1. Track each whole clip (118577, 118578, 132877) with the frozen settings: 5 frames a second, the
+   same pitch outline and search region as the published runs, no `--seconds`.
+
+   ```bash
+   python -m ml.vision.track --video CLIP.mp4 --model yolox_s.onnx --fps 5 \
+     --region 0,40,4096,800 --pitch pitch_118577.json --cache CLIP_det5.npz --out CLIP_whole.csv
+   ```
+
+2. Score every minute. This writes `ml/vision/whole_clips.json` (totals only) and prints the table.
+
+   ```bash
+   python -m ml.vision.evaluate_whole score --out ml/vision/whole_clips.json \
+     --clip 118577 118577.txt 118577_whole.csv --clip 118578 118578.txt 118578_whole.csv \
+     --clip 132877 132877.txt 132877_whole.csv
+   ```
+
+3. Draw 100 errors at random from the three clips together, into a folder outside the repo. Look
+   at each picture and write one cause in `errors.csv`: `bunched`, `far_touchline`,
+   `referee_or_staff`, `shadow_or_floodlight` or `other` (say what in `note`). If two apply, take
+   the one without which the error would not have happened. `marked_official` says a missed player
+   was seen but called an official, which is the role rule and not the detector.
+
+   ```bash
+   python -m ml.vision.evaluate_whole sample --out-dir ../northstar-errors \
+     --clip ... (as above) --video 118577 118577.mp4 --video 118578 118578.mp4 --video 132877 132877.mp4
+   python -m ml.vision.evaluate_whole count --sheet ../northstar-errors/errors.csv \
+     --results ml/vision/whole_clips.json
+   ```
+
+4. Draw the thesis figures (`docs/figures/tracker-*.svg`): `python -m ml.figure_tracker`.
+
+How to read the numbers:
+
+- Minute 1 is frames 0 to 1500, as in the published runs. IDF1 pairs players and tracks within
+  each minute, so the whole-clip IDF1 is usually lower than the minutes. ID switches are followed
+  across the whole clip, so the minutes add up to the total.
+- Teams and officials are decided from whole tracks, so minute 1 of a whole-clip run need not
+  equal the published first-minute run. The published numbers above stay as they are; show both.
+- On 132877 the current code includes the team-split fix made after seeing that clip, so compare
+  its minute 1 with the last row of that table (0.946 / 0.994 / 100 / 0.925 / 0.827), not with the
+  clean number.
 
 ## Pitch metres and match stats
 
