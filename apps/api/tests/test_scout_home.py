@@ -161,3 +161,117 @@ def test_a_player_whose_record_is_in_doubt_is_not_called_overlooked(client, auth
         ids = [p["playerId"] for p in _home(client, auth).json()["overlooked"]]
         assert (str(player.id) in ids) is listed, status
         assert ("overlooked" in [f["type"] for f in flags.flags_for_player(db, player.id)]) is listed, status
+
+
+def _rising(db, org, name="Flag Rising"):
+    """A clear breakout in the latest season, in a team of their own."""
+    from tests.test_pro_seasons import _season, _team, _write
+
+    previous, last = _team(db, org, f"{name} Mate")
+    rising = _add_player(db, org, name, age=20, position="LW", shots=1, n_matches=0)
+    _write(db, rising, org, previous, _season(npxg=1.0, xa=0.5))
+    _write(db, rising, org, last, _season(npxg=9.0, xa=4.5))
+    db.flush()
+    return rising, last
+
+
+def test_a_breakout_whose_record_is_in_doubt_is_left_out_everywhere(client, auth, db, world):
+    from app.models.enums import FlagType
+    from app.services import flags, pro
+
+    rising, last = _rising(db, world["orgs"]["a"])
+    assert str(rising.id) in [b.player_id for b in pro.latest_breakouts(db)[0]]
+    flags.upsert(db, player_id=rising.id, flag_type=FlagType.BREAKOUT.value, reason="Stepped up.", evidence={},
+                 detector_name="test", detector_version="1", fingerprint=f"season:{last.label}")
+    assert "breakout" in [f["type"] for f in flags.flags_for_player(db, rising.id)]
+
+    flags.upsert(db, player_id=rising.id, flag_type=FlagType.FRAUD.value, reason="Cannot be true.", evidence={},
+                 detector_name="test", detector_version="1")
+    assert str(rising.id) not in [b.player_id for b in pro.latest_breakouts(db)[0]]
+    assert str(rising.id) not in [i["playerId"] for i in _home(client, auth).json()["breakouts"]]
+    assert "breakout" not in [f["type"] for f in flags.flags_for_player(db, rising.id)]
+
+
+def test_a_teammate_without_consent_counts_in_neither_the_list_nor_the_profile(client, auth, db, world):
+    """Eleven players with consent are what a team needs: with too few, no list and no verdict."""
+    from tests.conftest import withdraw_analytics
+    from app.models.player import Player
+    from app.services import pro
+
+    rising, _ = _rising(db, world["orgs"]["a"], "Consent Rising")
+    for i in range(3):
+        mate = db.query(Player).filter(Player.full_name == f"Consent Rising Mate {i}").one()
+        withdraw_analytics(db, mate)
+    db.flush()
+    assert str(rising.id) not in [b.player_id for b in pro.latest_breakouts(db)[0]]
+    season = client.get(f"/players/{rising.id}/pro-seasons", headers=auth("federation")).json()["seasons"][0]
+    assert season["breakout"]["considered"] is False
+
+
+def test_a_new_seasons_first_rounds_do_not_replace_last_seasons_breakouts(db, world):
+    """Once a few rows of a season are in, it is the latest one, and nobody in it has the minutes."""
+    from datetime import date
+
+    from app.models.performance_entry import PerformanceEntry
+    from app.models.player import Player
+    from app.services import pro
+    from tests.test_pro_seasons import Season, _season, _write
+
+    org = world["orgs"]["a"]
+    rising, last = _rising(db, org, "Early Rising")
+    year = last.end.year + 1
+    new = Season(f"{year - 1}/{str(year)[-2:]}", date(year - 1, 8, 1), date(year, 5, 31))
+    mates = [db.query(Player).filter(Player.full_name == f"Early Rising Mate {i}").one() for i in range(11)]
+    for player in (rising, *mates[:4]):
+        _write(db, player, org, new, _season(minutes=180))
+    db.flush()
+    found, season = pro.latest_breakouts(db)
+    assert season == last.label and str(rising.id) in [b.player_id for b in found]
+
+    # Ten rounds later most of them have the minutes: now it is this season that is judged.
+    for entry in db.query(PerformanceEntry).filter(PerformanceEntry.event.endswith(new.label)):
+        entry.metrics = {**entry.metrics, "minutes_played": 900}
+    for player in mates[4:]:
+        _write(db, player, org, new, _season(minutes=900))
+    db.flush()
+    assert pro.latest_breakouts(db)[1] == new.label
+
+
+def test_breakouts_are_flagged_from_the_synthetic_league_only(db, world):
+    """The scout's home may list a real league's; the flag table may not, until it is measured."""
+    from app.models.performance_entry import PerformanceEntry
+    from app.services import pro
+    from ml.write_flags import BREAKOUT_SOURCES
+
+    rising, _ = _rising(db, world["orgs"]["a"], "Source Rising")
+    db.flush()
+    assert str(rising.id) in [b.player_id for b in pro.latest_breakouts(db, BREAKOUT_SOURCES)[0]]
+    for entry in db.query(PerformanceEntry).filter(PerformanceEntry.schema_ref == pro.SCHEMA):
+        entry.source = "footystats"
+    db.flush()
+    assert str(rising.id) in [b.player_id for b in pro.latest_breakouts(db)[0]]
+    assert pro.latest_breakouts(db, BREAKOUT_SOURCES) == ([], None)
+
+
+def test_last_seasons_breakout_goes_when_this_seasons_are_written(db, world):
+    """The player is on both lists: only this season's flag stays. A dismissed one is history."""
+    from sqlalchemy import select
+
+    from app.models.enums import FlagStatus, FlagType
+    from app.models.flag import Flag
+    from app.services import flags
+
+    kind = FlagType.BREAKOUT.value
+    both, dismissed = world["players"]["adult_a"], world["players"]["adult_b"]
+
+    def raised(player, season):
+        return flags.upsert(db, player_id=player.id, flag_type=kind, reason=season, evidence={},
+                            detector_name="test", detector_version="1", fingerprint=f"season:{season}")[0]
+
+    raised(both, "2024/25")
+    raised(dismissed, "2024/25").status = FlagStatus.DISMISSED.value
+    raised(both, "2025/26")
+    db.flush()
+    flags.withdraw_unlisted(db, kind, {str(both.id)}, "season:2025/26")
+    left = {(f.player_id, f.reason) for f in db.execute(select(Flag).where(Flag.type == kind)).scalars()}
+    assert (both.id, "2025/26") in left and (dismissed.id, "2024/25") in left and (both.id, "2024/25") not in left

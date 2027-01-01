@@ -54,6 +54,9 @@ def test_a_detectors_reason_keeps_its_numbers_and_an_unknown_reason_stays_englis
     out = arabic.reason(text)
     assert "8.1%" in out and "14.2%" in out and "6.1%" in out and "الموسم السابق" in out
     assert arabic.reason("a reason written another way") == "a reason written another way"
+    # The flag names the season around the same sentence.
+    flag = arabic.reason(f"Stepped up in 2025/26: {text}.")
+    assert "2025/26" in flag and out in flag
 
 
 def test_counts_take_the_noun_arabic_gives_them():

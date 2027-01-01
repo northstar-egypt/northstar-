@@ -237,6 +237,8 @@ _BREAKOUT_FROM_NONE = re.compile(
     r"^accounted for ([\d.]+%) of the team's chances \(npxG \+ xA\) per 90 minutes, from none the "
     r"season before$"
 )
+# The flag's sentence (ml/write_flags.py): the season, then the detector's own reason.
+_BREAKOUT_FLAG = re.compile(r"^Stepped up in (\S+): (.+)\.$")
 
 
 def reason(text: str | None) -> str | None:
@@ -249,6 +251,8 @@ def reason(text: str | None) -> str | None:
         ages_ = f"في سن {age}" if age else "من كل الأعمار"
         return (f"متميز في الملعب: بين {count} من {_OVERLOOKED_GROUPS[group]} الأكاديميات {ages_}، ترتيبه "
                 f"{place} في {_OVERLOOKED_STATS[stat]} و{place_2} في {_OVERLOOKED_STATS[stat_2]} لكل 90 دقيقة.")
+    if m := _BREAKOUT_FLAG.match(text):
+        return f"طفرة في موسم {m.group(1)}: {reason(m.group(2))}."
     if m := _BREAKOUT.match(text):
         before, after, rise = m.groups()
         return (f"كان نصيبه {before} من فرص فريقه (npxG + xA) لكل 90 دقيقة في الموسم السابق، و{after} "

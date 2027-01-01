@@ -23,8 +23,9 @@ ordinary finisher; about 4% are near 1.3 and 4% near 0.75):
 
 from __future__ import annotations
 
+import random
 import statistics
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from ml.evaluation.metrics import Score, score_ids
@@ -63,6 +64,22 @@ def league_data(seed: int, reference: date = REFERENCE) -> LeagueData:
     )
 
 
+def with_chance(data: LeagueData) -> LeagueData:
+    """The same league with chance added to each player's expected goals and assists. The league
+    splits a team's chances exactly by role, quality and minutes, so teammates' shares move in
+    step; real ones do not. Each total is scaled as if the player's shots (key passes for expected
+    assists) were a chance count: a spread of one over the square root of how many there were."""
+    rng = random.Random(f"breakout-chance:{data.seed}")
+
+    def scaled(value: float, count: int) -> float:
+        return round(value * max(0.0, rng.gauss(1, 1 / max(1, count) ** 0.5)), 2)
+
+    rows = [replace(r, metrics=r.metrics | {"npxg": scaled(r.metrics["npxg"], r.metrics["shots"]),
+                                            "xa": scaled(r.metrics["xa"], r.metrics["key_passes"])})
+            for r in data.rows]
+    return replace(data, rows=rows)
+
+
 def _population(data: LeagueData) -> set[str]:
     pairs = {
         f"{this.player_id}|{this.season}"
@@ -76,9 +93,15 @@ def score_breakouts(
     data: LeagueData,
     threshold: float = breakout.THRESHOLD,
     age_window: bool = True,
-    name: str = "breakout v1",
+    name: str = "breakout v2",
+    against_teammates: bool = True,
+    keep=None,
 ) -> Score:
-    found = breakout.detect(data.rows, data.first_year, threshold, age_window)
+    """v2 as shipped by default. `keep(minutes before, minutes after)` drops the seasons a rule on
+    minutes would not judge, for the rules that were tried (`run_pro_eval --tune`)."""
+    found = breakout.detect(data.rows, data.first_year, threshold, age_window, against_teammates)
+    if keep is not None:
+        found = [a for a in found if keep(a.minutes_before, a.minutes_after)]
     predicted = {f"{a.player_id}|{a.season}" for a in found if a.flagged}
     return score_ids(name, predicted, data.breakouts, _population(data))
 
@@ -94,7 +117,7 @@ def score_minutes_only(data: LeagueData, threshold: float) -> Score:
 
 
 def unscorable(data: LeagueData) -> dict[str, int]:
-    """Why planted breakouts could not be scored: what v1 cannot see, counted."""
+    """Why planted breakouts could not be scored: what the detector cannot see, counted."""
     out: dict[str, int] = {}
     found = {f"{a.player_id}|{a.season}": a for a in breakout.detect(data.rows, data.first_year)}
     for key in data.breakouts:

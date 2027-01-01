@@ -228,7 +228,7 @@ export default function OversightPage() {
             ))}
           </ul>
           <p className="mt-2 text-xs text-slate-500">
-            Players aged 18 to 23 who clearly took on a bigger share of their team&apos;s chances than the season before.
+            Players aged 18 to 23 who took on a clearly bigger share of their team&apos;s chances than the season before, beyond any change their teammates saw too.
           </p>
         </Card>
       ) : null}

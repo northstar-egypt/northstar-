@@ -144,7 +144,7 @@ export default function ScoutHomePage() {
                 Stepped up{data.breakoutSeason ? ` in ${data.breakoutSeason}` : ""}
               </h2>
               <p className="mb-5 mt-2 max-w-prose text-sm text-slate-400">
-                Players aged 18 to 23 who clearly took on a bigger share of their team&apos;s chances than the season before.
+                Players aged 18 to 23 who took on a clearly bigger share of their team&apos;s chances than the season before, beyond any change their teammates saw too.
               </p>
               {data.breakouts.length === 0 ? (
                 <p className="text-sm text-slate-400">No breakouts so far this season.</p>
