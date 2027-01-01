@@ -485,6 +485,17 @@ _PATHWAY_WEIGHTS = (
 )
 
 
+def _scout_numbers() -> list[Number]:
+    """The scouts' track records: a row per number of decisions, a column per spread of the hidden eye."""
+    columns = [f"spread {sd}, {known}" for sd in ("0.09", "0.18", "0.27") for known in ("known", "unknown")]
+    table = "| decisions | spread 0.09"
+    numbers = [Number(f"{d} decisions, {name}", md(str(d), k), out(f"  after {d}", k - 1), readme_after=table)
+               for d in (10, 20, 40, 80, 160, 320) for k, name in enumerate(columns, start=1)]
+    # The second column is "never", which is not a number.
+    return numbers + [Number(f"decisions needed, {name}", md(r"first 0\.5", k), out(r"  first 0\.5", k - 1))
+                      for k, name in enumerate(columns, start=1) if name != "spread 0.09, unknown"]
+
+
 def _share(label: str) -> str:
     """An output line of the diaspora check's breakdown, "  LABEL   hits/of (pct%)": the hits."""
     return rf"^  {label}[ \t]+(\d+)/\d+ "
@@ -1026,6 +1037,7 @@ CHECKS: tuple[Check, ...] = (
             ),
         ),
     ),
+    Check("scouts", "Scouts' track records", ("ml.run_scout_eval",), tuple(_scout_numbers())),
     Check(
         "overlooked",
         "Overlooked talent",
@@ -1120,6 +1132,7 @@ SECTIONS: dict[str, tuple[str, ...] | str] = {
     "Overlooked talent (2026-12-22)": ("overlooked",),
     "Where scouts should go (2026-12-02)": ("scouting",),
     "Policy simulation: the whole pipeline (2026-12-05)": ("policy-sim",),
+    "Scouts' track records (2026-12-25)": ("scouts",),
     "Height forecasts, v1": ("forecast",),
     "Challenger models": (
         "forecast", "detectors-20", "detectors-20-whatif", "age-bands", "age-bands-whatif",

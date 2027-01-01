@@ -43,12 +43,14 @@ _bootstrap()
 from app.db import Base  # noqa: E402
 from app.models import (  # noqa: E402
     AuditLog,
+    CaseEntry,
     Consent,
     Measurement,
     Organization,
     PerformanceEntry,
     Player,
     PlayerOrganization,
+    ScoutCase,
     User,
 )
 from app.models import enums  # noqa: E402
@@ -58,12 +60,14 @@ __all__ = [
     "Base",
     "sports",
     "AuditLog",
+    "CaseEntry",
     "Consent",
     "Measurement",
     "Organization",
     "PerformanceEntry",
     "Player",
     "PlayerOrganization",
+    "ScoutCase",
     "User",
     "enums",
 ]

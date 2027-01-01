@@ -41,7 +41,7 @@ Published numbers must not move silently. `ml/run_results_check.py` re-runs each
 file publishes, with the command this file gives, reads the published number from this file and
 today's number from the evaluation's output, and prints every one that differs; the exit code is
 1 if any does. Today's value is rounded half up to the number of decimals written here before
-comparing (0.285 matches 0.29). It covers **470 numbers from 28 evaluations**, the headline
+comparing (0.285 matches 0.29). It covers **511 numbers from 29 evaluations**, the headline
 numbers of every section that runs on synthetic data. It only knows where each number is: the
 published values are read from this file, so a number edited here is checked as edited. Its
 tests (`ml/tests/test_results_check.py`) check in seconds that every one of those places still
@@ -549,6 +549,36 @@ What it says:
   output, test times and the outcome all come from the same skills, so ranking by any of them
   keeps nearly every future pro. On real data the gap between pathway and oracle would be wider.
   Five seeds give wide intervals; academies are equal in expectation, as in the scouting result.
+
+## Scouts' track records (2026-12-25)
+
+```bash
+python -m ml.run_scout_eval           # the five reported seeds, about two minutes
+python -m ml.run_scout_eval --tune    # seeds 101, 202 and 303, where the settings came from
+```
+
+After how many decisions can NorthStar tell which scouts judge players well? Each synthetic country gets
+60 scouts with a hidden eye, and `ml/scout_eye.py` asks whether the players each one rated higher turned
+professional more often. Below is how closely its marks follow the hidden eye (Spearman, mean of five
+countries), for three spreads of the eye. "Unknown": we hear what became of only one in five of the
+players a scout dropped. The bar for meaning something, 0.5, was set before the first run.
+
+| decisions | spread 0.09 | 0.09, unknown | spread 0.18 | 0.18, unknown | spread 0.27 | 0.27, unknown |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10 | 0.11 | 0.08 | 0.22 | 0.17 | 0.28 | 0.23 |
+| 20 | 0.12 | 0.07 | 0.25 | 0.15 | 0.32 | 0.25 |
+| 40 | 0.15 | 0.15 | 0.32 | 0.25 | 0.43 | 0.34 |
+| 80 | 0.33 | 0.26 | **0.51** | 0.37 | **0.64** | 0.48 |
+| 160 | 0.39 | 0.31 | **0.63** | 0.48 | **0.75** | **0.61** |
+| 320 | **0.54** | 0.43 | **0.76** | **0.63** | **0.84** | **0.74** |
+| first 0.5 | 320 | never | 80 | 320 | 80 | 160 |
+
+- **How far apart real scouts are is made up, and the answer depends on it.** With every outcome known it
+  takes 80 decisions if they differ a lot and 320 if they are much alike.
+- **We will not know what happened to most of the players a scout dropped.** That doubles the decisions
+  needed or worse, and if scouts are much alike 320 are not enough.
+- **Signing a player changes his chances**, so a scout's picks partly make themselves come true. That is
+  not simulated, and it makes a scout who signs look better than he is.
 
 ## Height forecasts, v1
 
