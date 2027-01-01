@@ -8,6 +8,10 @@ never claims something the profile would not show:
   bottom quarter of height, tall the top quarter, fast the quickest quarter of 10 m sprint
   times. A player whose cohort is too small for the profile to quote a percentile is never
   matched: the search does not know, so it does not say.
+- Fast on video: the median of the player's top speeds in the matches filmed (services/video.py,
+  `top_speeds`), against players of the same gender and age on the day they were last filmed, ages
+  pooled as the profile pools them. A match where the player was seen for under 20 minutes, all
+  tracks added up, says little about a top speed, so it is not used.
 - Overlooked talent: a live overlooked-talent flag (open or awaiting information), the same ones the
   profile lists.
 - Strong against other players: a table tennis rating the profile would show (its range
@@ -43,7 +47,7 @@ from app.models.enums import ConsentPurpose
 from app.models.flag import Flag
 from app.models.performance_entry import PerformanceEntry
 from app.models.player import Player
-from app.services import cohort, flags, rating, views
+from app.services import cohort, flags, rating, video, views
 from app.services.access import consent_signature, consent_subquery
 
 QUARTER = 25
@@ -76,6 +80,8 @@ def matching_ids(
             break
         if concept.kind in _BODY:
             keep = _body(db, remaining, concept.kind, today)
+        elif concept.kind == "video_speed":
+            keep = _video_speed(db, remaining, consented)
         elif concept.kind == "flag":
             keep = _flagged(db, set(remaining), concept.key)
         elif concept.kind == "stat":
@@ -102,6 +108,27 @@ def _body(db: Session, rows: dict, kind: str, today: date) -> set[uuid.UUID]:
         if len(observations) < cohort.MIN_COHORT:
             continue
         if test(cohort.percentile_of(observations, value)):
+            keep.add(pid)
+    return keep
+
+
+def _video_speed(db: Session, rows: dict, consented: set[uuid.UUID]) -> set[uuid.UUID]:
+    speeds = video.top_speeds(db, consented)
+    who = {pid: (sex, cohort.age_years(born, speeds[pid].day)) for pid, sex, born in db.execute(
+        select(Player.id, Player.sex, Player.date_of_birth).where(Player.id.in_(speeds)))}
+    reference = cohort.CohortReference()
+    for pid, (sex, age) in who.items():
+        if sex is not None and age is not None:
+            reference.buckets.setdefault(("top_speed_ms", sex, round(age)), []).append(speeds[pid].value)
+    for values in reference.buckets.values():
+        values.sort()
+    keep = set()
+    for pid in rows.keys() & who.keys():
+        sex, age = who[pid]
+        if age is None:
+            continue
+        peers, _, _ = reference.cohort_for("top_speed_ms", sex, age)
+        if len(peers) >= cohort.MIN_COHORT and cohort.percentile_of(peers, speeds[pid].value) >= 100 - QUARTER:
             keep.add(pid)
     return keep
 

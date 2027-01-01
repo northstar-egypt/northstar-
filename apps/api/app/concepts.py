@@ -12,6 +12,8 @@ The fixed list
 - Body, from the same percentiles the profile shows (services/cohort.py): small for age
   (bottom quarter of height), tall for age (top quarter), fast (best quarter of 10 m sprint),
   each against players of the same age and gender.
+- Fast on video: the best quarter of top speed on match video, against the same. Only when the
+  scout says video: "fast" on its own stays the sprint test.
 - Overlooked talent: an open overlooked-talent flag.
 - Every derived statistic a sport module marks searchable (packages/shared/sports, the
   `search` block): goals per 90, shot conversion and pass completion for football; matches
@@ -60,7 +62,7 @@ class Concept:
     id: str
     # What the chip says the phrase was read as.
     label: str
-    # height_low | height_high | sprint_fast | flag | stat | rating | no_data
+    # height_low | height_high | sprint_fast | video_speed | flag | stat | rating | no_data
     kind: str
     describe: tuple[str, ...]
     # Words that mean this on their own, checked before the model. A keyword of two words
@@ -116,6 +118,16 @@ CORE: tuple[Concept, ...] = (
             "لاعب سريع جدا في الجري",
         ),
         ("fast", "quick", "pace", "pacey", "speed", "rapid", "سريع", "سرعة"),
+    ),
+    # Keywords only: the phrases that name video are few, and a description would compete with
+    # "fast" in the model's reading, whose published results are on the list as it was.
+    Concept(
+        "fast_on_video",
+        "top speed on match video: fastest quarter for age and gender, 20 minutes or more filmed",
+        "video_speed",
+        (),
+        ("fast on video", "fastest on video", "quick on video", "quickest on video", "speed on video",
+         "top speed on video", "video speed", "سريع في الفيديو", "سرعة في الفيديو", "سرعة الفيديو"),
     ),
     Concept(
         "overlooked",
