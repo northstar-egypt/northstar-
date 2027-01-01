@@ -195,6 +195,22 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "player_self": "allow",
         "admin": "allow",
     },
+    ("GET", "/players/{player_id}/release-check"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("POST", "/players/{player_id}/release-check/decisions"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
     # Search, comparison, explore, assistant
     ("POST", "/search"): {
         "signed_out": "unauth",
@@ -1033,6 +1049,8 @@ def _request_kwargs(method: str, path: str, world: dict[str, Any], ids: dict[str
             "measuredAt": TODAY.isoformat(), "acknowledgeWarnings": True,
             "metrics": [{"metric": "height_cm", "value": 161.0, "unit": "cm"}],
         }}
+    if key == ("POST", "/players/{player_id}/release-check/decisions"):
+        return {"json": {"decision": "keep", "reason": "Route matrix."}}
     if key == ("POST", "/players/{player_id}/consent/withdraw"):
         return {"json": {"purposes": ["scouting_visibility"]}}
     if key == ("POST", "/search"):
@@ -1144,6 +1162,8 @@ def test_route_access_matrix(
     expected: str,
 ) -> None:
     ids = _records_for(method, path, client, auth, db, world)
+    if "/release-check" in path:  # young players only, and the matrix player is an adult
+        ids = {**ids, "player_id": str(world["players"]["minor_ok_a"].id)}
     resolved_path = path.format(**ids)
     kwargs = _request_kwargs(method, path, world, ids)
     headers = {} if caller_key == "signed_out" else auth(caller_key)

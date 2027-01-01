@@ -438,6 +438,23 @@ Added, never changed. A check constraint keeps each kind to its own columns.
 
 Both tables have `created_at` and `updated_at`.
 
+## ReleaseDecision
+
+What an academy decided about keeping a young player (`app/services/release.py`). Read only by the
+coaches of that academy. Added, never changed: a changed mind is a new row. Migration 0018.
+
+| Column             | Type      | Notes                                                        |
+|--------------------|-----------|--------------------------------------------------------------|
+| id                 | UUID PK   |                                                              |
+| organization_id    | UUID FK   | To Organization: whose decision it is.                       |
+| player_id          | UUID FK   | To Player.                                                   |
+| decided_by_user_id | UUID FK   | To User. Null when the account is gone.                      |
+| decision           | text      | `keep` / `release` / `wait`.                                 |
+| reason             | text      | The coach's words.                                           |
+| shown              | JSONB     | What the screen said that day: headline, place, open questions. |
+
+It has `created_at` and `updated_at`.
+
 ## PlayerSubmission
 
 An Egypt-eligible player abroad, submitted by a scout, federation staff or the player, for the
@@ -597,6 +614,7 @@ Player --< PerformanceEntry >-- Organization   (context and opponent)
 PerformanceEntry >-- Player                     (opponent, one-on-one sports)
 Player --< Consent
 Player --< Flag --< FlagEvent
+Player --< ReleaseDecision >-- Organization
 Flag ----- Player            (related_player_id, the other half of a duplicate pair)
 FlagEvent >---- User         (who decided, null for system)
 Player --- Player            (merged_into self-reference for dedup)

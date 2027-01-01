@@ -178,6 +178,12 @@ class CaseEntryKind(StrEnum):
     DECISION = "decision"
 
 
+class ReleaseDecision(StrEnum):
+    KEEP = "keep"
+    WAIT = "wait"
+    RELEASE = "release"
+
+
 class CaseVerdict(StrEnum):
     SIGN = "sign"
     WATCH = "watch"

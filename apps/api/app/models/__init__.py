@@ -22,6 +22,7 @@ from app.models.performance_entry import PerformanceEntry
 from app.models.player import Player
 from app.models.player_organization import PlayerOrganization
 from app.models.player_submission import PlayerSubmission
+from app.models.release_decision import ReleaseRecord
 from app.models.scout_case import CaseEntry, ScoutCase
 from app.models.shortlist_entry import ShortlistEntry
 from app.models.team_season_stat import TeamSeasonStat
@@ -47,6 +48,7 @@ __all__ = [
     "Player",
     "PlayerOrganization",
     "PlayerSubmission",
+    "ReleaseRecord",
     "ScoutCase",
     "ShortlistEntry",
     "TeamSeasonStat",

@@ -580,6 +580,7 @@ Known gaps:
 | `match_event.create`, `match_event.delete`, `match_event.details` | `apps/api/app/services/events.py` | `apps/api/tests/test_events.py`, `apps/api/tests/test_event_analysis.py` |
 | `flag.dismissed`, `flag.confirmed`, `flag.needs_info` | `apps/api/app/services/flags.py` | `apps/api/tests/test_flags.py`, `apps/api/tests/test_audit_coverage.py` |
 | `case.open`, `case.report`, `case.decision` | `apps/api/app/services/cases.py` | `apps/api/tests/test_cases.py` |
+| `release.decision` | `apps/api/app/services/release.py` | `apps/api/tests/test_release.py` |
 | `video.name`, `video.unname` | `apps/api/app/services/video.py` | `apps/api/tests/test_video.py` |
 | `video.upload`, `video.remove` | `apps/api/app/services/video_upload.py` | `apps/api/tests/test_video_upload.py` |
 | `player.merge`, `player.unmerge` | `apps/api/app/services/merge.py` | `apps/api/tests/test_merge.py` |

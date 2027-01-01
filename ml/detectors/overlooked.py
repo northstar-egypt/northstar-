@@ -47,15 +47,9 @@ class Found:
     points: list[str]
 
 
-def _peers(r: pm.Row, rs: list[pm.Row]) -> tuple[list[pm.Row], bool]:
-    """The players his z scores were taken against, and whether they are his age (as in pm)."""
-    group = [o for o in rs if o.sex == r.sex and o.group == r.group]
-    same_age = [o for o in group if int(o.age) == int(r.age)]
-    return (same_age, True) if len(same_age) >= pm.MIN_COHORT else (group, False)
-
-
-def _explain(r: pm.Row, rs: list[pm.Row]) -> tuple[str, list[str]]:
-    peers, same_age = _peers(r, rs)
+def explain(r: pm.Row, rs: list[pm.Row]) -> tuple[str, list[str]]:
+    """What the player does best against the players he is measured with, as a sentence and points."""
+    peers, same_age = pm.peers_of(r, rs)
     best = sorted(NAMES, key=lambda s: (-r.z[s], s))[:2]
     who = f"academy {r.group}s aged {int(r.age)}" if same_age else f"academy {r.group}s of all ages"
     places = [f"{1 + sum(o.rates[s] > r.rates[s] for o in peers)} for {NAMES[s]}" for s in best]
@@ -82,5 +76,5 @@ def detect(
     suspected = fraud.detect_age_misrepresentation(features).keys() | doubted
     ranked = sorted((r for r in rs if r.player_id not in suspected),
                     key=lambda r: (-scores[r.player_id], r.player_id))
-    return [Found(r.player_id, rank, len(rs), *_explain(r, rs))
+    return [Found(r.player_id, rank, len(rs), *explain(r, rs))
             for rank, r in enumerate(ranked[: max(1, round(len(rs) * SHARE))], start=1)]

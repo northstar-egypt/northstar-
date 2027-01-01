@@ -29,6 +29,8 @@ import type {
   CaseList,
   CaseVerdict,
   PlayerCase,
+  ReleaseAnswer,
+  ReleaseCheck,
   PlayerClip,
   LeagueOpponent,
   OpponentClip,
@@ -303,6 +305,18 @@ export async function addCaseDecision(playerId: string, verdict: CaseVerdict, re
   return request<PlayerCase>(`/players/${encodeURIComponent(playerId)}/case/decisions`, {
     method: "POST",
     body: JSON.stringify({ verdict, reason }),
+  });
+}
+
+/** The second opinion before an academy lets a player go. Coaches of the player's academy only. */
+export async function getReleaseCheck(playerId: string): Promise<ReleaseCheck> {
+  return request<ReleaseCheck>(`/players/${encodeURIComponent(playerId)}/release-check`);
+}
+
+export async function addReleaseDecision(playerId: string, decision: ReleaseAnswer, reason: string): Promise<ReleaseCheck> {
+  return request<ReleaseCheck>(`/players/${encodeURIComponent(playerId)}/release-check/decisions`, {
+    method: "POST",
+    body: JSON.stringify({ decision, reason }),
   });
 }
 

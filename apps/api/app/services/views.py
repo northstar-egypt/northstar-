@@ -36,6 +36,7 @@ from app.services.access import (
     consent_complete,
     consent_state,
     has_consent,
+    may_release,
     may_view,
     permissions,
 )
@@ -407,7 +408,7 @@ def build_profile(db: Session, caller: Caller, player: Player) -> dict:
                 {"purpose": purpose, "granted": granted} for purpose, granted in state.items()
             ],
         },
-        "permissions": granted,
+        "permissions": {**granted, "can_release": may_release(db, caller, player)},
     }
 
 

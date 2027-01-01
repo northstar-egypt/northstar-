@@ -164,10 +164,10 @@ def test_player_cannot_open_someone_elses_profile(client, auth, world):
 @pytest.mark.parametrize(
     "who,expected",
     [
-        ("coach_a", {"canEdit": True, "canLog": True, "canSeeFlags": True}),
-        ("federation", {"canEdit": False, "canLog": False, "canSeeFlags": True}),
-        ("scout", {"canEdit": False, "canLog": False, "canSeeFlags": True}),
-        ("admin", {"canEdit": True, "canLog": True, "canSeeFlags": True}),
+        ("coach_a", {"canEdit": True, "canLog": True, "canSeeFlags": True, "canRelease": False}),
+        ("federation", {"canEdit": False, "canLog": False, "canSeeFlags": True, "canRelease": False}),
+        ("scout", {"canEdit": False, "canLog": False, "canSeeFlags": True, "canRelease": False}),
+        ("admin", {"canEdit": True, "canLog": True, "canSeeFlags": True, "canRelease": False}),
     ],
 )
 def test_permissions_are_decided_by_the_api(client, auth, world, who, expected):
