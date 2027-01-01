@@ -20,6 +20,8 @@ from app.services import forecast  # noqa: F401  (puts ml/ on the path)
 from ml.pro import insights as engine  # noqa: E402
 
 RECENT = 10
+# The insights need chances, not only the score: a match known by its result is left out.
+SCHEMA = "football.team_match.v1"
 
 
 class NotFound(Exception):
@@ -44,6 +46,7 @@ def options(db: Session) -> dict:
     rows = db.execute(
         select(Match.competition, Match.season, Match.home_organization_id, Organization.name)
         .join(Organization, Organization.id == Match.home_organization_id)
+        .where(Match.schema_ref == SCHEMA)
         .distinct()
     ).all()
     competitions: dict[str, dict] = {}
@@ -118,14 +121,14 @@ def club(db: Session, club_id: uuid.UUID | str, season: str | None = None) -> di
     club_id = uuid.UUID(str(club_id))
     org = db.get(Organization, club_id)
     latest = db.execute(
-        select(Match.competition, Match.season).where(or_(Match.home_organization_id == club_id,
-                                                          Match.away_organization_id == club_id))
+        select(Match.competition, Match.season).where(Match.schema_ref == SCHEMA, or_(
+            Match.home_organization_id == club_id, Match.away_organization_id == club_id))
         .order_by(Match.kickoff.desc()).limit(1)
     ).first()
     if org is None or latest is None:
         raise NotFound
     competition = latest.competition
-    rows = list(db.execute(select(Match).where(Match.competition == competition)
+    rows = list(db.execute(select(Match).where(Match.competition == competition, Match.schema_ref == SCHEMA)
                            .order_by(Match.kickoff)).scalars())
     seasons = sorted({m.season for m in rows if club_id in (m.home_organization_id, m.away_organization_id)},
                      reverse=True)

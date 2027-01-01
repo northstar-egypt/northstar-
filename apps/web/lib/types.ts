@@ -1491,17 +1491,106 @@ export interface ReplayTrack {
   xy: ([number, number] | null)[];
 }
 
+/** A moment somebody kept from a clip, as the server read it. */
+export interface VideoMark {
+  id: string;
+  mine: boolean;
+  first: number;
+  second: number | null;
+  kick: number;
+  arrive: number | null;
+  kind: VideoMoment["kind"];
+  verdict: VideoMoment["verdict"];
+  xg: number | null;
+  wasRight: boolean | null;
+}
+
+/** What one player's saved moments add up to. */
+export interface VideoMarkTotal {
+  track: number;
+  passes: number;
+  opened: number;
+  runs: number;
+  lost: number;
+  shots: number;
+  forwardM: number;
+  dangerAdded: number;
+  xg: number;
+  xa: number;
+}
+
+export interface VideoMarks {
+  marks: VideoMark[];
+  totals: VideoMarkTotal[];
+}
+
+/** Which team would reach each patch of the pitch first, at every sample. */
+export interface VideoSpace {
+  cols: number;
+  rows: number;
+  step: number;
+  first: number;
+  /** One of 36 levels a patch (0 to 9, a to z), row by row: 0 surely team 1's, z surely team 0's. */
+  frames: (string | null)[];
+  passes: number;
+  ownerGotIt: number;
+  closestGotIt: number;
+}
+
+/** Colours read from the video, #rrggbb. Null where the picture was not clear enough. */
+export interface VideoClothes {
+  shirt: string | null;
+  shorts: string | null;
+  socks: string | null;
+}
+
+export type VideoKit = VideoClothes & { team: number; keeper: VideoClothes };
+
 export interface VideoReplay {
+  kits: VideoKit[];
   /** Seconds between samples. */
   step: number;
   view: VideoView | null;
   tracks: ReplayTrack[];
-  /** How often each answer about a pass matched tracks made by hand. */
-  grade: { passes: number; pressureAgrees: number; paceAgrees: number; paceAnswered: number };
+  /** How often the verdicts matched the hand-drawn players, and how often a shot followed them. */
+  grade: {
+    actions: number;
+    clicks: number;
+    verdictGiven: number;
+    verdictRight: number;
+    calmClicks: number;
+    calmCalledDangerous: number;
+    shotAfterOpened: number;
+    shotAfterCalm: number;
+  };
 }
 
 /** What the players around one marked pass were doing. Null where the tracks cannot say. */
+/** A teammate the player on the ball could have passed to. */
+export interface PassOption {
+  track: number;
+  /** That the pass arrives, 0 to 1. */
+  chance: number;
+  /** Of a shot within ten seconds, had they got it there. */
+  danger: number;
+  space: number;
+  metres: number;
+  offside: boolean;
+  on: boolean;
+  better: boolean;
+}
+
+/** One marked action. What the tracks cannot say is null. */
 export interface VideoMoment {
+  kind: "pass" | "carry" | "lost" | "shot";
+  first: number;
+  second: number | null;
+  kick: number;
+  arrive: number | null;
+  verdict: "opened" | "threat" | "forward" | "calm" | "exposed" | null;
+  agree: number | null;
+  before: number | null;
+  after: number | null;
   pressure: { track: number; metres: number; free: boolean } | null;
   pace: {
     track: number;
@@ -1511,6 +1600,47 @@ export interface VideoMoment {
     metresApart: number;
     faster: boolean;
   } | null;
+  options: PassOption[];
+  shot: { xg: number; metres: number; angle: number; inTheWay: number } | null;
+  metres: number | null;
+  forward: number | null;
+  behindBall: number | null;
+  won: number | null;
+  attacksRight: boolean | null;
+  /** The offside line when the ball was played, metres along the pitch. */
+  offsideLine: number | null;
+}
+
+export interface TeamFreeze {
+  team: number;
+  players: number;
+  outline: [number, number][];
+  width: number;
+  depth: number;
+  area: number;
+  back: number[];
+  gap: { metres: number; between: [number, number] } | null;
+}
+
+/** A paused moment: shapes, and who the player on the ball could find. */
+export interface VideoFreeze {
+  t: number;
+  teams: TeamFreeze[];
+  holder: number | null;
+  danger: number | null;
+  options: PassOption[];
+  attacksRight: boolean | null;
+  /** The offside line when the ball was played, metres along the pitch. */
+  offsideLine: number | null;
+}
+
+/** What the tracks say with nobody marking anything. */
+export interface VideoMovement {
+  players: { track: number; team: number; roomM: number | null; finalThird: number | null }[];
+  sprints: { track: number; team: number; start: number; t: number; kmh: number }[];
+  sprintsChecked: number;
+  sprintsReal: number;
+  roomOffM: number;
 }
 
 /** A point of the pitch a coach marks on their video. x and y are shares of its length and width. */
@@ -1528,7 +1658,8 @@ export interface VideoUpload {
   title: string;
   playedOn: string;
   sizeBytes: number;
-  status: "receiving" | "waiting" | "processing" | "done" | "failed";
+  /** `kept`: arrived, and only for cutting clips from. */
+  status: "receiving" | "waiting" | "processing" | "done" | "failed" | "kept";
   /** When failed: why, in words for the coach. */
   problem: string | null;
   videoId: string | null;
@@ -1542,6 +1673,40 @@ export interface VideoUploads {
   points: PitchPoint[];
   uploads: VideoUpload[];
 }
+
+/** A club the coach's own club can meet (GET /opponents). */
+export interface LeagueOpponent {
+  id: string;
+  name: string;
+  next: boolean;
+}
+
+export type ClipPhase = "attack" | "defence" | "set_piece" | "other";
+
+/** A few seconds a coach kept about an opponent: from an uploaded video, or a saved moment. */
+export interface OpponentClip {
+  id: string;
+  phase: ClipPhase;
+  note: string;
+  author: string | null;
+  createdAt: string;
+  title: string;
+  playedOn: string | null;
+  start: number;
+  end: number;
+  /** One of the two: which video to play. */
+  uploadId: string | null;
+  videoId: string | null;
+  /** Of a saved moment: where the footage came from, and what the reading said. */
+  source: string | null;
+  kind: VideoMark["kind"] | null;
+  verdict: VideoMark["verdict"];
+}
+
+export type OpponentClipInput = { phase: ClipPhase; note: string } & (
+  | { markId: string }
+  | { uploadId: string; start: number; end: number }
+);
 
 export interface VideoUploadInput {
   title: string;
@@ -1608,4 +1773,130 @@ export interface VideoBall {
   possession: { team: number; share: number }[];
   passes: VideoPass[];
   accuracy: VideoBallAccuracy | null;
+}
+
+/** GET /clubs. */
+export interface ClubChoices {
+  competition: string | null;
+  season: string | null;
+  clubs: { id: string; name: string; position: number; points: number }[];
+}
+
+export interface ClubPerson {
+  playerId: string;
+  fullName: string;
+  /** Null when no birthday is on record. */
+  age: number | null;
+  /** League goals, known for the league's listed top scorers only: null is "not known". */
+  goals: number | null;
+  clubId: string;
+  club: string;
+  canOpen: boolean;
+}
+
+export type SquadGroup = "goalkeeper" | "defender" | "midfielder" | "forward";
+
+export interface ClubMetric {
+  key: "scored" | "conceded" | "home" | "away";
+  label: string;
+  value: number | null;
+  rank: number | null;
+  of: number;
+  better: "higher" | "lower";
+  weak: boolean;
+  strong: boolean;
+  average: number | null;
+  /** The position group that answers it, or null. */
+  group: SquadGroup | null;
+  values: Record<string, number | null>;
+  lastSeason: { season: string; rank: number; of: number; weak: boolean } | null;
+}
+
+/** GET /clubs/{id} (apps/api/app/services/club_home.py). */
+export interface ClubHome {
+  club: { id: string; name: string };
+  competition: string;
+  season: string;
+  asOf: string;
+  position: number;
+  of: number;
+  record: {
+    matches: number; wins: number; draws: number; losses: number; points: number;
+    goalsFor: number; goalsAgainst: number; cleanSheets: number | null;
+  };
+  metrics: ClubMetric[];
+  form: { date: string; home: boolean; opponent: string; scored: number; conceded: number }[];
+  /** Where to look: the league's scorers, and the clubs best at what this one lacks. */
+  looks: {
+    metric: ClubMetric["key"];
+    group: SquadGroup;
+    scorers: ClubPerson[];
+    clubs: { id: string; name: string; position: number; value: number; players: ClubPerson[] }[];
+  }[];
+  squad: { group: SquadGroup; players: ClubPerson[] }[];
+  clubs: { id: string; name: string; position: number }[];
+}
+
+export interface ClubResult {
+  date: string;
+  home: boolean;
+  opponent: string;
+  scored: number;
+  conceded: number;
+}
+
+export interface NextSide {
+  id: string;
+  name: string;
+  position: number;
+  points: number;
+  daysRest: number | null;
+  form: ClubResult[];
+  /** Its record on its side of this match: at home, or away. */
+  there: { home: boolean; matches: number; wins: number; draws: number; losses: number; scored: number; conceded: number };
+}
+
+export interface NextFact {
+  key: "home" | "away" | "scored" | "conceded" | "winning" | "losing" | "unbeaten" | "winless" | "no_goal" | "clean_sheet" | "one_scorer";
+  /** Good news for whoever plays them. */
+  good: boolean;
+  n: number | null;
+  of: number | null;
+  rank: number | null;
+  value: number | null;
+  player: ClubPerson | null;
+}
+
+export interface NextMatch {
+  day: string;
+  home: boolean;
+  /** Matches of these two clubs played since the results were last loaded. */
+  uncounted: number;
+  chances: { win: number; draw: number; loss: number } | null;
+  graded: { matches: number; right: number; alwaysHome: number };
+  club: NextSide;
+  opponent: NextSide;
+  compare: { key: "scored" | "conceded"; club: number | null; opponent: number | null; clubRank: number | null; opponentRank: number | null; average: number | null; better: "higher" | "lower" }[];
+  facts: NextFact[];
+  met: ClubResult[];
+  shared: {
+    count: number;
+    clubPoints: number;
+    clubMatches: number;
+    opponentPoints: number;
+    opponentMatches: number;
+    rows: { id: string; name: string; position: number; club: ClubResult[]; opponent: ClubResult[] }[];
+  };
+  /** The published squad list. A coach reads it without opening the players' files. */
+  squad: { group: SquadGroup; players: ClubPerson[] }[];
+}
+
+/** GET /clubs/{id}/next (apps/api/app/services/next_match.py). */
+export interface NextOpponentPage {
+  club: { id: string; name: string; position: number };
+  competition: string;
+  season: string;
+  asOf: string;
+  of: number;
+  next: NextMatch | null;
 }

@@ -32,7 +32,7 @@ import {
   Table,
   Td,
   Th, LinkButton } from "@/components/ui";
-import { getMeasuringPlan, getSquad, logMeasurement, writeRefusal, type MeasurementWarning } from "@/lib/api";
+import { getClubs, getMeasuringPlan, getSquad, logMeasurement, writeRefusal, type MeasurementWarning } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { STALE_DAYS, cx, daysLabel, flagsByType, isStale, times } from "@/lib/format";
 import { ROLE_IDENTITY } from "@/lib/roles";
@@ -49,6 +49,15 @@ export default function DashboardPage() {
   // Bumped after a reading is saved, so the squad's numbers catch up.
   const [version, setVersion] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Only for a coach whose club plays in the league; otherwise the button is left out.
+  const [inLeague, setInLeague] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    getClubs().then((c) => alive && setInLeague(c.clubs.length > 0)).catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -100,6 +109,7 @@ export default function DashboardPage() {
         actions={
           <>
             <LinkButton href="/players/new" variant="primary">Add player</LinkButton>
+            {inLeague ? <LinkButton href="/club">Your club in the league</LinkButton> : null}
             <LinkButton href="/matches/tag">Tag a match</LinkButton>
             <LinkButton href="/players/import">Import from spreadsheet</LinkButton>
             <LinkButton href="/compare">Compare players</LinkButton>

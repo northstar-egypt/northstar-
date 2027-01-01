@@ -28,6 +28,7 @@ export const SCOUT_STEPS: ScoutStep[] = [
       { href: "/search", label: "Search" },
       { href: "/ask", label: "Ask" },
       { href: "/explore", label: "Explore" },
+      { href: "/club", label: "Clubs" },
       { href: "/gaps", label: "Team gaps" },
       { href: "/submissions", label: "Players abroad" },
       { href: "/shortlist", label: "Your shortlist" },

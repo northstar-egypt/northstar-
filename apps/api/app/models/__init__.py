@@ -12,9 +12,11 @@ from app.db import Base  # noqa: F401  (re-exported so Alembic env can import me
 from app.models.audit_log import AuditLog
 from app.models.consent import Consent
 from app.models.flag import Flag, FlagEvent
+from app.models.fixture import Fixture
 from app.models.match import Match
 from app.models.match_event import MatchEvent
 from app.models.measurement import Measurement
+from app.models.opponent_clip import OpponentClip
 from app.models.organization import Organization
 from app.models.performance_entry import PerformanceEntry
 from app.models.player import Player
@@ -25,6 +27,7 @@ from app.models.shortlist_entry import ShortlistEntry
 from app.models.team_season_stat import TeamSeasonStat
 from app.models.user import User
 from app.models.video_analysis import VideoAnalysis
+from app.models.video_mark import VideoMark
 from app.models.video_upload import VideoUpload
 
 __all__ = [
@@ -34,9 +37,11 @@ __all__ = [
     "Consent",
     "Flag",
     "FlagEvent",
+    "Fixture",
     "Match",
     "MatchEvent",
     "Measurement",
+    "OpponentClip",
     "Organization",
     "PerformanceEntry",
     "Player",
@@ -47,5 +52,6 @@ __all__ = [
     "TeamSeasonStat",
     "User",
     "VideoAnalysis",
+    "VideoMark",
     "VideoUpload",
 ]

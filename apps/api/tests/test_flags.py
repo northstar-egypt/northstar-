@@ -16,6 +16,7 @@ The two behaviours with the most riding on them, and the reason the team chose t
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -400,6 +401,55 @@ def test_fraud_comes_before_a_pile_of_duplicates(client, auth, raise_flag):
     assert [(r["type"], r["confidence"]) for r in rows] == [("fraud", None), ("duplicate", 0.99), ("duplicate", 0.6)]
 
 
+# When the simulated runs below happened is counted back from here. One fixed moment, so every
+# flag of one run gets the very same `raised_at`, as the flags `ml/write_flags.py` writes in one
+# transaction do.
+_NOW = datetime.now(timezone.utc).replace(microsecond=0)
+
+
+def _raised(db, flag: Flag, minutes_ago: float) -> None:
+    """Date a flag as if its run had happened `minutes_ago`."""
+    flag.raised_at = _NOW - timedelta(minutes=minutes_ago)
+    db.flush()
+
+
+def test_a_new_duplicate_is_on_the_first_page_after_a_big_identity_run(client, auth, db, raise_flag):
+    """An identity-engine run proposed 300 cases ten minutes ago; then the rule detector raised
+    one duplicate. The board loads 100, and the new case has to be on it: sorted by probability
+    first, it was 301st, below every engine case, because the rule has no probability."""
+    for i in range(300):
+        flag, _ = raise_flag("adult_a", flag_type=FlagType.DUPLICATE.value, related="adult_b",
+                             fingerprint=f"engine:{i}", confidence=0.5 + (i % 50) / 100)
+        _raised(db, flag, minutes_ago=10)
+    fraud, _ = raise_flag("adult_b", flag_type=FlagType.FRAUD.value, confidence=None)
+    _raised(db, fraud, minutes_ago=60 * 24)
+    new, _ = raise_flag("minor_ok_a", flag_type=FlagType.DUPLICATE.value, related="adult_a",
+                        fingerprint="rule:new", confidence=None)
+    _raised(db, new, minutes_ago=1)
+
+    rows = client.get("/integrity/flags", headers=auth("federation")).json()
+    assert len(rows) == 100
+    # Fraud still first, a day old as it is; then the newest run, then the engine's run.
+    assert [r["id"] for r in rows[:2]] == [str(fraud.id), str(new.id)]
+    engine = [r["confidence"] for r in rows[2:]]
+    assert engine == sorted(engine, reverse=True) and engine[0] == 0.99
+
+
+def test_runs_come_newest_first_and_most_probable_first_within_a_run(client, auth, db, raise_flag):
+    def case(fingerprint, confidence, minutes_ago):
+        flag, _ = raise_flag("adult_a", flag_type=FlagType.DUPLICATE.value, related="adult_b",
+                             fingerprint=fingerprint, confidence=confidence)
+        _raised(db, flag, minutes_ago)
+
+    case("old-high", 0.99, minutes_ago=120)
+    case("old-low", 0.55, minutes_ago=120)
+    case("new-rule", None, minutes_ago=5)
+    case("new-low", 0.6, minutes_ago=5)
+    case("new-high", 0.9, minutes_ago=5)
+    rows = client.get("/integrity/flags", headers=auth("federation")).json()
+    assert [r["confidence"] for r in rows] == [0.9, 0.6, None, 0.99, 0.55]
+
+
 def test_the_counts_come_from_the_table_not_the_page(client, auth, raise_flag):
     raise_flag("adult_a", flag_type=FlagType.FRAUD.value)
     raise_flag("adult_a", flag_type=FlagType.DUPLICATE.value, related="adult_b", fingerprint="p1")
@@ -459,6 +509,42 @@ def test_a_decision_records_who_what_and_why(client, auth, world, raise_flag, db
     assert any(entry["who"] == "Test federation" for entry in body["history"])
 
 
+def bury(db, world, cases: int = 505) -> None:
+    """Raise `cases` fraud cases, which the queue puts before any duplicate, so a duplicate
+    raised now sits past the 500th case."""
+    for i in range(cases):
+        flag_service.upsert(
+            db, player_id=world["players"]["minor_ok_a"].id, flag_type=FlagType.FRAUD.value,
+            reason="Test reason, long enough to be a sentence.", evidence={"points": []},
+            detector_name="test_detector", detector_version="v1", fingerprint=f"bury:{i}",
+        )
+    db.flush()
+
+
+def test_a_case_past_the_500th_is_answered_after_the_decision(client, auth, world, raise_flag, db):
+    """The answer used to be searched for in the first 500 cases of the queue, so deciding a
+    case further down saved the decision and then answered "No such flag"."""
+    bury(db, world)
+    flag, _ = raise_flag("adult_a", flag_type=FlagType.DUPLICATE.value, related="adult_b", fingerprint="deep")
+    db.commit()
+    first_500 = client.get("/integrity/flags?status=&limit=500", headers=auth("federation")).json()
+    assert str(flag.id) not in {row["id"] for row in first_500}, "the case is not past the 500th"
+
+    response = client.post(
+        f"/integrity/flags/{flag.id}/decision",
+        json={"decision": "dismissed", "reason": "Two brothers, checked with the academy."},
+        headers=auth("federation"),
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["id"], body["status"]) == (str(flag.id), "dismissed")
+    assert any("Two brothers" in entry["what"] and entry["who"] == "Test federation"
+               for entry in body["history"])
+    # The same fields as the case has in the queue.
+    in_queue = client.get("/integrity/flags?status=dismissed", headers=auth("federation")).json()
+    assert body == next(row for row in in_queue if row["id"] == str(flag.id))
+
+
 def test_a_decision_without_a_reason_is_refused(client, auth, raise_flag, db):
     """Not bureaucracy: a decision plus its reason is a labelled example."""
     flag, _ = raise_flag("adult_a")
@@ -489,6 +575,27 @@ def test_deciding_a_flag_that_does_not_exist(client, auth):
         headers=auth("federation"),
     )
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize("flag_type", flag_service.TALENT_TYPES)
+def test_a_talent_flag_is_no_such_flag_and_nothing_is_written(client, auth, raise_flag, db, flag_type):
+    """The board decides integrity cases only. A decision on a talent flag used to be saved,
+    with its event and audit row, and then answered 404."""
+    from app.models.audit_log import AuditLog
+
+    flag, _ = raise_flag("adult_a", flag_type=flag_type)
+    db.commit()
+    response = client.post(
+        f"/integrity/flags/{flag.id}/decision",
+        json={"decision": "dismissed", "reason": "Not a case for the integrity board."},
+        headers=auth("federation"),
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"] == "No such flag."
+    db.expire_all()
+    assert db.get(Flag, flag.id).status == FlagStatus.OPEN.value
+    assert [e.action for e in db.query(FlagEvent).filter(FlagEvent.flag_id == flag.id)] == ["raised"]
+    assert db.query(AuditLog).filter(AuditLog.entity_type == "flag", AuditLog.entity_id == flag.id).count() == 0
 
 
 def test_a_decision_writes_an_audit_row(client, auth, world, raise_flag, db):

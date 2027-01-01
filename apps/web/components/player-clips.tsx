@@ -32,7 +32,7 @@ export function PlayerClipsCard({ playerId }: { playerId: string }) {
         {clips.map((c) => <ClipRow key={`${c.videoId}-${c.player.track}`} clip={c} />)}
       </ul>
       <p className="mt-3 text-xs text-slate-500">
-        Named by a coach. Shading is time spent in each 5 m square.
+        Named by a coach. Brighter means more time spent there.
       </p>
     </Card>
   );

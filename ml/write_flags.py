@@ -51,6 +51,8 @@ professional in two data sources. A pair both find is one case, with the engine'
 The engine proposes and a person decides: confirming a case on the integrity board merges the
 two records (apps/api/app/services/merge.py), and the merge can be undone.
 
+A name on a public squad list (data/pipelines/egypt) opens no case without a birthday (`too_thin`).
+
 Reruns
 ------
 Safe to run repeatedly. Every flag carries a `dedupe_key`, so a case already raised is
@@ -106,6 +108,15 @@ def _identity_tables(data_dir: Path) -> dict[str, list[dict]]:
 def withheld_for_consent(flag_type: str, player_id: str, analytics: set[str], talent_types) -> bool:
     """True when a flag must not be written because it is analytics the player has not consented to."""
     return flag_type in talent_types and player_id not in analytics
+
+
+def too_thin(pair: tuple[str, str], squad_lists: dict[str, bool]) -> bool:
+    """True when nobody should be asked whether two records are one person: one is only a name on
+    a public squad list (data/pipelines/egypt). `squad_lists` maps those records to whether a
+    birthday is known. Common names make strangers look alike, so without a birthday there is no
+    case, and two squad entries are never one: the loader has settled that."""
+    listed = [p for p in pair if p in squad_lists]
+    return len(listed) == 2 or any(not squad_lists[p] for p in listed)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -197,6 +208,11 @@ def _run(args: argparse.Namespace) -> int:
             )
             return 1
         print(f"{overlap} of {len(features.players)} exported players found in the database")
+        squad_lists = {
+            str(player_id): born is not None
+            for player_id, born in session.execute(select(Player.id, Player.date_of_birth).where(
+                Player.external_ids.has_key("egypt")))
+        }
         analytics = {
             str(player_id)
             for player_id in session.execute(
@@ -334,6 +350,8 @@ def _run(args: argparse.Namespace) -> int:
 
         for pair in sorted(set(rule_pairs) | set(engine_pairs)):
             a, b = pair
+            if too_thin(pair, squad_lists):
+                continue
             scored = engine_pairs.get(pair)
             if scored is None:
                 raise_flag(

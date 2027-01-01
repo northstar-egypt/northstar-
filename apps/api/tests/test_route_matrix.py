@@ -37,7 +37,7 @@ CALLERS = ("signed_out", "coach_a", "scout", "federation", "player_self", "admin
 # - "forbidden": authenticated caller lacks role/permission (403)
 # - "not_found": the record is hidden from this caller (404), so the answer does not confirm
 #   that it exists. Used only where hiding is the rule: another coach's tag, another user's
-#   submission, a second player that a player account may not open.
+#   submission or saved moment, a second player that a player account may not open.
 # - "no_club": the caller passed access control but has no club, and this route lists one
 #   club's matches (400, "your account has none"). Asserted by its message, not its status alone.
 ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
@@ -310,6 +310,31 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "player_self": "forbidden",
         "admin": "forbidden",
     },
+    # The club home page: coaches (their own club only, test_club_home.py), scouts, federation.
+    ("GET", "/clubs"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/clubs/{club_id}"): {
+        "signed_out": "unauth",
+        "coach_a": "not_found",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/clubs/{club_id}/next"): {
+        "signed_out": "unauth",
+        "coach_a": "not_found",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
     # Match insights (require_scouting, like the gaps): scouts and federation staff.
     ("GET", "/insights"): {
         "signed_out": "unauth",
@@ -369,6 +394,63 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "player_self": "forbidden",
         "admin": "forbidden",
     },
+    ("GET", "/video/{video_id}/freeze"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    # Saved moments: whoever may read match video keeps their own (services/video_marks.py).
+    ("GET", "/video/{video_id}/marks"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("POST", "/video/{video_id}/marks"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("PUT", "/video/{video_id}/marks/{mark_id}"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "not_found",
+        "federation": "not_found",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("DELETE", "/video/{video_id}/marks/{mark_id}"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "not_found",
+        "federation": "not_found",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/video/{video_id}/space"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/video/{video_id}/movement"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "allow",
+        "federation": "allow",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
     # Sending a match video: an academy's coach, and only their academy sees it.
     ("GET", "/video/uploads"): {
         "signed_out": "unauth",
@@ -387,6 +469,55 @@ ROUTE_MATRIX: dict[tuple[str, str], dict[str, str]] = {
         "admin": "forbidden",
     },
     ("PUT", "/video/uploads/{upload_id}/file"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    # Clips of the opponents: the academy's own coaches (services/opponent_clips.py).
+    ("GET", "/video/uploads/{upload_id}/file"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/opponents"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("POST", "/opponents/videos"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("GET", "/opponents/{opponent_id}/clips"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("POST", "/opponents/{opponent_id}/clips"): {
+        "signed_out": "unauth",
+        "coach_a": "allow",
+        "scout": "forbidden",
+        "federation": "forbidden",
+        "player_self": "forbidden",
+        "admin": "forbidden",
+    },
+    ("DELETE", "/opponents/{opponent_id}/clips/{clip_id}"): {
         "signed_out": "unauth",
         "coach_a": "allow",
         "scout": "forbidden",
@@ -683,6 +814,24 @@ def _club_with_a_season(db) -> Any:
     return club
 
 
+def _club_with_results(db) -> Any:
+    """An invented club with a results-only season far ahead, so its league is the latest one."""
+    from app.models.organization import Organization
+    from app.models.team_season_stat import TeamSeasonStat
+
+    club = Organization(id=uuid.uuid4(), name="Matrix Invented League Club", type="club", sport="football",
+                        country="EG", external_ids={"egypt": "matrix"})
+    db.add(club)
+    db.flush()
+    db.add(TeamSeasonStat(
+        organization_id=club.id, sport="football", competition="Matrix Invented League", season="2091/92",
+        period_start=date(2091, 8, 1), period_end=date(2092, 5, 31), schema_ref="football.team_results.v1",
+        source="public_record", metrics={"matches": 1, "wins": 1, "draws": 0, "losses": 0, "points": 3,
+                                         "goals_for": 1, "goals_against": 0}))
+    db.flush()
+    return club
+
+
 def _club_with_matches(db) -> Any:
     """Four invented clubs that each played the others home and away in one season, so a club's
     match insights have matches to read. Returns the first club."""
@@ -792,6 +941,25 @@ def _records_for(method: str, path: str, client, auth, db, world) -> dict[str, s
         made = client.post("/video/uploads", json=body(), headers=auth("coach_a"))
         assert made.status_code == 201, made.text
         ids["upload_id"] = made.json()["id"]
+        if (method, path) == ("GET", "/video/uploads/{upload_id}/file"):
+            from tests.test_video_upload import VIDEO
+
+            sent = client.put(f"/video/uploads/{ids['upload_id']}/file", content=VIDEO, headers=auth("coach_a"))
+            assert sent.status_code == 200, sent.text
+    if "{opponent_id}" in path:
+        from app.models.opponent_clip import OpponentClip
+
+        from tests.test_opponent_clips import invented_mark, two_clubs
+
+        opponent = two_clubs(db, world)
+        mark = invented_mark(db, world)
+        ids["opponent_id"], ids["mark_id"] = str(opponent.id), str(mark.id)
+        if "{clip_id}" in path:
+            clip = OpponentClip(organization_id=world["orgs"]["a"].id, opponent_id=opponent.id, video_mark_id=mark.id,
+                                phase="attack", note="Route matrix.")
+            db.add(clip)
+            db.flush()
+            ids["clip_id"] = str(clip.id)
     if "{video_id}" in path:
         # One analysed clip, its report built the way the video tests build it.
         from app.models.video_analysis import VideoAnalysis
@@ -806,12 +974,23 @@ def _records_for(method: str, path: str, client, auth, db, world) -> dict[str, s
         db.add(clip)
         db.flush()
         ids["video_id"] = str(clip.id)
+        if "{mark_id}" in path:
+            from app.models.video_mark import VideoMark
+
+            mark = VideoMark(video_analysis_id=clip.id, user_id=world["users"]["coach_a"].id, first_track=4, second_track=1,
+                             kick=2.0, arrive=4.0, reading={"kind": "pass", "verdict": None, "before": None, "after": None,
+                                                            "metres": None, "forward": None, "xg": None})
+            db.add(mark)
+            db.flush()
+            ids["mark_id"] = str(mark.id)
         ids["track"] = "7"
         if method == "DELETE":
             named = client.put(f"/video/{clip.id}/tracks/7/player", headers=auth("coach_a"),
                                json={"playerId": str(adult.id), "playedOn": MATCH_DAY.isoformat()})
             assert named.status_code == 200, named.text
-    if path == "/insights/club/{club_id}":
+    if path in ("/clubs/{club_id}", "/clubs/{club_id}/next"):
+        ids["club_id"] = str(_club_with_results(db).id)
+    elif path == "/insights/club/{club_id}":
         ids["club_id"] = str(_club_with_matches(db).id)
     elif "{club_id}" in path:
         ids["club_id"] = str(_club_with_a_season(db).id)
@@ -834,7 +1013,7 @@ def _players_csv() -> str:
     )
 
 
-def _request_kwargs(method: str, path: str, world: dict[str, Any]) -> dict[str, Any]:
+def _request_kwargs(method: str, path: str, world: dict[str, Any], ids: dict[str, str]) -> dict[str, Any]:
     """A body or query that works for an allowed caller."""
     from tests.test_submissions import _payload
     from tests.test_writes import new_player
@@ -866,6 +1045,12 @@ def _request_kwargs(method: str, path: str, world: dict[str, Any]) -> dict[str, 
         from tests.test_video import PASS
 
         return {"params": dict(pair.split("=") for pair in PASS.split("&"))}
+    if key == ("POST", "/video/{video_id}/marks"):
+        return {"json": {"first": 4, "second": 1, "kick": 2, "arrive": 4}}
+    if key == ("PUT", "/video/{video_id}/marks/{mark_id}"):
+        return {"json": {"wasRight": True}}
+    if path == "/video/{video_id}/freeze":
+        return {"params": {"t": 2}}
     if key == ("POST", "/assistant"):
         return {"json": {"question": "who are the best strikers under 16"}}
     if key == ("POST", "/events"):
@@ -885,6 +1070,10 @@ def _request_kwargs(method: str, path: str, world: dict[str, Any]) -> dict[str, 
         from tests.test_video_upload import body
 
         return {"json": body()}
+    if key == ("POST", "/opponents/videos"):
+        return {"json": {"title": "Route matrix", "playedOn": TODAY.isoformat(), "sizeBytes": 100}}
+    if key == ("POST", "/opponents/{opponent_id}/clips"):
+        return {"json": {"phase": "attack", "note": "Route matrix.", "markId": ids["mark_id"]}}
     if key == ("PUT", "/video/uploads/{upload_id}/file"):
         from tests.test_video_upload import VIDEO
 
@@ -956,7 +1145,7 @@ def test_route_access_matrix(
 ) -> None:
     ids = _records_for(method, path, client, auth, db, world)
     resolved_path = path.format(**ids)
-    kwargs = _request_kwargs(method, path, world)
+    kwargs = _request_kwargs(method, path, world, ids)
     headers = {} if caller_key == "signed_out" else auth(caller_key)
     response = client.request(method, resolved_path, headers=headers, **kwargs)
     status = response.status_code

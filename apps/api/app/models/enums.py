@@ -80,6 +80,8 @@ class PerformanceSource(StrEnum):
     STATSBOMB = "statsbomb"
     # FootyStats, loaded by data/pipelines/footystats (the professional tier's real source).
     FOOTYSTATS = "footystats"
+    # Free public pages, loaded by data/pipelines/egypt (the real Egyptian league's results).
+    PUBLIC_RECORD = "public_record"
     # SoccerTrack v2 (CC BY 4.0) fixed-camera footage, analysed by ml/vision; local only.
     SOCCERTRACK = "soccertrack"
     # A coach's own match video, uploaded and analysed by ml/vision (decision 0017).

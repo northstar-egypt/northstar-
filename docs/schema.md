@@ -261,10 +261,24 @@ the source lists), so a new match statistic is a config change.
 | home_score, away_score | int       | Not negative.                                               |
 | schema_ref           | text        | The module's team period for both sides.                    |
 | home_metrics, away_metrics | JSONB | Each side's statistics.                                     |
-| source               | enum        | `footystats`, or `api` for the synthetic league.            |
+| source               | enum        | `footystats`, `public_record` (the real Egyptian league), or `api` for the synthetic league. |
 | external_id          | text, null  | The source's match id, so a reload finds it again.          |
 
 Unique on (source, external_id).
+
+## Fixture
+
+A match still to be played, as the league published it (decision 0021). A Match needs a score, so
+this is a table of its own; the next load drops a fixture once it is played. The next opponent page
+reads it.
+
+| Field                | Type        | Notes                                                       |
+| -------------------- | ----------- | ----------------------------------------------------------- |
+| id                   | UUID PK     |                                                             |
+| sport, competition, season | text  | As for Match.                                               |
+| day                  | date        | The day only: hours move until late.                        |
+| home_organization_id, away_organization_id | UUID FK | To Organization. Never the same club.   |
+| source, external_id  | text        | As for Match. Unique together.                              |
 
 ## VideoAnalysis
 
@@ -310,9 +324,44 @@ the database.
 | sport             | text          | `football`, the one sport with a tracker.                    |
 | title, played_on  | text, date    | What the coach calls the match, and its day.                 |
 | size_bytes        | bigint        | Announced before the file is sent; a file of another size is refused. |
-| camera            | JSONB         | Pitch `length` and `width` in metres, `frame` size, and `points`: the pitch points the coach marked, in pixels. |
-| status            | text          | `receiving`, `waiting`, `processing`, `done` or `failed`.    |
+| camera            | JSONB, null   | Null for a video that is only cut into clips. Pitch `length` and `width` in metres, `frame` size, and `points`: the pitch points the coach marked, in pixels. |
+| status            | text          | `receiving`, `waiting`, `processing`, `done`, `failed`, or `kept` (only for clips). |
 | problem           | text, null    | When failed: why, in words for the coach.                    |
+
+## OpponentClip
+
+A few seconds of match video a coach kept about another club (decision 0022,
+`app/services/opponent_clips.py`). Seen by the academy's own coaches only. Deleted with its video,
+its saved moment or the academy.
+
+| Field             | Type          | Notes                                                        |
+| ----------------- | ------------- | ------------------------------------------------------------ |
+| id                | UUID PK       |                                                              |
+| organization_id   | UUID FK       | To Organization: whose clip it is.                           |
+| opponent_id       | UUID FK       | To Organization: the club it is about.                       |
+| created_by_user_id | UUID FK, null | To User.                                                    |
+| video_upload_id   | UUID FK, null | To VideoUpload. Exactly one of this and the next is set.     |
+| video_mark_id     | UUID FK, null | To VideoMark. Once for each academy and opponent.            |
+| start, end        | float, null   | Seconds in the uploaded file. Null for a saved moment, which has its own times. |
+| phase             | text          | `attack`, `defence`, `set_piece` or `other`: what the opponent is doing. |
+| note              | text          | What to notice.                                              |
+
+## VideoMark
+
+A moment somebody marked on a match video and kept (decision 0020, `app/services/video_marks.py`). Seen by
+its author and their organisation; changed only by its author. Deleted with the clip, the author or the
+organisation.
+
+| Field             | Type          | Notes                                                        |
+| ----------------- | ------------- | ------------------------------------------------------------ |
+| id                | UUID PK       |                                                              |
+| video_analysis_id | UUID FK       | To VideoAnalysis.                                            |
+| user_id           | UUID FK       | To User: who marked it.                                      |
+| organization_id   | UUID FK, null | To Organization: whose people share it. Empty: only the author. |
+| first_track, second_track | int, int null | Tracks in the clip's report, never people. No second one is a shot. |
+| kick, arrive      | float, float null | Seconds from the clip's start.                           |
+| reading           | JSONB         | What the server read there: `kind`, `verdict`, `before`, `after`, `metres`, `forward`, `xg`. |
+| was_right         | bool, null    | The author's own verdict on that reading.                    |
 
 ## User
 
@@ -555,6 +604,9 @@ Match --< VideoAnalysis      (optional: a clip need not be of a match on record)
 Organization --< VideoAnalysis   (optional: outside footage belongs to nobody)
 Organization --< VideoUpload
 VideoUpload --- VideoAnalysis    (once processed)
+Organization --< OpponentClip    (whose it is, and whom it is about)
+VideoUpload --< OpponentClip
+VideoMark --< OpponentClip
 ```
 
 `--<` means one-to-many, `>--` the many side, `---` a link.

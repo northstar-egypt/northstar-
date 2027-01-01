@@ -165,6 +165,7 @@ export const ROUTE_ROLES: Record<string, UserRole[]> = {
   "/compare": ["coach", "scout", "federation"],
   "/explore": ["coach", "scout", "federation"],
   "/gaps": ["scout", "federation"],
+  "/club": ["coach", "scout", "federation"],
   "/insights": ["scout", "federation"],
   "/video": ["coach", "scout", "federation"],
   "/ask": ["coach", "scout", "federation"],

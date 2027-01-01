@@ -23,13 +23,23 @@
 
 import { inEnglish, withEnglishNames } from "@/lib/english-names";
 import type {
+  ClubChoices,
+  NextOpponentPage,
+  ClubHome,
   CaseList,
   CaseVerdict,
   PlayerCase,
   PlayerClip,
+  LeagueOpponent,
+  OpponentClip,
+  OpponentClipInput,
   VideoDetail,
   VideoListItem,
+  VideoFreeze,
   VideoMoment,
+  VideoMarks,
+  VideoMovement,
+  VideoSpace,
   VideoReplay,
   VideoUpload,
   VideoUploadInput,
@@ -319,6 +329,20 @@ export async function removeFromShortlist(playerId: string): Promise<void> {
 
 export async function getGapOptions(): Promise<GapOptions> {
   return request<GapOptions>("/gaps");
+}
+
+/** The league clubs the caller may open: a coach's own (or none), or all of them. */
+export async function getClubs(): Promise<ClubChoices> {
+  return request<ClubChoices>("/clubs");
+}
+
+export async function getClubHome(clubId: string): Promise<ClubHome> {
+  return request<ClubHome>(`/clubs/${encodeURIComponent(clubId)}`);
+}
+
+/** Who the club plays next, and what the results say about them. */
+export async function getNextOpponent(clubId: string): Promise<NextOpponentPage> {
+  return request<NextOpponentPage>(`/clubs/${encodeURIComponent(clubId)}/next`);
 }
 
 export async function getClubGaps(clubId: string, season?: string | null): Promise<ClubGaps> {
@@ -841,16 +865,50 @@ export async function getReplay(id: string, start: number, seconds: number): Pro
   return request<VideoReplay>(`/video/${encodeURIComponent(id)}/replay?start=${start}&seconds=${seconds}`);
 }
 
-/** What the players around one pass, from track to track, were doing. Times in seconds. */
+/** Read one marked action. No second player means a shot. */
 export async function getMoment(
   id: string,
-  pass: { passer: number; receiver: number; kick: number; arrive: number },
+  marked: { first: number; kick: number; second?: number; arrive?: number },
 ): Promise<VideoMoment> {
-  const query = new URLSearchParams({
-    passer: String(pass.passer), receiver: String(pass.receiver),
-    kick: pass.kick.toFixed(2), arrive: pass.arrive.toFixed(2),
-  });
+  const query = new URLSearchParams({ first: String(marked.first), kick: marked.kick.toFixed(2) });
+  if (marked.second !== undefined && marked.arrive !== undefined) {
+    query.set("second", String(marked.second));
+    query.set("arrive", marked.arrive.toFixed(2));
+  }
   return request<VideoMoment>(`/video/${encodeURIComponent(id)}/moment?${query}`);
+}
+
+/** Read a paused moment, and who `holder` could find when they have the ball. */
+export async function getFreeze(id: string, t: number, holder?: number): Promise<VideoFreeze> {
+  const query = new URLSearchParams({ t: t.toFixed(2) });
+  if (holder !== undefined) query.set("holder", String(holder));
+  return request<VideoFreeze>(`/video/${encodeURIComponent(id)}/freeze?${query}`);
+}
+
+const marksPath = (id: string) => `/video/${encodeURIComponent(id)}/marks`;
+
+export async function getMarks(id: string): Promise<VideoMarks> {
+  return request<VideoMarks>(marksPath(id));
+}
+
+/** Keep a marked moment. The server reads it again itself. */
+export async function keepMark(
+  id: string,
+  marked: { first: number; kick: number; second: number | null; arrive: number | null; wasRight: boolean | null },
+): Promise<VideoMarks> {
+  return request<VideoMarks>(marksPath(id), { method: "POST", body: JSON.stringify(marked) });
+}
+
+export async function removeMark(id: string, mark: string): Promise<VideoMarks> {
+  return request<VideoMarks>(`${marksPath(id)}/${encodeURIComponent(mark)}`, { method: "DELETE" });
+}
+
+export async function getSpace(id: string, start: number, seconds: number): Promise<VideoSpace> {
+  return request<VideoSpace>(`/video/${encodeURIComponent(id)}/space?start=${start}&seconds=${seconds}`);
+}
+
+export async function getMovement(id: string): Promise<VideoMovement> {
+  return request<VideoMovement>(`/video/${encodeURIComponent(id)}/movement`);
 }
 
 /** A coach says which of their players a tracked player is. */
@@ -880,7 +938,19 @@ export async function removeUpload(id: string): Promise<void> {
  * taken back, so it does not hold a place in the queue.
  */
 export async function uploadVideo(input: VideoUploadInput, file: File, onProgress: (share: number) => void): Promise<void> {
-  const made = await request<VideoUpload>("/video/uploads", { method: "POST", body: JSON.stringify(input) });
+  await sendFile(await request<VideoUpload>("/video/uploads", { method: "POST", body: JSON.stringify(input) }), file, onProgress);
+}
+
+/** Send a video that is only for cutting clips from. Returns its id. */
+export async function uploadClipVideo(
+  input: { title: string; playedOn: string; sizeBytes: number }, file: File, onProgress: (share: number) => void,
+): Promise<string> {
+  const made = await request<VideoUpload>("/opponents/videos", { method: "POST", body: JSON.stringify(input) });
+  await sendFile(made, file, onProgress);
+  return made.id;
+}
+
+async function sendFile(made: VideoUpload, file: File, onProgress: (share: number) => void): Promise<void> {
   try {
     await new Promise<void>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -905,6 +975,28 @@ export async function uploadVideo(input: VideoUploadInput, file: File, onProgres
     await removeUpload(made.id).catch(() => undefined);
     throw error;
   }
+}
+
+/** A video the academy sent in, to its own coaches. */
+export const uploadFileUrl = (id: string) => `${API_URL}/video/uploads/${encodeURIComponent(id)}/file`;
+
+/** The clubs a coach can keep clips of, the next one to play first. */
+export async function getOpponents(): Promise<LeagueOpponent[]> {
+  return request<LeagueOpponent[]>("/opponents");
+}
+
+const clipsPath = (opponentId: string) => `/opponents/${encodeURIComponent(opponentId)}/clips`;
+
+export async function getOpponentClips(opponentId: string): Promise<OpponentClip[]> {
+  return request<OpponentClip[]>(clipsPath(opponentId));
+}
+
+export async function keepOpponentClip(opponentId: string, clip: OpponentClipInput): Promise<OpponentClip[]> {
+  return request<OpponentClip[]>(clipsPath(opponentId), { method: "POST", body: JSON.stringify(clip) });
+}
+
+export async function removeOpponentClip(opponentId: string, id: string): Promise<OpponentClip[]> {
+  return request<OpponentClip[]>(`${clipsPath(opponentId)}/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 /** The clips a player is named on; none for a role that has no match video. */
