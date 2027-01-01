@@ -83,6 +83,25 @@ def test_confirming_a_duplicate_merges_into_the_record_with_more_history(client,
     assert len(_heights(db, a.id)) == 6
 
 
+def test_confirming_a_duplicate_past_the_500th_merges_and_answers(client, auth, db, world, case):
+    """The answer used to be searched for in the first 500 cases of the queue: past them the
+    two records were merged and the reviewer was told "No such flag"."""
+    from tests.test_flags import bury
+
+    a, b = world["players"]["adult_a"], world["players"]["adult_b"]
+    bury(db, world)
+    first_500 = client.get("/integrity/flags?status=&limit=500", headers=auth("federation")).json()
+    assert str(case.id) not in {row["id"] for row in first_500}, "the case is not past the 500th"
+
+    response = _confirm(client, auth, case)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["id"], body["status"]) == (str(case.id), FlagStatus.CONFIRMED.value)
+    assert any("Same boy" in entry["what"] for entry in body["history"])
+    db.expire_all()
+    assert db.get(Player, a.id).status == "merged" and db.get(Player, a.id).merged_into == b.id
+
+
 def test_the_reviewer_may_choose_the_record_to_keep(client, auth, db, world, case):
     a, b = world["players"]["adult_a"], world["players"]["adult_b"]
     assert _confirm(client, auth, case, keep=a.id).status_code == 200
