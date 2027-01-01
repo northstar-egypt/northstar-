@@ -276,10 +276,12 @@ def _get_model(db: Session, today: date) -> _Model:
     global _refreshing
     consents = consent_signature(db, ConsentPurpose.ANALYTICS.value, today)
     with _lock:
-        looked_at = _model
+        looked_at, rebuilding = _model, _refreshing
     # Asked outside the lock, because it reads the database. Once per change: when nobody was
-    # withdrawn, the new signature is remembered on the model.
-    changed = looked_at.snapshot is not None and looked_at.consents != consents
+    # withdrawn, the new signature is remembered on the model; when somebody was, the rebuild it
+    # starts is the answer, so nobody asks again while one is running. A change that lands after
+    # that rebuild read the consents is caught when it finishes, because its signature differs.
+    changed = not rebuilding and looked_at.snapshot is not None and looked_at.consents != consents
     must_rebuild = changed and _consent_change_needs_rebuild(db, looked_at, today)
     if changed and not must_rebuild:
         with _lock:

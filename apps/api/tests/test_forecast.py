@@ -441,6 +441,30 @@ def test_new_players_are_checked_once_not_on_every_request(db, population, rebui
     assert asked == [1]
 
 
+def test_a_withdrawal_is_checked_once_while_its_rebuild_is_running(db, population, monkeypatch):
+    """Loading every consent holder on each request until the rebuild lands slowed them all."""
+    from app.services import forecast
+
+    forecast._get_model(db, TODAY)
+    started, asked = [], []
+    monkeypatch.setattr(forecast.threading, "Thread", lambda target, args=(), daemon=None: SimpleNamespace(
+        start=lambda: started.append(args[0])))  # still running: nothing clears _refreshing
+    real = forecast._consent_change_needs_rebuild
+    monkeypatch.setattr(forecast, "_consent_change_needs_rebuild", lambda *a: asked.append(1) or real(*a))
+    monkeypatch.setattr(forecast, "_refreshing", False)  # put back after the test
+    withdraw_analytics(db, population["kids"][11])
+    for _ in range(4):
+        forecast._get_model(db, TODAY)
+    assert (started, asked) == ([TODAY], [1])
+
+    # The rebuild that ran read the consents before another boy's guardian withdrew: once it has
+    # finished, the next request sees the difference and starts another.
+    monkeypatch.setattr(forecast, "_refreshing", False)
+    withdraw_analytics(db, population["kids"][12])
+    forecast._get_model(db, TODAY)
+    assert (started, asked) == ([TODAY, TODAY], [1, 1])
+
+
 def test_a_model_with_too_little_to_train_on_does_not_wait_for_new_players(db, population, rebuilds):
     """A database filled while the API is up (the demo's first start) gets its forecasts in
     seconds, not after the cache runs out."""
