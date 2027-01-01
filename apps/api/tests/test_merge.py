@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 from app.models.audit_log import AuditLog
 from app.models.enums import FlagStatus, FlagType
-from app.models.flag import Flag
+from app.models.flag import Flag, FlagEvent
 from app.models.match_event import MatchEvent
 from app.models.measurement import Measurement
 from app.models.performance_entry import PerformanceEntry
@@ -55,6 +55,14 @@ def _undo(client, auth, merged_id, who="federation"):
     return client.post(
         f"/integrity/merges/{merged_id}/undo", json={"reason": "Two different boys after all."},
         headers=auth(who),
+    )
+
+
+def _written(db, flag_id):
+    """How many history entries and audit rows a case has."""
+    return (
+        db.query(FlagEvent).filter(FlagEvent.flag_id == flag_id).count(),
+        db.query(AuditLog).filter(AuditLog.entity_id == flag_id).count(),
     )
 
 
@@ -275,6 +283,51 @@ def test_dismissing_a_duplicate_merges_nothing(client, auth, db, world, case):
     db.expire_all()
     assert db.get(Player, world["players"]["adult_a"].id).status == "active"
     assert db.get(Player, world["players"]["adult_b"].id).status == "active"
+
+
+@pytest.mark.parametrize("decision", ["dismissed", "needs_info", "confirmed"])
+def test_a_merged_case_is_not_decided_again_until_the_merge_is_undone(
+    client, auth, db, world, case, decision
+):
+    """It used to be saved: the case said "dismissed" while the two records stayed merged."""
+    a = world["players"]["adult_a"]
+    assert _confirm(client, auth, case).status_code == 200
+    written = _written(db, case.id)
+
+    def decide():
+        return client.post(
+            f"/integrity/flags/{case.id}/decision",
+            json={"decision": decision, "reason": "Two different boys."}, headers=auth("federation"),
+        )
+
+    response = decide()
+    assert response.status_code == 409
+    assert "undo the merge first" in response.json()["detail"]
+    db.expire_all()
+    assert db.get(Flag, case.id).status == FlagStatus.CONFIRMED.value
+    assert _written(db, case.id) == written
+
+    assert _undo(client, auth, a.id).status_code == 204
+    response = decide()
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == decision
+
+
+def test_another_case_on_the_merged_record_is_not_decided(client, auth, db, world, case):
+    """The merge closed it. A reviewer who still has it open gets the reason."""
+    other, _ = flag_service.upsert(
+        db, player_id=world["players"]["adult_a"].id, flag_type=FlagType.FRAUD.value,
+        reason="Test reason, long enough to be a sentence.", evidence={"points": []},
+        detector_name="test_detector", detector_version="v1", fingerprint="other",
+    )
+    assert _confirm(client, auth, case).status_code == 200
+    response = client.post(
+        f"/integrity/flags/{other.id}/decision",
+        json={"decision": "confirmed", "reason": "His birth date is wrong."}, headers=auth("federation"),
+    )
+    assert response.status_code == 409
+    db.expire_all()
+    assert db.get(Flag, other.id).status == FlagStatus.DISMISSED.value
 
 
 def test_a_match_between_the_two_records_is_not_turned_into_one_against_himself(

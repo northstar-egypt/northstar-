@@ -135,6 +135,11 @@ def decide_flag(
             status_code=http_status.HTTP_404_NOT_FOUND, detail="No such flag."
         )
 
+    try:
+        merge_service.check_decidable(db, flag)
+    except merge_service.MergeError as exc:
+        raise HTTPException(status_code=http_status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
     if (
         request.decision == FlagStatus.CONFIRMED.value
         and flag.type == FlagType.DUPLICATE.value
