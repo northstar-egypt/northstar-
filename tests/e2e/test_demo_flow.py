@@ -858,15 +858,20 @@ def test_the_radar_shows_on_the_profile_and_overlays_on_compare(sign_in, page, i
 
 def test_a_professional_is_compared_on_the_league_season(sign_in, page, identities):
     """A professional's radar and similar players come from their season: the league is named,
-    each similar player says which season, and two professionals share the compare radar."""
+    each similar player says which season, and two professionals of different roles share the compare
+    radar, the same one whoever is added first."""
     sign_in("Scout", "/scout", then="/search")
     scout = identities["scout"]["email"]
-    pros = [p["player"]["id"] for p in api("/search", scout, body={"query": "", "tier": "pro", "limit": 40})["results"]
+    pros = [p["player"] for p in api("/search", scout, body={"query": "", "tier": "pro", "limit": 40})["results"]
             if not p["withheld"]]
-    found = []
-    for pid in pros:
+    found, positions = [], set()
+    for player in pros:
+        pid = player["id"]
+        if player["position"] in positions:
+            continue
         if api(f"/players/{pid}/radar", scout)["basis"] == "season" and api(f"/players/{pid}/similar", scout)["items"]:
             found.append(pid)
+            positions.add(player["position"])
         if len(found) == 2:
             break
     if len(found) < 2:
@@ -879,8 +884,35 @@ def test_a_professional_is_compared_on_the_league_season(sign_in, page, identiti
     page.get_by_role("tab", name="Similar players").click()
     page.get_by_text("% alike").first.wait_for(timeout=20000)
 
-    page.goto(f"{WEB_URL}/compare?players={','.join(found)}", wait_until="load")
-    page.get_by_text("others with 450 minutes or more").nth(1).wait_for(timeout=20000)
+    drawn = []
+    for order in (found, found[::-1]):
+        page.goto(f"{WEB_URL}/compare?players={','.join(order)}", wait_until="load")
+        page.get_by_text("others with 450 minutes or more").nth(1).wait_for(timeout=20000)
+        page.get_by_role("heading", name="League seasons, overlaid").wait_for(timeout=5000)
+        drawn.append(page.locator("svg[role=img]").filter(has=page.locator("polygon")).locator("text").all_inner_texts())
+    assert drawn[0] and drawn[0] == drawn[1]
+
+
+def test_a_professional_and_a_youth_player_are_told_why_they_share_no_radar(sign_in, page, identities):
+    """A full league season and match records have no statistic in common: say that, not that the
+    professional has too little on record."""
+    sign_in("Federation", "/oversight")
+    who = identities["federation"]["email"]
+
+    def first(tier, basis):
+        for p in api("/search", who, body={"query": "", "tier": tier, "limit": 40})["results"]:
+            if p["withheld"] or p["player"]["primarySport"] != "football":
+                continue
+            url = f"/players/{p['player']['id']}/radar"
+            if api(url, who)["basis"] == basis and (basis == "matches") == bool(api(f"{url}?basis=matches", who)["axes"]):
+                return p["player"]["id"]
+        pytest.skip(f"the local data has no {tier} player with only {basis} to compare")
+
+    pair = [first("pro", "season"), first("youth", "matches")]
+    page.goto(f"{WEB_URL}/compare?players={','.join(pair)}", wait_until="load")
+    page.get_by_text("cannot be laid over each other").wait_for(timeout=20000)
+    body = text_of(page)
+    assert "a whole league season, which shares no statistic" in body and "from match records, which share" in body
 
 
 def test_the_explorer_plots_comparable_players_and_opens_from_a_profile(sign_in, page, identities):

@@ -32,7 +32,7 @@ from app.models.organization import Organization
 from app.models.player import Player
 from app.services import cohort
 from app.services import gaps as gap_service
-from app.services import radar, similar
+from app.services import pro, radar, similar
 from app.services.access import Caller, has_consent, may_view
 
 from ml.pro import gaps as engine  # noqa: E402  (gaps puts ml/ on the path)
@@ -46,14 +46,14 @@ def _join(words: list[str]) -> str:
     return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
 
 
-def _seasons(db: Session, player: Player) -> tuple[list[SeasonRow], list[SeasonRow]]:
-    """(every consented season, this player's own as an adult, latest first)."""
+def _own_seasons(db: Session, player: Player) -> list[SeasonRow]:
+    """This player's own seasons as an adult, latest first. Most players have none, and then the
+    league, every season of everybody, is never read."""
     if player.primary_sport != "football" or not has_consent(db, player.id, ConsentPurpose.ANALYTICS.value):
-        return [], []
-    rows = gap_service._player_rows(db)
-    mine = [r for r in rows if r.player_id == str(player.id)
-            and (r.age >= report.ADULT_AGE if r.age is not None else not player.is_minor)]
-    return rows, sorted(mine, key=lambda r: (r.end, r.minutes), reverse=True)
+        return []
+    mine = [r for r in pro._rows(db, player_ids=[player.id])
+            if (r.age >= report.ADULT_AGE if r.age is not None else not player.is_minor)]
+    return sorted(mine, key=lambda r: (r.end, r.minutes), reverse=True)
 
 
 def _reason(config, latest: SeasonRow, needed: int) -> str:
@@ -67,32 +67,32 @@ def _reason(config, latest: SeasonRow, needed: int) -> str:
 
 
 def radar_for(db: Session, player: Player) -> dict:
-    found = player_radar(db, player)
+    mine = _own_seasons(db, player)
+    found = player_radar(db, mine) if mine else None
     if found:
         return found
     matches = radar.player_radar(db, player)
-    mine = [] if matches["axes"] else _seasons(db, player)[1]
-    if mine:
+    if mine and not matches["axes"]:
         matches["note"] = _reason(sports.registry()["football"].team_gaps, mine[0], engine.MIN_MINUTES)
     return matches
 
 
 def similar_for(db: Session, caller: Caller, player: Player) -> dict:
-    found = similar_players(db, caller, player)
+    mine = _own_seasons(db, player)
+    found = similar_players(db, caller, mine) if mine else None
     if found:
         return found
     matches = similar.similar_players(db, caller, player)
-    mine = [] if matches["items"] else _seasons(db, player)[1]
-    if mine:
+    if mine and not matches["items"]:
         matches["note"] = _reason(sports.registry()["football"].team_gaps, mine[0], style.MIN_MINUTES)
     return matches
 
 
-def player_radar(db: Session, player: Player) -> dict | None:
+def player_radar(db: Session, mine: list[SeasonRow]) -> dict | None:
     """Every season statistic as a percentile in the player's position group. `core` marks the
     ones their role is graded on, which is what the profile draws; the rest are there so players
     of different roles can be laid over each other."""
-    rows, mine = _seasons(db, player)
+    rows = gap_service._player_rows(db)
     module = sports.registry()["football"]
     config, spec = module.team_gaps, module.scouting_report
     row = next((r for r in mine if report._gradable(config, rows, r, engine.MIN_MINUTES)), None)
@@ -124,13 +124,13 @@ def player_radar(db: Session, player: Player) -> dict | None:
     }
 
 
-def similar_players(db: Session, caller: Caller, player: Player) -> dict | None:
+def similar_players(db: Session, caller: Caller, mine: list[SeasonRow]) -> dict | None:
     """Professionals whose season has the most alike style, each on their closest season."""
-    rows, mine = _seasons(db, player)
     config = sports.registry()["football"].team_gaps
     row = next((r for r in mine if r.minutes >= style.MIN_MINUTES and config.group_of(r.position)), None)
     if row is None:
         return None
+    rows = gap_service._player_rows(db)
     found = style.similar(config, rows, row, shown=len(rows))
     if not found:
         return None

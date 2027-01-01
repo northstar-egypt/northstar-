@@ -372,26 +372,48 @@ function LeagueSeasons({
 }
 
 /**
+ * What a shared radar draws: every statistic any shown player's role is judged on that all of them
+ * have. A statistic's place is its average place in the players' own lists, so the chart is the
+ * same whoever was added first.
+ */
+function sharedAxes(radars: PlayerRadar[]): { key: string; label: string }[] {
+  const place = (key: string) => radars.reduce((sum, r) => sum + r.axes.findIndex((a) => a.key === key), 0);
+  return radars[0].axes
+    .filter((a) => radars.every((r) => r.axes.some((b) => b.key === a.key)))
+    .filter((a) => radars.some((r) => r.axes.some((b) => b.key === a.key && b.core)))
+    .sort((a, b) => place(a.key) - place(b.key) || a.key.localeCompare(b.key))
+    .map((a) => ({ key: a.key, label: a.label }));
+}
+
+/**
  * The players' percentile radars on one chart (apps/api/app/services/radar.py). Each player is
  * placed among their own comparable players, and the card names each group, because two
  * players of different ages are not compared with the same population.
  */
 function CompareRadar({ players }: { players: { id: string; name: string; sport: string }[] }) {
   const [radars, setRadars] = useState<(PlayerRadar | null)[] | null>(null);
+  // Each player's own radar, before a shared kind was chosen: says why one is not on the chart.
+  const [own, setOwn] = useState<(PlayerRadar | null)[]>([]);
   const key = players.map((p) => p.id).join(",");
 
   useEffect(() => {
     let alive = true;
     setRadars(null);
     const load = (basis?: "matches") => Promise.all(players.map((p) => getRadar(p.id, basis).catch(() => null)));
-    load()
-      .then((r) => {
-        const kinds = new Set(r.filter((x) => x && x.axes.length > 0).map((x) => x!.basis));
-        // A league season and match records share no statistic, so such a pair is laid over each
-        // other on match records, where the professional has any.
-        return kinds.size > 1 ? load("matches") : r;
-      })
-      .then((r) => alive && setRadars(r));
+    const drawn = (r: (PlayerRadar | null)[]) => r.filter((x) => x && x.axes.length > 0);
+    load().then(async (first) => {
+      let shared = first;
+      if (new Set(drawn(first).map((x) => x!.basis)).size > 1) {
+        // A league season and match records share no statistic. Match records first, where the
+        // professionals have any, else the professionals among themselves.
+        shared = await load("matches");
+        if (drawn(shared).length < 2) shared = first.map((x) => (x?.basis === "season" ? x : null));
+      }
+      if (alive) {
+        setOwn(first);
+        setRadars(shared);
+      }
+    });
     return () => {
       alive = false;
     };
@@ -400,9 +422,20 @@ function CompareRadar({ players }: { players: { id: string; name: string; sport:
   }, [key]);
 
   const sports = new Set(players.map((p) => p.sport));
+  const bases = new Set((radars ?? []).filter((r) => r && r.axes.length > 0).map((r) => r!.basis));
+  const title = !bases.size ? "Statistics, overlaid" : bases.has("season") ? "League seasons, overlaid" : "Match statistics, overlaid";
+  /** Why a player is not on the chart. */
+  const reason = (i: number) => {
+    const mine = own[i];
+    if (!mine) return "their statistics could not be loaded.";
+    if (!mine.axes.length) return mine.note;
+    return mine.basis === "season"
+      ? "their statistics are a whole league season, which shares no statistic with the others' match records."
+      : "their statistics are from match records, which share no statistic with a professional's league season.";
+  };
   return (
     <Card>
-      <SectionTitle>Match statistics, overlaid</SectionTitle>
+      <SectionTitle>{title}</SectionTitle>
       {sports.size > 1 ? (
         <p className="text-sm text-slate-500">
           These players play different sports, so their statistics cannot share a radar.
@@ -414,18 +447,21 @@ function CompareRadar({ players }: { players: { id: string; name: string; sport:
           const usable = players
             .map((p, i) => ({ player: p, radar: radars[i], colour: RADAR_COLOURS[i] }))
             .filter((x) => x.radar && x.radar.axes.length > 0);
+          const missing = players.map((p, i) => ({ player: p, i })).filter(({ i }) => !radars[i]?.axes.length);
+          const reasons = missing.map(({ player, i }) => (
+            <li key={player.id}>
+              <bdi className="font-semibold text-slate-200">{player.name}</bdi>: {reason(i)}
+            </li>
+          ));
           if (usable.length < 2) {
             return (
-              <p className="text-sm text-slate-500">
-                Fewer than two of these players have enough match statistics on record for a
-                radar.
-              </p>
+              <div className="text-sm text-slate-400">
+                <p>These players cannot be laid over each other.</p>
+                <ul className="mt-2 flex flex-col gap-1">{reasons}</ul>
+              </div>
             );
           }
-          // Axes every shown player has, in the order the first one lists them.
-          const axes = usable[0].radar!.axes
-            .filter((a) => a.core && usable.every((u) => u.radar!.axes.some((b) => b.key === a.key)))
-            .map((a) => ({ key: a.key, label: a.label }));
+          const axes = sharedAxes(usable.map((u) => u.radar!));
           return (
             <div className="grid items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
               <Radar
@@ -449,6 +485,7 @@ function CompareRadar({ players }: { players: { id: string; name: string; sport:
                     </span>
                   </li>
                 ))}
+                {reasons}
                 <li className="text-slate-500">
                   Each player is placed among their own comparable players; higher is better on
                   every axis.

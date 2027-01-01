@@ -73,6 +73,20 @@ def test_without_consent_there_is_neither_and_no_place_in_the_others(client, aut
     assert "Radar Extra" not in names
 
 
+def test_the_league_is_read_only_for_a_player_with_a_season_and_once(client, auth, world, league, monkeypatch):  # noqa: F811
+    from app.services import gaps
+
+    read, real = [], gaps._player_rows
+    monkeypatch.setattr(gaps, "_player_rows", lambda db: read.append(1) or real(db))
+    youth = world["players"]["minor_ok_a"]
+    _radar(client, auth, youth, who="federation")
+    _similar(client, auth, youth, who="federation")
+    assert read == []
+    _radar(client, auth, league[1][0])
+    _similar(client, auth, league[1][0])
+    assert read == [1, 1]
+
+
 def test_similar_professionals_are_by_style_and_only_ones_the_caller_may_see(
     client, auth, db, league, monkeypatch  # noqa: F811
 ):
