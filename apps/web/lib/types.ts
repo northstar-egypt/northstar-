@@ -396,13 +396,19 @@ export interface AcademyMatches {
 
 /** GET /players/{id}/similar. `items` may be empty; `note` always says what this is or why. */
 export interface SimilarPlayers {
+  /** "matches": from match records; "season": a professional's league season. */
+  basis: "matches" | "season";
   items: {
     playerId: string;
     fullName: string;
     position: string | null;
     ageLabel: string;
-    /** In standard deviations on a typical statistic. */
-    distance: number;
+    /** Match records only: in standard deviations on a typical statistic. */
+    distance: number | null;
+    /** League seasons only: how alike the style is, 0 to 100, and the season it was read from. */
+    similarity: number | null;
+    season: string | null;
+    club: string | null;
     /** The statistics on which the two are most alike, in words. */
     alike: string[];
   }[];
@@ -723,6 +729,8 @@ export interface ProSeasons {
 }
 
 export interface PlayerRadar {
+  /** "matches": from match records; "season": a professional's league season. Their keys differ. */
+  basis: "matches" | "season";
   axes: {
     key: string;
     label: string;
@@ -731,6 +739,8 @@ export interface PlayerRadar {
     /** 1 to 99, higher is better; null when there are too few comparable players. */
     percentile: number | null;
     comparedWith: number;
+    /** False for a statistic the player's role is not judged on: drawn only in a comparison. */
+    core: boolean;
   }[];
   /** Who the percentiles are among, in words; null when there is no radar. */
   population: string | null;

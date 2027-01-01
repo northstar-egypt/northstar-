@@ -8,6 +8,7 @@ the player exists, which is the leak the threat model's first entry is about.
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
@@ -50,9 +51,9 @@ from app.services import (
     measuring_plan,
     next_pro,
     pro,
+    pro_radar,
     radar,
     scouting_report,
-    similar,
     submissions,
     summary,
     views,
@@ -200,13 +201,17 @@ def player_summary(
 @router.get("/players/{player_id}/radar", response_model=RadarOut)
 def player_radar(
     player_id: uuid.UUID,
+    basis: Literal["matches"] | None = Query(default=None),
     db: Session = Depends(get_db),
     caller: Caller = Depends(current_user),
 ) -> RadarOut:
-    """Percentiles of this player's match statistics among comparable players. See
-    app/services/radar.py."""
+    """Percentiles of this player's statistics among comparable players: a professional's from
+    their league season (app/services/pro_radar.py), anyone else's from their match records
+    (app/services/radar.py). `basis=matches` asks for the match records whoever it is, to lay a
+    professional over a player who has only those."""
     player = _viewable_player(db, caller, player_id)
-    return RadarOut.model_validate(radar.player_radar(db, player))
+    return RadarOut.model_validate(
+        radar.player_radar(db, player) if basis == "matches" else pro_radar.radar_for(db, player))
 
 
 @router.get("/players/{player_id}/submitted-seasons", response_model=SubmittedSeasonsOut)
@@ -266,13 +271,14 @@ def player_similar(
     db: Session = Depends(get_db),
     caller: Caller = Depends(current_user),
 ) -> SimilarPlayersOut:
-    """Players whose match record looks most like this one's. See app/services/similar.py.
+    """Players whose record looks most like this one's: a professional's league season
+    (app/services/pro_radar.py), or match records (app/services/similar.py).
 
     Only players the caller may see are listed, and only players with analytics consent in
     effect are compared at all.
     """
     player = _viewable_player(db, caller, player_id)
-    return SimilarPlayersOut.model_validate(similar.similar_players(db, caller, player))
+    return SimilarPlayersOut.model_validate(pro_radar.similar_for(db, caller, player))
 
 
 # ---------------------------------------------------------------------------

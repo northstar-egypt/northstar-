@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from app.services import assistant
 from tests.conftest import _add_player
-from tests.test_gaps import league  # noqa: F401  (a fixture)
+from tests.test_gaps import _season, league  # noqa: F401  (a fixture)
 
 
 @pytest.fixture
@@ -247,6 +247,25 @@ def test_a_pro_adult_is_answered_with_the_scouting_reports_verdict(client, auth,
     assert verdict["recommendation"] == report["recommendation"]
     assert verdict["summary"] == report["summary"]
     assert body["link"]["href"] == f"/players/{strikers[8].id}/report"
+
+
+def test_a_pro_has_similar_players_by_season_in_both_languages(client, auth, db, league, reads):  # noqa: F811
+    clubs, strikers = league
+    reads(intent="similar", players=[strikers[8].full_name])
+    few = _ask(client, auth, who="scout", question="مين زي اللاعب ده").json()["answer"]
+    assert "عدد لاعبي نفس المركز" in few  # nine strikers are fewer than style needs
+    for i in range(2):
+        more = _add_player(db, clubs[i], f"Gap Extra {i}", age=25, position="ST", shots=1, n_matches=0)
+        _season(db, more, clubs[i], npxg=11.0 + i)
+    db.flush()
+    reads(intent="similar", players=[strikers[8].full_name])
+    english = _ask(client, auth, who="scout").json()
+    profile = client.get(f"/players/{strikers[8].id}/similar", headers=auth("scout")).json()
+    assert [r["playerId"] for r in english["rows"]] == [i["playerId"] for i in profile["items"]]
+    assert "whose season is most like" in english["answer"]
+    arabic_ = _ask(client, auth, who="scout", question="مين زي اللاعب ده").json()
+    assert "موسم" in arabic_["answer"] and "أسلوب" in arabic_["note"]
+    assert not any(c.isascii() and c.isalpha() for c in arabic_["rows"][0]["cells"][-1])
 
 
 def test_two_pros_are_compared_on_their_verdicts(client, auth, league, reads):  # noqa: F811

@@ -2681,6 +2681,9 @@ A player's own other half is in the five closest 42.8% of the time, against 3.1%
 and is the single closest 17.9% of the time, against 0.6%. So the list reflects how a player
 plays, not noise.
 
+The profile's "Similar players" card uses the same comparison for a professional with a league
+season (`apps/api/app/services/pro_radar.py`), so this table grades it too.
+
 - **Centre backs are the weak group**: their own half is in the top five only 20.8% of the
   time (still nine times chance). Their statistics are the ones team gap analysis already
   marks as repeating poorly between half seasons (tackles, interceptions, clearances, duels,

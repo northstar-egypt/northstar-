@@ -46,7 +46,7 @@ from app import ages, names, regions, sports
 from app.config import get_settings
 from app.models.player import Player
 from app.services import (
-    arabic, explore, flags, pro_leaders, radar, rule_reader, scout_home, scouting_report, similar,
+    arabic, explore, flags, pro_leaders, pro_radar, radar, rule_reader, scout_home, scouting_report,
 )
 from app.services.access import Caller, may_view, permissions, visible_players
 from app.services.cohort import age_label
@@ -1031,7 +1031,9 @@ def _answer_similar(db: Session, caller: Caller, reading: Reading, ar: bool = Fa
     player, problem = _one(db, caller, reading.players[0], ar)
     if problem:
         return problem
-    body = similar.similar_players(db, caller, player)
+    # As the profile: a professional on their league season, anyone else on match records.
+    body = pro_radar.similar_for(db, caller, player)
+    season = body.get("basis") == "season"
     link = {"label": _say(ar, "Open profile", "افتح الملف"), "href": f"/players/{player.id}"}
     if not body["items"]:
         return _result(
@@ -1044,14 +1046,19 @@ def _answer_similar(db: Session, caller: Caller, reading: Reading, ar: bool = Fa
         f"المقارنة على سجل المباريات فقط ({'لكل 90 دقيقة' if football else 'لكل شوط'})، مع لاعبين من نفس الرياضة "
         "والجنس، في أي عمر. تجد لاعبين يؤدون دورًا مشابهًا بشكل جيد، ولاعبين في مستوى مشابه جزئيًا فقط."
     )
+    if ar and season:
+        note = ("المقارنة على إحصائيات موسم كامل مع محترفين في نفس المركز لعبوا 900 دقيقة أو أكثر. تجد لاعبين "
+                "بأسلوب مشابه، وقد يكونون أفضل أو أضعف بكثير.")
 
     def alike(item: dict) -> list[str]:
         return [arabic.stat_label(a) for a in item["alike"]] if ar else item["alike"]
 
     first = body["items"][0]["full_name"]
     return _result(
-        _say(ar, f"Players whose match record is most like that of {player.full_name}, closest first.",
-             f"اللاعبون الأقرب في سجل مبارياتهم إلى {player.full_name}، الأقرب أولًا."),
+        _say(ar, f"Players whose {'season' if season else 'match record'} is most like that of {player.full_name}, "
+                 "closest first.",
+             f"اللاعبون الأقرب في {'إحصائيات موسمهم' if season else 'سجل مبارياتهم'} إلى {player.full_name}، "
+             "الأقرب أولًا."),
         columns=[_say(ar, "Player", "اللاعب"), _role_label(player.primary_sport, ar), _say(ar, "Age", "العمر"),
                  _say(ar, "Most alike on", "الأكثر تشابهًا في")],
         rows=[
