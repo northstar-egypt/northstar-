@@ -335,6 +335,67 @@ one more pass, too few to call a gain. "All three" pools the passes (20 of 45 ma
   about 3.5 GB per half), which was not started.
 - To train or grade the ball model yourself: `ml/vision/train/README.md`.
 
+## Reading any moment (2026-12-25)
+
+`reading.py` reads whatever a coach marks: a pass, a run, a lost ball or a shot, and says first whether
+anything opened up at all. A safe pass is called safe, and only a dangerous one is explained (next section).
+The danger score is `ml/danger` (see `ml/README.md`). The answer is asked again 40 times with the marks moved
+a little; if fewer than 80% agree, or fewer than 6 defenders are in the tracks, there is no verdict.
+
+```bash
+python -m ml.vision.evaluate_reading --clip TRACKS.csv PITCH_MAP.json CLIP.txt EVENTS.json BALL.npz HALF START [--clip ...]
+python -m ml.vision.evaluate_movement --help
+```
+
+383 annotated passes and lost balls in ten 4-minute SoccerTrack clips, clicked three times each up to
+0.4 s and about 1 m off (1,149 clicks), against the hand-drawn boxes:
+
+| | clicks answered | verdict given | right |
+| --- | --- | --- | --- |
+| passes | 711 | 90.0% | 98.3% |
+| lost balls | 184 | 96.2% | 98.9% |
+
+- 254 of the 1,149 clicks gave no answer or found a player of the other team.
+- Of 721 answered clicks on safe moments, none was called an opening and 2 were called "still dangerous".
+  Of 55 clicks called an opening, 52 were.
+- Other passes that were on: the count is off by 1.4 of 6.2, and whether a better one was on agrees 90.3% of the
+  time. Of 46 teammates called offside 39 were, and 20 of 59 were missed.
+- Team shape: width off by 0.5 m, depth 0.2 m, area 4.4%. Widest space in the back line: within 3 m 89.6% of the time.
+- Sprints, found with no clicks: 37 of 39 were real. Room each player had: off by 0.4 m.
+- Tried and left out: runs in behind found automatically (57% right) and time spent wide (51%).
+- "Right" means the same verdict as the hand-drawn boxes give. The boxes take their teams from our tracks.
+- Corners, free kicks, throw-ins, and whether a pass was in the air are not told apart yet.
+
+## Who owns the space (2026-12-26)
+
+`space.py` says which team would reach each 3 m patch of the pitch first: everybody keeps their speed for 0.7 s,
+then runs there at 5 m/s. Those numbers are the usual ones for this model and were not tuned.
+
+```bash
+python -m ml.vision.evaluate_space --clip TRACKS.csv PITCH_MAP.json CLIP.txt EVENTS.json BALL.npz HALF START [--clip ...]
+```
+
+323 annotated passes and lost balls in the same ten clips, asked at the moment the ball was played:
+
+| who gets the ball | right |
+| --- | --- |
+| **the team that owns the place it went to** | **92.3%** |
+| the team of the player closest to that place | 89.2% |
+| always the team that played it | 79.6% |
+
+- Where a team owned the place 80% or more, it kept the ball 99% of the time (208 passes).
+- The place is where the next player really took the ball, so this grades the map and not a forecast of the pass.
+
+## Kit colours (2026-12-26)
+
+`kits.py` reads each team's shirt, shorts and socks, and its goalkeeper's, so the 3D replay wears what the video
+wears. On three clips that were not used to build it, 5 of 6 outfield shirts came out the right colour; a
+pale yellow one read as white. Shorts and socks were only checked by eye. Stripes and numbers are not read.
+
+```bash
+python -m ml.vision.kits --video CLIP.mp4 --tracks TRACKS.csv --report REPORT.json
+```
+
 ## Why a pass opened a team up (2026-12-25)
 
 A coach marks one pass on the match video screen (the passer, then the teammate who gets it), and

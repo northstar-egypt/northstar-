@@ -29,14 +29,15 @@ class VideoUpload(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     played_on: Mapped[date] = mapped_column(Date)
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     # Pitch length and width in metres, the frame's size, and the marked points in its pixels.
-    camera: Mapped[dict] = mapped_column(JSONB)
-    # receiving (no complete file yet), waiting, processing, done, failed.
+    # Empty when the video is only for cutting clips from: nothing is measured on it.
+    camera: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    # receiving (no complete file yet), waiting, processing, done, failed; kept (arrived, only for clips).
     status: Mapped[str] = mapped_column(Text)
     # When failed: what went wrong, in words for the coach.
     problem: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (
-        CheckConstraint("status IN ('receiving', 'waiting', 'processing', 'done', 'failed')",
+        CheckConstraint("status IN ('receiving', 'waiting', 'processing', 'done', 'failed', 'kept')",
                         name="ck_video_upload_status"),
         CheckConstraint("size_bytes > 0", name="ck_video_upload_size"),
     )

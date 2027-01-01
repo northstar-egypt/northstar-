@@ -127,10 +127,18 @@ def decide_flag(
         )
 
     flag = db.get(Flag, flag_id)
-    if flag is None:
+    # Only an integrity case is decided here. A talent flag (overlooked, for example) is not on
+    # the board, so it is "no such flag" before anything is written. It used to be saved, with
+    # its event and audit row, and then answered 404.
+    if flag is None or flag.type not in flag_service.INTEGRITY_TYPES:
         raise HTTPException(
             status_code=http_status.HTTP_404_NOT_FOUND, detail="No such flag."
         )
+
+    try:
+        merge_service.check_decidable(db, flag)
+    except merge_service.MergeError as exc:
+        raise HTTPException(status_code=http_status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     if (
         request.decision == FlagStatus.CONFIRMED.value
@@ -160,14 +168,14 @@ def decide_flag(
         )
     db.commit()
 
-    updated = flag_service.list_integrity_flags(db, status=None, limit=500)
-    for row in updated:
-        if row["id"] == str(flag_id):
-            return IntegrityFlagOut.model_validate(row)
-
-    raise HTTPException(
-        status_code=http_status.HTTP_404_NOT_FOUND, detail="No such flag."
-    )
+    # The case itself, by its id. It used to be searched for in the first 500 of the queue, so
+    # a case decided further down was saved and then answered 404.
+    row = flag_service.integrity_flag(db, flag_id)
+    if row is None:
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND, detail="No such flag."
+        )
+    return IntegrityFlagOut.model_validate(row)
 
 
 @router.post(

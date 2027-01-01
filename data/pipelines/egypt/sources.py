@@ -220,6 +220,14 @@ def disagreements(from_matches: dict[str, dict], published: dict[str, dict]) -> 
     return out
 
 
+def birthday(said: set[str]) -> str | None:
+    """The one day every statement gives. 1 January beside another day is a year somebody filled in.
+
+    When they still disagree there is no telling which is right, so the birthday is unknown."""
+    days = {d for d in said if not d.endswith("-01-01")} or said
+    return next(iter(days)) if len(days) == 1 else None
+
+
 def is_adult(born: str | None, on: date) -> bool:
     """False only for a player known to be under 18. A senior squad's unknown birthday is not a child's."""
     if not born:

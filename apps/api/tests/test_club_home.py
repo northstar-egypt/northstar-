@@ -160,6 +160,7 @@ def test_the_loader_keeps_real_and_made_up_players_apart(db):
 
     from sqlalchemy import select
 
+    from app.models.fixture import Fixture
     from app.models.organization import Organization
     from app.models.player import Player
     from app.models.player_organization import PlayerOrganization
@@ -173,7 +174,8 @@ def test_the_loader_keeps_real_and_made_up_players_apart(db):
     db.add(synthetic)
     db.flush()
     league = {
-        "collected": "2090-10-01", "season": SEASON, "past": {}, "fixtures": [],
+        "collected": "2090-10-01", "season": SEASON, "past": {},
+        "fixtures": [{"id": "invented-2", "date": "2090-10-05", "round": 2, "home": "dakhleya", "away": "kahrabaa"}],
         "matches": [{"id": "invented-1", "date": "2090-09-01", "round": 1, "home": "kahrabaa", "away": "dakhleya",
                      "home_goals": 2, "away_goals": 0}],
         "scorers": [{"page": "P", "name": "Invented Scorer", "club": "kahrabaa", "goals": 2}],
@@ -188,6 +190,8 @@ def test_the_loader_keeps_real_and_made_up_players_apart(db):
     db.flush()
 
     assert first == again
+    fixture = db.execute(select(Fixture).where(Fixture.external_id == "invented-2")).scalar_one()
+    assert (fixture.day, fixture.season, first["fixtures"]) == (date(2090, 10, 5), SEASON, 1)
     assert (first["players"], first["under_18_left_out"]) == (4, 1)
     assert first["listed_by_two_clubs"] == ["Invented Mover (kahrabaa)", "Invented Mover (dakhleya)"]
     assert first["scorers_not_in_a_squad"] == []
