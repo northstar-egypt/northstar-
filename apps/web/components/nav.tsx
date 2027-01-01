@@ -28,6 +28,7 @@ const LINKS: MenuLink[] = [
   { href: "/me", label: "Home", icon: "home" },
   { href: "/dashboard", label: "Home", icon: "home" },
   { href: "/oversight", label: "Home", icon: "home" },
+  { href: "/simulator", label: "Simulator", icon: "simulator" },
   { href: "/club", label: "Clubs", icon: "club" },
   { href: "/search", label: "Search", icon: "find" },
   { href: "/integrity", label: "Integrity", icon: "integrity" },

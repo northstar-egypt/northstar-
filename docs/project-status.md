@@ -67,6 +67,7 @@ wide camera.
 
 - A home per role, the scout's four steps with one shared case per player and organisation
   (decision 0016), player profile, search, compare, explore, team gaps and the integrity board.
+- The federation's Egypt simulator: the graded scouting plans, with a slider for the days.
 - Club home, next opponent, and a club's own clips of an opponent (decision 0022).
 - Public pages: the landing page, the scouting map, and two stories.
 - `docs/demo.md` is the graded demo as a ten-minute script.

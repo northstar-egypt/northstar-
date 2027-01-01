@@ -508,6 +508,11 @@ and 152 more while visiting more governorates. It is not better at everything: a
 nearest first sees 868 against its 836, by staying near Cairo (9 governorates). The far visits
 cost days, so it visits fewer academies (47 a seed at 60 days, against 60).
 
+The public map (`/map`) and the federation's Egypt simulator (`/simulator`) draw this evaluation
+at every budget from 10 to 200 days. `python -m ml.scouting_map` works them out ahead of time and
+writes nothing unless both tables above come out the same; `ml/tests/test_scouting_map.py` checks
+the saved file against them.
+
 ## Policy simulation: the whole pipeline (2026-12-05)
 
 `python -m ml.run_policy_sim --json policy.json`, then `python -m ml.figure_policy_sim policy.json`

@@ -170,6 +170,7 @@ export const ROUTE_ROLES: Record<string, UserRole[]> = {
   "/video": ["coach", "scout", "federation"],
   "/ask": ["coach", "scout", "federation"],
   "/oversight": ["federation", "admin"],
+  "/simulator": ["federation"],
   "/results": ["federation", "admin"],
   "/integrity": ["federation", "admin"],
   "/submissions": ["scout", "federation", "player"],
