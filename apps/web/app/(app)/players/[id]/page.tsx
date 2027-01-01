@@ -61,7 +61,7 @@ import {
   type MeasurementWarning,
 } from "@/lib/api";
 import { canAccess, useAuth } from "@/lib/auth";
-import { cx, flagsByType, num, ordinal, shortDate, times } from "@/lib/format";
+import { cx, flagsByType, num, ordinal, shortDate, times, today } from "@/lib/format";
 import type {
   ClubContext,
   EventAnalysis,
@@ -581,7 +581,6 @@ function LogMeasurementCard({
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const today = new Date().toISOString().slice(0, 10);
   const [measuredAt, setMeasuredAt] = useState(today);
   const [height, setHeight] = useState("");
   const [weight, setWeight] = useState("");
@@ -620,7 +619,7 @@ function LogMeasurementCard({
           <input
             type="date"
             value={measuredAt}
-            max={today}
+            max={today()}
             onChange={(e) => setMeasuredAt(e.target.value)}
             className={inputClass}
           />

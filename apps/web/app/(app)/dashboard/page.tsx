@@ -34,7 +34,7 @@ import {
   Th, LinkButton } from "@/components/ui";
 import { getClubs, getMeasuringPlan, getSquad, logMeasurement, writeRefusal, type MeasurementWarning } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { STALE_DAYS, cx, daysLabel, flagsByType, isStale, times } from "@/lib/format";
+import { STALE_DAYS, cx, daysLabel, flagsByType, isStale, times, today } from "@/lib/format";
 import { ROLE_IDENTITY } from "@/lib/roles";
 import type { MeasuringPlan, SquadRow } from "@/lib/types";
 
@@ -319,8 +319,6 @@ function RowChips({ row }: { row: SquadRow }) {
     </div>
   );
 }
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 /**
  * Measuring day: the players the measuring plan picks for today, each with why and a height

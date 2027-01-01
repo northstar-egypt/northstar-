@@ -23,7 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GoalMouth, Pitch, TennisTable, type PitchMarker } from "@/components/charts";
 import { Banner, Button, Card, Chip, Field, Label, SectionTitle, inputClass } from "@/components/ui";
 import { getMatchTags, getSports, getSquad, setEventDetails, tagEvent, untagEvent } from "@/lib/api";
-import { cx } from "@/lib/format";
+import { cx, today } from "@/lib/format";
 import type { EventType, MatchEvent, MatchTags, SportModule, SquadRow } from "@/lib/types";
 
 const TYPE_COLOURS = ["#f59e0b", "#e5333d", "#1f9e78", "#f472b6", "#9085e9"];
@@ -49,12 +49,7 @@ export default function TagMatchPage() {
   const [modules, setModules] = useState<SportModule[]>([]);
   const [sport, setSport] = useState("football");
   const [allPlayers, setAllPlayers] = useState<SquadRow[]>([]);
-  // Today where the coach is. toISOString would give the UTC date, which in Cairo is still
-  // yesterday for the first hours after midnight.
-  const [matchDate, setMatchDate] = useState(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  });
+  const [matchDate, setMatchDate] = useState(today);
   const [matchLabel, setMatchLabel] = useState("");
   const [playerId, setPlayerId] = useState("");
   const [video, setVideo] = useState<string | null>(null);

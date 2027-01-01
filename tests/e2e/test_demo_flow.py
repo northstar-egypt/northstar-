@@ -236,9 +236,7 @@ def test_a_coach_logs_a_height_from_measuring_day(sign_in, page, identities, due
     page.get_by_text("Saved 153.5 cm").wait_for(timeout=20000)
     after = next(r for r in api("/players", email) if r["player"]["id"] == due_a_reading["id"])
     assert after["heightCm"] == 153.5
-    # The screen dates a reading in UTC and the API counts in local time, so just after midnight
-    # in Cairo a height saved now is a day old.
-    assert after["daysSinceLastLog"] in (0, 1)
+    assert after["daysSinceLastLog"] == 0
 
 
 # ---------------------------------------------------------------------------

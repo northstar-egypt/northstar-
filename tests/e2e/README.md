@@ -63,8 +63,9 @@ page fixture records them for every test.
 
 The add-player tests really save. Each run adds two players to the coach's academy, named
 `E2E Player ...` and `E2E Heavy ...` so they are easy to spot, and the demo flow test adds
-one second entry of `مروان مصطفى فؤاد`, called `مروان فؤاد`. Re-run the generator with
-`--truncate` for a clean dataset.
+one second entry of `مروان مصطفى فؤاد`, called `مروان فؤاد`. For a clean
+dataset, run `docker/seed.py` on an empty database, as in step 2: the generator's `--truncate`
+alone leaves the professional league out.
 
 The measuring day test makes its own player, `E2E Due ...`, last measured 200 days ago, so it does
 not depend on whom the measuring plan would pick on the day it runs. The API never deletes a
