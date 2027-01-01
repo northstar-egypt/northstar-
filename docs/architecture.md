@@ -75,8 +75,10 @@ Where these stand today: coach logging and the generator are built. Self-submiss
 in the synthetic data (rows marked `self_submitted`, which the fraud rules check); there is no
 screen yet for a player to submit their own results. Table
 tennis results come in through a spreadsheet import, because ITTF and WTT block automated
-access (`docs/results-import.md`). The pro tier runs on a synthetic league in FootyStats'
-shape until the FootyStats client is built, and diaspora has no outside source yet.
+access (`docs/results-import.md`). Pro player statistics come from a synthetic league until the
+FootyStats subscription is taken (the client is built), and the real Egyptian league's results,
+tables and squads load from public pages. Players abroad are submitted and then verified by the
+federation. Coaches' match video is an input too (`ml/vision`).
 `docs/project-status.md` keeps this current.
 
 ### Ingestion pipelines (`data/pipelines`)
