@@ -25,10 +25,13 @@ class OpinionOut(CamelModel):
     # Why there is no opinion. Everything below is null then.
     reason: str | None = None
     headline: str | None = None
+    # Whether the matches on record are enough to say anything.
+    steady: bool | None = None
+    # The place, its range and the share are null unless the headline is a warning.
     # Which fifth of the ranking, 0 the top one.
     group: int | None = None
     rank: int | None = None
-    # Where the place falls 8 times in 10 when the player's matches are resampled.
+    # Where the place usually falls with another set of matches (ml/pathway/places.py).
     rank_low: int | None = None
     rank_high: int | None = None
     pool: int | None = None
@@ -55,7 +58,7 @@ class ReleaseDecisionOut(CamelModel):
     reason: str
     decided_on: date
     decided_by: str | None = None
-    # Where the model had the player that day, when it had a view.
+    # Where the model had the player that day, when the screen showed it.
     rank: int | None = None
     pool: int | None = None
 
@@ -101,12 +104,12 @@ def release_decision(
     player_id: uuid.UUID, body: ReleaseDecisionIn,
     db: Session = Depends(get_db), caller: Caller = Depends(require_academy_coach),
 ) -> ReleaseCheckOut:
-    """Keep, release or wait, with the reason. Saved in the audit log; nothing else changes."""
+    """Keep, release or wait, with the reason. Saved for the academy's own coaches; nothing else changes."""
     try:
-        release.decide(db, caller, player_id, decision=body.decision, reason=body.reason)
+        said = release.decide(db, caller, player_id, decision=body.decision, reason=body.reason)
     except release.NotVisible as error:
         raise HTTPException(status_code=404, detail=str(error)) from None
     except release.ReleaseError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     db.commit()
-    return _read(db, caller, player_id)
+    return ReleaseCheckOut.model_validate(said)

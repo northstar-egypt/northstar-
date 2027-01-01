@@ -19,6 +19,11 @@ def group_of(rank: int, pool: int) -> int:
     return min(GROUPS - 1, (rank - 1) * GROUPS // pool)
 
 
+def is_steady(best: int, worst: int, pool: int) -> bool:
+    """Whether a range of places says anything: not when it runs from the upper two fifths to the lower two."""
+    return not (group_of(best, pool) <= 1 and group_of(worst, pool) >= 3)
+
+
 @lru_cache(maxsize=1)
 def load() -> tuple[dict, ...]:
     return tuple(json.loads(BANDS.read_text(encoding="utf-8"))["groups"])

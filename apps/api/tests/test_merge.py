@@ -211,6 +211,21 @@ def test_undo_puts_everything_back_exactly(client, auth, db, world, case):
     ]
 
 
+def test_a_release_decision_follows_the_record_and_goes_back_with_undo(client, auth, db, world, case):
+    from app.models.release_decision import ReleaseRecord
+
+    a, b = world["players"]["adult_a"], world["players"]["adult_b"]
+    row = ReleaseRecord(organization_id=world["orgs"]["b"].id, player_id=b.id, decision="wait", reason="Too early.", shown={})
+    db.add(row)
+    db.flush()
+    _confirm(client, auth, case, keep=a.id)
+    db.expire_all()
+    assert row.player_id == a.id
+    _undo(client, auth, b.id)
+    db.expire_all()
+    assert row.player_id == b.id
+
+
 def _link(db, player_id):
     return db.execute(
         select(PlayerOrganization.id).where(PlayerOrganization.player_id == player_id)

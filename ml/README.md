@@ -41,7 +41,7 @@ Published numbers must not move silently. `ml/run_results_check.py` re-runs each
 file publishes, with the command this file gives, reads the published number from this file and
 today's number from the evaluation's output, and prints every one that differs; the exit code is
 1 if any does. Today's value is rounded half up to the number of decimals written here before
-comparing (0.285 matches 0.29). It covers **470 numbers from 28 evaluations**, the headline
+comparing (0.285 matches 0.29). It covers **493 numbers from 29 evaluations**, the headline
 numbers of every section that runs on synthetic data. It only knows where each number is: the
 published values are read from this file, so a number edited here is checked as edited. Its
 tests (`ml/tests/test_results_check.py`) check in seconds that every one of those places still
@@ -471,8 +471,9 @@ academy outfield players by the pathway model, without players the age rule susp
 ## Release check (2026-12-27)
 
 ```bash
-python -m ml.run_release_eval           # about 40 seconds
+python -m ml.run_release_eval           # about a minute
 python -m ml.run_release_eval --save    # also write ml/pathway/release_bands.json, which the app quotes
+python -m ml.run_release_eval --tune    # seeds 101, 202 and 303, where the width of the range came from
 ```
 
 Before a coach lets a player go, the app shows where the pathway model ranks him among academy outfield
@@ -492,9 +493,15 @@ seeds, 1,684 players, 174 future professionals:
 - **A low place is not proof.** 34 of the 174 future professionals were in the lower three fifths.
 - **These shares flatter the model**, like everything in "Talent pathway": the skills behind the
   statistics also decide the outcome. The app says they come from simulated players, not real careers.
-- The interval resamples whole datasets. The range the app gives around one player's place is a
-  different doubt: his own matches resampled 400 times, the middle 80%. When it runs from the upper
-  two fifths to the lower two, the app says the matches on record are not enough, whatever the place.
+- **The app only warns.** It shows the place and the share for the top two fifths. Lower than that it says
+  it has nothing to add: the model has only seen simulated players, no reason to drop a real one.
+- **The range around one player's place held 82.2% of the time** (79% to 86% by seed; it aims for 80%): built
+  from half of a player's matches, it held the place the other half gives. His matches are resampled 400
+  times and the spread doubled (`ml/pathway/places.py`). Without doubling it held 57% on the tuning seeds,
+  since resampling says how the average of these matches moves and not what other matches would show.
+- **Often there are too few matches to say.** When the range runs from the upper two fifths to the lower
+  two, the app shows no place. That leaves a warning for 311 of the 680 players in the top two
+  fifths, and for 99 of their 140 future pros.
 - Goalkeepers, players under 270 minutes and records in doubt get no opinion, and are told why.
 
 ## Where scouts should go (2026-12-02)

@@ -27,7 +27,8 @@ const CHECK: Record<CaseCheck["state"], { label: string; tone: "good" | "warn" |
   ok: { label: "Nothing found", tone: "good" },
 };
 
-const FIFTH = ["top fifth", "second fifth", "middle fifth", "fourth fifth", "bottom fifth"];
+/** Only the two fifths it warns about. */
+const FIFTH = ["top fifth", "second fifth"];
 
 const per100 = (share: number) => Math.round(share * 100);
 
@@ -83,8 +84,16 @@ export default function ReleaseCheckPage() {
 }
 
 function Opinion({ opinion: o }: { opinion: ReleaseOpinion }) {
-  if (!o.available || o.rank == null || o.pool == null || o.group == null || o.share == null) {
-    return <Banner tone="info" title="No second opinion for this player">{o.reason}</Banner>;
+  if (!o.available) return <Banner tone="info" title="No second opinion for this player">{o.reason}</Banner>;
+  // No warning: what the player does best, and no place, which would read as a reason to let him go.
+  if (o.rank == null || o.group == null || o.share == null) {
+    return (
+      <Card as="section">
+        <h2>{o.headline}</h2>
+        <p className="mt-3 text-sm text-slate-200">{o.strengths}</p>
+        <p className="mt-1 text-sm text-slate-400">From {o.matches} matches, {o.minutes} minutes.</p>
+      </Card>
+    );
   }
   const range = o.rankLow === o.rankHigh ? null : `between ${o.rankLow} and ${o.rankHigh}`;
   return (

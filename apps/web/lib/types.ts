@@ -1099,7 +1099,10 @@ export interface ReleaseOpinion {
   /** Why there is no opinion; the rest is null then. */
   reason: string | null;
   headline: string | null;
-  /** Which fifth of the ranking, 0 the top one. */
+  /** Whether the matches on record are enough to say anything. */
+  steady: boolean | null;
+  /** The place, its range and the share are null unless the headline is a warning. Which fifth of the
+   * ranking, 0 the top one. */
   group: number | null;
   rank: number | null;
   rankLow: number | null;

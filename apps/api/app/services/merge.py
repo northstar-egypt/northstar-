@@ -52,6 +52,7 @@ from app.models.measurement import Measurement
 from app.models.performance_entry import PerformanceEntry
 from app.models.player import Player
 from app.models.player_organization import PlayerOrganization
+from app.models.release_decision import ReleaseRecord
 from app.models.scout_case import CaseEntry, ScoutCase
 from app.models.user import User
 from app.services import flags as flag_service
@@ -133,6 +134,7 @@ def merge(
         "match_event": _move_all(db, MatchEvent, gone.id, keep.id),
         "player_organization": _move_affiliations(db, gone.id, keep.id),
         "user": _move_linked_accounts(db, gone.id, keep.id),
+        "release_decision": _move_all(db, ReleaseRecord, gone.id, keep.id),
         **_move_cases(db, gone.id, keep.id),
     }
 
@@ -202,7 +204,8 @@ def unmerge(
     back(MatchEvent, "player_id", moved["match_event"])
     back(PlayerOrganization, "player_id", moved["player_organization"])
     back(User, "linked_player_id", moved["user"])
-    # Merges recorded before cases existed list none.
+    # Merges recorded before release decisions or cases existed list none.
+    back(ReleaseRecord, "player_id", moved.get("release_decision", []))
     back(ScoutCase, "player_id", moved.get("scout_case", []))
     for entry_id, case_id in moved.get("scout_case_entry", {}).items():
         _set(db, CaseEntry, "case_id", [uuid.UUID(entry_id)], uuid.UUID(case_id))
@@ -272,9 +275,9 @@ def reset_caches() -> None:
     The forecast model is left alone. It is fitted on the whole population, which one moved
     reading does not change, and refitting it takes seconds.
     """
-    from app.services import cohort, concept_filter, rating, similar
+    from app.services import cohort, concept_filter, rating, release, similar
 
-    for service in (cohort, concept_filter, rating, similar):
+    for service in (cohort, concept_filter, rating, release, similar):
         service.reset_cache()
 
 

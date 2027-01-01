@@ -1055,6 +1055,10 @@ CHECKS: tuple[Check, ...] = (
                 ("bottom fifth", "bottom fifth"),
             )
             for what, col, idx in (("players", 1, 0), ("future pros", 2, 1), ("share", 3, 2), ("of all future pros", 5, 6))
+        ) + (
+            Number("range holds the other half", r"held ([\d.]+)% of the time", rf"splits, {NUM}%"),
+            Number("enough matches to warn", r"a warning for (\d+) of the", rf"to warn about {NUM}:"),
+            Number("future pros warned about", r"and for (\d+) of their", rf"to warn about \d+: {NUM} of"),
         ),
     ),
     Check(

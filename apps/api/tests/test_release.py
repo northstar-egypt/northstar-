@@ -10,6 +10,7 @@ import pytest
 from app.models.audit_log import AuditLog
 from app.models.flag import Flag
 from app.models.performance_entry import PerformanceEntry
+from app.models.release_decision import ReleaseRecord
 from tests.conftest import TODAY, _add_player, grant_analytics, withdraw_analytics
 
 
@@ -83,15 +84,18 @@ def test_the_profile_says_who_may_open_one(client, auth, world):
 # ---------------------------------------------------------------------------
 
 
-def test_a_strong_player_gets_a_warning_and_a_weak_one_does_not(client, auth, academy):
+PLACE = ("group", "rank", "rankLow", "rankHigh", "share", "shareLow", "shareHigh")
+
+
+def test_a_strong_player_gets_a_warning_and_a_weak_one_is_never_talked_down(client, auth, academy):
     strong, weak = (_open(client, auth, p).json()["opinion"] for p in (academy[-1], academy[0]))
     assert strong["available"] and strong["headline"].startswith("Think twice")
-    assert strong["group"] == 0 and strong["rank"] < weak["rank"] <= weak["pool"]
-    assert "Think twice" not in weak["headline"]
-    for said in (strong, weak):
-        assert 1 <= said["rankLow"] <= said["rank"] <= said["rankHigh"] <= said["pool"]
-        assert said["shareLow"] <= said["share"] <= said["shareHigh"]
-    assert strong["share"] > weak["share"]
+    assert strong["group"] == 0
+    assert 1 <= strong["rankLow"] <= strong["rank"] <= strong["rankHigh"] <= strong["pool"]
+    assert strong["shareLow"] <= strong["share"] <= strong["shareHigh"]
+    # Ranked low, it has nothing to add: no place and no share, which would read as a reason to drop him.
+    assert weak["steady"] and weak["headline"].startswith("We have nothing to add")
+    assert all(weak[k] is None for k in PLACE)
     assert strong["strengths"].startswith("Best numbers: ") and "Stands out" not in weak["strengths"]
 
 
@@ -102,12 +106,28 @@ def test_the_place_is_the_overlooked_models_own(client, auth, db, academy):
     from app.services import release
     from ml.pathway import model as pm
 
-    _, rows = release._pool(db, date.today())
+    rows = release._pool(db, date.today()).rows
     scores = pm.load().scores(rows)
-    mine = str(academy[20].id)
-    said = _open(client, auth, academy[20]).json()["opinion"]
+    mine = str(academy[-2].id)
+    said = _open(client, auth, academy[-2]).json()["opinion"]
     assert said["rank"] == 1 + sum(s > scores[mine] for s in scores.values()) and said["pool"] == len(rows)
-    assert said == _open(client, auth, academy[20]).json()["opinion"], "the same answer every time it is opened"
+    assert said == _open(client, auth, academy[-2]).json()["opinion"], "the same answer every time it is opened"
+
+
+def test_the_matches_of_the_pool_are_read_once(client, auth, db, academy, monkeypatch):
+    from app.services import release
+
+    reads = []
+    read = release._read_pool
+    monkeypatch.setattr(release, "_read_pool", lambda *a: reads.append(1) or read(*a))
+    _open(client, auth, academy[0])
+    _open(client, auth, academy[5])
+    assert _decide(client, auth, academy[0]).status_code == 201
+    assert len(reads) == 1, "saving a decision reads nothing again"
+    _matches(db, academy[0], level=9, n=1)
+    db.flush()
+    _open(client, auth, academy[0])
+    assert len(reads) == 2, "a new match does"
 
 
 def test_a_place_that_other_matches_would_move_across_the_middle_is_no_view(client, auth, db, world, academy):
@@ -121,6 +141,7 @@ def test_a_place_that_other_matches_would_move_across_the_middle_is_no_view(clie
     db.flush()
     body = _open(client, auth, boy).json()
     assert body["opinion"]["headline"].startswith("The matches on record are not enough")
+    assert body["opinion"]["steady"] is False and all(body["opinion"][k] is None for k in PLACE)
     assert next(c for c in body["checks"] if c["key"] == "matches")["state"] == "open"
     settled = _open(client, auth, academy[-1]).json()
     assert next(c for c in settled["checks"] if c["key"] == "matches")["state"] == "ok"
@@ -178,7 +199,7 @@ def test_who_the_model_cannot_read_is_told_why(client, auth, db, world, position
 # ---------------------------------------------------------------------------
 
 
-def test_the_decision_its_reason_and_what_the_screen_said_are_audited(client, auth, db, world, academy):
+def test_the_decision_its_reason_and_what_the_screen_said_are_kept(client, auth, db, world, academy):
     boy = academy[-1]
     said = _open(client, auth, boy).json()["opinion"]
     done = _decide(client, auth, boy, decision="release", reason="  Moving to another city.  ")
@@ -187,10 +208,16 @@ def test_the_decision_its_reason_and_what_the_screen_said_are_audited(client, au
     assert (kept["decision"], kept["reason"], kept["rank"]) == ("release", "Moving to another city.", said["rank"])
     assert kept["decidedOn"] == TODAY.isoformat() and kept["decidedBy"]
 
-    (row,) = db.query(AuditLog).filter_by(action="release.decision", entity_id=boy.id).all()
-    assert row.actor_user_id is not None and row.event_metadata["organization"] == str(world["orgs"]["a"].id)
-    assert row.event_metadata["opinion"] == {"rank": said["rank"], "rank_low": said["rankLow"],
-                                             "rank_high": said["rankHigh"], "pool": said["pool"], "group": said["group"]}
+    (row,) = db.query(ReleaseRecord).filter_by(player_id=boy.id).all()
+    assert row.organization_id == world["orgs"]["a"].id
+    assert {k: v for k, v in row.shown.items() if k != "open_questions"} == {
+        "headline": said["headline"], "rank": said["rank"], "rank_low": said["rankLow"],
+        "rank_high": said["rankHigh"], "pool": said["pool"]}
+    # The audit row is the trace: who, when and what, and not the coach's words about a child.
+    (trace,) = db.query(AuditLog).filter_by(action="release.decision", entity_id=boy.id).all()
+    assert trace.actor_user_id == row.decided_by_user_id is not None
+    assert trace.event_metadata == {"organization": str(row.organization_id), "decision": "release",
+                                    "release_decision": str(row.id)}
 
     # A change of mind is a second row, and the player is still on the coach's list.
     again = _decide(client, auth, boy, decision="keep", reason="The family is staying.").json()
@@ -201,13 +228,12 @@ def test_the_decision_its_reason_and_what_the_screen_said_are_audited(client, au
 @pytest.mark.parametrize("body", [{"reason": "   "}, {"reason": ""}, {"decision": "sell"}, {"reason": "x" * 1001}])
 def test_a_decision_needs_a_reason_and_a_known_answer(client, auth, db, academy, body):
     assert _decide(client, auth, academy[0], **body).status_code == 422
-    assert db.query(AuditLog).filter_by(action="release.decision", entity_id=academy[0].id).count() == 0
+    assert db.query(ReleaseRecord).filter_by(player_id=academy[0].id).count() == 0
 
 
 def test_another_academy_never_reads_the_decision(client, auth, db, world, academy):
     """The player moves to academy A from B: what B decided stays B's."""
-    db.add(AuditLog(action="release.decision", entity_type="player", entity_id=academy[0].id,
-                    event_metadata={"organization": str(world["orgs"]["b"].id), "decision": "release",
-                                    "reason": "Private to B", "opinion": {}}))
+    db.add(ReleaseRecord(organization_id=world["orgs"]["b"].id, player_id=academy[0].id, decision="release",
+                         reason="Private to B", shown={}))
     db.flush()
     assert _open(client, auth, academy[0]).json()["decisions"] == []

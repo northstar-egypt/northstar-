@@ -1,7 +1,7 @@
 """A coach asks for a second opinion before letting a player go, and saves the decision.
 
-A decision is an audit row, which the API never deletes, so the one written here is removed from the
-database afterwards.
+The API never deletes a decision, so the one written here is removed from the database afterwards. Its
+audit row stays, as every audit row does.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ def forget():
     url = os.environ.get("E2E_DATABASE_URL", "postgresql+psycopg://northstar:northstar@localhost:5432/northstar")
     with sqlalchemy.create_engine(url).begin() as db:
         db.execute(sqlalchemy.text(
-            "DELETE FROM audit_log WHERE action = 'release.decision' AND metadata ->> 'reason' = :r"), {"r": REASON})
+            "DELETE FROM release_decision WHERE reason = :r"), {"r": REASON})
 
 
 def test_a_coach_reads_the_second_opinion_and_decides(sign_in, page, forget):
@@ -39,7 +39,9 @@ def test_a_coach_reads_the_second_opinion_and_decides(sign_in, page, forget):
     said = api(f"/players/{player}/release-check", coach)
     body = text_of(page)
     assert (said["opinion"]["headline"] or said["opinion"]["reason"]).lower() in body
-    if said["opinion"]["available"]:
+    if said["opinion"]["rank"] is None:
+        assert "became professionals" not in body and " of them" not in body
+    else:
         assert "simulated players, not real careers" in body
 
     save = page.get_by_role("button", name="Save decision")
