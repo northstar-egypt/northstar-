@@ -422,8 +422,10 @@ function CompareRadar({ players }: { players: { id: string; name: string; sport:
   }, [key]);
 
   const sports = new Set(players.map((p) => p.sport));
-  const bases = new Set((radars ?? []).filter((r) => r && r.axes.length > 0).map((r) => r!.basis));
-  const title = !bases.size ? "Statistics, overlaid" : bases.has("season") ? "League seasons, overlaid" : "Match statistics, overlaid";
+  const drawnBases = (rs: (PlayerRadar | null)[]) => rs.filter((r) => r && r.axes.length > 0).map((r) => r!.basis);
+  const bases = new Set(drawnBases(radars ?? []));
+  // One player alone is not a chart, so the title names no source.
+  const title = drawnBases(radars ?? []).length < 2 ? "Statistics, overlaid" : bases.has("season") ? "League seasons, overlaid" : "Match statistics, overlaid";
   /** Why a player is not on the chart. */
   const reason = (i: number) => {
     const mine = own[i];
@@ -448,16 +450,19 @@ function CompareRadar({ players }: { players: { id: string; name: string; sport:
             .map((p, i) => ({ player: p, radar: radars[i], colour: RADAR_COLOURS[i] }))
             .filter((x) => x.radar && x.radar.axes.length > 0);
           const missing = players.map((p, i) => ({ player: p, i })).filter(({ i }) => !radars[i]?.axes.length);
-          const reasons = missing.map(({ player, i }) => (
+          const line = ({ player, i }: { player: { id: string; name: string }; i: number }) => (
             <li key={player.id}>
               <bdi className="font-semibold text-slate-200">{player.name}</bdi>: {reason(i)}
             </li>
-          ));
+          );
           if (usable.length < 2) {
+            // Players who each have statistics, but from different sources: say it for every one of them.
+            const mixed = new Set(drawnBases(own)).size > 1;
+            const why = mixed ? players.map((player, i) => ({ player, i })) : missing;
             return (
               <div className="text-sm text-slate-400">
                 <p>These players cannot be laid over each other.</p>
-                <ul className="mt-2 flex flex-col gap-1">{reasons}</ul>
+                <ul className="mt-2 flex flex-col gap-1">{why.map(line)}</ul>
               </div>
             );
           }
@@ -485,7 +490,7 @@ function CompareRadar({ players }: { players: { id: string; name: string; sport:
                     </span>
                   </li>
                 ))}
-                {reasons}
+                {missing.map(line)}
                 <li className="text-slate-500">
                   Each player is placed among their own comparable players; higher is better on
                   every axis.
