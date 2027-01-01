@@ -238,7 +238,7 @@ export default function IntegrityPage() {
                   "border-b border-slate-800 px-3 py-3 text-start transition-colors",
                   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400",
                   f.id === selectedId
-                    ? "bg-brand-600 text-white [&_p]:text-white [&_span]:text-white"
+                    ? "bg-brand-600 text-white [&_p]:text-white [&_.tabular-nums]:text-white"
                     : "hover:bg-slate-900",
                 )}
               >
