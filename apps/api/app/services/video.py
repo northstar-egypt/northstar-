@@ -23,6 +23,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
+from statistics import median
 
 from sqlalchemy import ColumnElement, delete, or_, select, true
 from sqlalchemy.orm import Session
@@ -40,7 +41,7 @@ from app.services.access import Caller, may_view, permissions, visible_players
 
 NAMED = "named"
 # A top speed needs time to show: a player filmed for a minute may never have had to sprint. Our
-# own choice, not a measured one; 20 minutes is about a quarter of a youth match.
+# own choice, not a measured one; 20 minutes in one match is about a quarter of a youth match.
 SPEED_MINUTES = 20.0
 
 
@@ -212,32 +213,45 @@ def unname_track(db: Session, caller: Caller, video_id: uuid.UUID, track: int) -
 
 @dataclass(frozen=True)
 class TopSpeed:
-    value: float  # metres a second
-    day: date
-    # How far off a top speed typically was on that clip, or None when it was not graded.
+    value: float  # metres a second, the median of `matches` matches' top speeds
+    matches: int
+    day: date  # the latest of them
+    # The median error of a top speed on the worst graded of those clips, or None when one of them was
+    # not graded.
     error: float | None
 
     def words(self) -> str:
-        trust = f"typically within {self.error:.2f} m/s" if self.error is not None else "accuracy not measured"
-        return f"top speed {self.value:.1f} m/s on video, {trust}"
+        over = f", the middle of {self.matches} matches" if self.matches > 1 else ""
+        trust = f"half of such readings are within {self.error:.2f} m/s" if self.error is not None else "accuracy not measured"
+        return f"top speed {self.value:.1f} m/s on video{over}; {trust}"
 
 
 def top_speeds(db: Session, player_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, TopSpeed]:
-    """Each player's highest top speed on match video, from clips that saw them long enough."""
+    """Each player's usual top speed on match video: the median of his matches' top speeds.
+
+    Not the best of them, which would favour whoever was filmed most: ten matches are ten chances at a
+    high number. The tracker loses people, so a coach may name one player on several tracks; a match's
+    minutes are added up over them, and the match counts from SPEED_MINUTES."""
     named = {uuid.UUID(entry): (accuracy or {}).get("top_speed_error_median_ms")
              for names_, accuracy in db.execute(select(VideoAnalysis.report[NAMED], VideoAnalysis.report["accuracy"])
                                                 .where(VideoAnalysis.report.has_key(NAMED))).all()
              for entry in names_.values()}
-    out: dict[uuid.UUID, TopSpeed] = {}
     rows = db.execute(select(PerformanceEntry.id, PerformanceEntry.player_id, PerformanceEntry.period_start,
                              PerformanceEntry.metrics).where(PerformanceEntry.id.in_(named))).all()
     wanted = set(player_ids)
+    # A player has one match a day, whether it came as one clip or as two halves.
+    matches: dict[uuid.UUID, dict[date, list]] = {}
     for entry_id, player_id, day, metrics in rows:
-        if player_id not in wanted or metrics.get("minutes", 0) < SPEED_MINUTES or "top_speed_ms" not in metrics:
-            continue
-        found = TopSpeed(metrics["top_speed_ms"], day, named[entry_id])
-        if player_id not in out or found.value > out[player_id].value:
-            out[player_id] = found
+        if player_id in wanted and "top_speed_ms" in metrics:
+            matches.setdefault(player_id, {}).setdefault(day, []).append(
+                (metrics.get("minutes", 0), metrics["top_speed_ms"], named[entry_id]))
+    out: dict[uuid.UUID, TopSpeed] = {}
+    for player_id, days in matches.items():
+        seen = {day: tracks for day, tracks in days.items() if sum(t[0] for t in tracks) >= SPEED_MINUTES}
+        if seen:
+            errors = [error for tracks in seen.values() for _, _, error in tracks]
+            out[player_id] = TopSpeed(median(max(t[1] for t in tracks) for tracks in seen.values()), len(seen), max(seen),
+                                      None if None in errors else max(errors))
     return out
 
 

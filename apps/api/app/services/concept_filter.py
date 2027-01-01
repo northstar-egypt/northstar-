@@ -8,9 +8,10 @@ never claims something the profile would not show:
   bottom quarter of height, tall the top quarter, fast the quickest quarter of 10 m sprint
   times. A player whose cohort is too small for the profile to quote a percentile is never
   matched: the search does not know, so it does not say.
-- Fast on video: the player's highest top speed on match video (services/video.py, `top_speeds`),
-  against players of the same gender and age on the day they were filmed, ages pooled as the
-  profile pools them. Under 20 minutes filmed says little about a top speed, so it is not used.
+- Fast on video: the median of the player's top speeds in the matches filmed (services/video.py,
+  `top_speeds`), against players of the same gender and age on the day they were last filmed, ages
+  pooled as the profile pools them. A match where the player was seen for under 20 minutes, all
+  tracks added up, says little about a top speed, so it is not used.
 - Overlooked talent: a live overlooked-talent flag (open or awaiting information), the same ones the
   profile lists.
 - Strong against other players: a table tennis rating the profile would show (its range

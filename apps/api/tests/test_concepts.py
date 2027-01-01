@@ -428,10 +428,55 @@ def test_fast_on_video_goes_by_the_speed_measured_on_video(client, auth, squad, 
     body = _search(client, auth, query)
     found = {r["player"]["id"]: r for r in body["results"]}
     # Boy 11 has the slowest sprint test and the highest speed on video.
-    assert "top speed 7.2 m/s on video, typically within 0.12 m/s" in found[str(squad[11].id)]["highlights"]
+    assert "top speed 7.2 m/s on video; half of such readings are within 0.12 m/s" in found[str(squad[11].id)]["highlights"]
     assert str(squad[0].id) not in found
     assert str(squad[10].id) not in found, "two minutes of video is too little to go by"
     assert all(c["understood"] for c in body["parsed"]["chips"])
+
+
+def _seen(db, clip, player, day, *tracks):
+    """Name the player on more tracks of the clip, each (minutes, top speed)."""
+    from app.models.performance_entry import PerformanceEntry
+
+    for minutes, speed in tracks:
+        entry = PerformanceEntry(
+            player_id=player.id, sport="football", period_type="video_player", period_start=day,
+            metrics={"minutes": minutes, "distance_m": 1000.0, "metres_per_minute": 100.0, "top_speed_ms": speed,
+                     "sprints": 0}, schema_ref="football.video_player.v1", source="test", is_validated=True)
+        db.add(entry)
+        db.flush()
+        named = clip.report["named"]
+        clip.report = clip.report | {"named": named | {str(len(named) + 100): str(entry.id)}}
+    db.flush()
+
+
+def test_a_player_the_tracker_lost_has_the_minutes_of_every_track_added_up(db, squad, filmed):
+    """Filmed for an hour in four pieces of fifteen minutes, he was seen for an hour."""
+    from app.services.video import top_speeds
+    from tests.conftest import TODAY
+
+    boy = squad[10]
+    assert boy.id not in top_speeds(db, [boy.id]), "two minutes so far"
+    _seen(db, filmed, boy, TODAY, (15.0, 6.0), (15.0, 6.4), (15.0, 5.0), (15.0, 5.5))
+    found = top_speeds(db, [boy.id])[boy.id]
+    assert found.matches == 1 and found.value == 12.0, "one match, at its own top speed"
+
+
+def test_being_filmed_more_often_does_not_make_a_player_faster(db, squad, filmed):
+    """The middle of his matches, not the best of them."""
+    from datetime import timedelta
+
+    from app.services.video import top_speeds
+    from tests.conftest import TODAY
+
+    boy = squad[0]  # 5.0 m/s on the first video
+    for week, speed in enumerate((5.2, 9.0), start=1):
+        _seen(db, filmed, boy, TODAY - timedelta(days=7 * week), (40.0, speed))
+    _seen(db, filmed, boy, TODAY - timedelta(days=28), (5.0, 11.0))  # too short a match to count
+    found = top_speeds(db, [boy.id])[boy.id]
+    assert (found.value, found.matches, found.day) == (5.2, 3, TODAY)
+    assert found.words() == ("top speed 5.2 m/s on video, the middle of 3 matches; "
+                             "half of such readings are within 0.12 m/s")
 
 
 def test_fast_alone_stays_the_sprint_test(client, auth, squad, filmed):
