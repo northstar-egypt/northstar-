@@ -42,13 +42,14 @@ app for coaches, scouts, federations, and players.
 
 ### Where each source stands today
 
-The scope above is the target. Today every tier runs on synthetic data, and no live outside
-source is connected yet:
+The scope above is the target. Player records are synthetic today. The club pages can also run on
+the real Egyptian league's public results:
 
 | Source | Today |
 | --- | --- |
 | Youth | Synthetic, plus coach entry and spreadsheet import in the app. Stays synthetic by design: real academy data is not obtainable |
-| Pro | A synthetic Egyptian league in FootyStats' shape. The FootyStats client that fills the same tables waits on the API subscription |
+| Pro | Player statistics come from a synthetic Egyptian league. The FootyStats client is built and waits on the subscription (decision 0009). Results, tables, fixtures and squads can be loaded from the real league's public pages (`data/pipelines/egypt`, decision 0018) |
+| Match video | Coaches upload a match filmed with one wide camera; speeds, distances and team shape are measured from it (`ml/vision`) |
 | Diaspora | Synthetic players at clubs abroad, plus submissions the federation verifies (`/submissions`, decision 0011) |
 | Table tennis | Spreadsheet import. ITTF and WTT block automated access, so there is no scraper (`docs/results-import.md`) |
 
@@ -74,9 +75,9 @@ apps/
 packages/
   shared/       Shared types (TS + Python) and the sport modules (sports/*.json)
 data/
-  pipelines/    The synthetic generator, and the Egypt map builder (geo/)
+  pipelines/    The synthetic generator, and the loaders: Egyptian league, FootyStats, StatsBomb, match video
   migrations/   Migration notes (Alembic migrations live under apps/api)
-ml/             Detectors, forecasts, ratings, the pro tier, the scoring harnesses, the flag writer
+ml/             Detectors, forecasts, ratings, the pro tier, match video, the scoring harnesses, the flag writer
 tests/e2e/      Browser tests that run the demo flow end to end, in Firefox
 docs/           architecture, schema, threat model, decisions log
 docker/         docker-compose, Dockerfiles, and the seed container
@@ -171,7 +172,7 @@ is refused, or the summary is withheld. See `apps/api/app/services/summary.py`.
 
 ### About the data
 
-**Everything you see is synthetic.** It is generated from a committed seed, so the same
+**Everything you see on a fresh start is synthetic.** It is generated from a committed seed, so the same
 dataset appears on every machine and two people comparing model scores are comparing the same
 thing. No real player data is in this repository, and none ever will be: see the data hygiene
 rules in [CLAUDE.md](CLAUDE.md).
@@ -211,7 +212,7 @@ screens show the product):
 - **Compare on a phone.** Desktop only by design: columns of numbers side by side do not
   survive a phone screen. Its metric directions (is higher better?) come with the response
   and should come from the metric definitions in `packages/shared`.
-- **Password reset and sign-in rate limiting.** See "Known gaps" in `docs/threat-model.md`.
+- **Password reset.** See "Known gaps" in `docs/threat-model.md`.
 
 ### Running pieces outside Docker
 
@@ -306,8 +307,8 @@ NorthStar is built across four tracks. Pick the one that matches your role.
 
 The product works end to end on synthetic data: log a player, see the profile, find them in
 search, see a flag surface, and review it as the federation. The Firefox end-to-end tests
-drive that flow. No live outside data source is connected yet; the FootyStats client is built
-once the API subscription is taken.
+drive that flow. Club pages on the real Egyptian league and match video from a coach's upload are
+built too; player statistics for the real league wait on the FootyStats subscription.
 `docs/project-status.md` has what is built, what is not, and the order of the work left.
 
 Headline results, from `ml/README.md` (which has the method, the per-seed numbers, the
@@ -317,13 +318,22 @@ limits, and every earlier value where a number changed):
 | --- | --- |
 | Overlooked talent: listed players who reach the professional game | **38%**, against 11% of all academy players (20 seeds) |
 | Late-bloomer backtest: flagged at the moment a size-based cut would release them, among players measured 3+ times | late bloomers **41%**, other small players **22%** (5 seeds, 1000 players each) |
-| Late-bloomer detector, F1 | **0.567** (5 reported seeds) |
-| Fraud detector, F1 | **0.744** pooled. By type: implausible self-reported performance 1.000, age misrepresentation 0.400, table tennis result tampering 0.857 (default seed) |
-| Duplicate detector, F1 | **0.973** |
-| Height forecast, MAE under 18 | XGBoost **0.86 cm**, cohort velocity 0.94 cm, last-value baseline 3.14 cm |
+| Late-bloomer detector, F1 | **0.479** (20 seeds; 0.567 on the 5 main ones) |
+| Fraud detector, F1 | **0.803** (20 seeds; 0.779 on the 5 main ones). Its hardest part, age misrepresentation, alone: **0.650** |
+| Duplicate detector, F1 | **0.961** (20 seeds; 0.973 on the 5 main ones) |
+| Height forecast, MAE under 18 | XGBoost **0.87 cm**, cohort velocity 0.94 cm, last-value baseline 3.14 cm |
 | Table tennis point rating, rank correlation with hidden ability | girls **0.907**, boys **0.893** (Glicko-2: 0.817, 0.800) |
 | Assistant, questions read correctly | **37 of 44** held out (41 of 44 on the development set it was built against) |
 
-All of these are measured on synthetic data with planted ground truth. They say the methods
+All of these except the assistant's are measured on synthetic data with planted ground truth. They say the methods
 work on data generated the way we believe real data behaves, not that they work on real
 players.
+
+Measured on real matches:
+
+| What | Result |
+| --- | --- |
+| Next match of the Egyptian league, right result | **50%** of 80 matches, against 35% for always picking the home side |
+| "Plays most like", a player's other half season found in the closest five | **42.8%**, against 3.1% by chance (StatsBomb open data) |
+| Match video, distance per player | typically **1.5% to 2.6%** off hand-drawn boxes (3 one-minute clips) |
+| Match video, passes | weak: of the passes shown on held-out clips **63%** are real, and most real passes are missed |
