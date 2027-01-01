@@ -509,6 +509,42 @@ def test_a_decision_records_who_what_and_why(client, auth, world, raise_flag, db
     assert any(entry["who"] == "Test federation" for entry in body["history"])
 
 
+def bury(db, world, cases: int = 505) -> None:
+    """Raise `cases` fraud cases, which the queue puts before any duplicate, so a duplicate
+    raised now sits past the 500th case."""
+    for i in range(cases):
+        flag_service.upsert(
+            db, player_id=world["players"]["minor_ok_a"].id, flag_type=FlagType.FRAUD.value,
+            reason="Test reason, long enough to be a sentence.", evidence={"points": []},
+            detector_name="test_detector", detector_version="v1", fingerprint=f"bury:{i}",
+        )
+    db.flush()
+
+
+def test_a_case_past_the_500th_is_answered_after_the_decision(client, auth, world, raise_flag, db):
+    """The answer used to be searched for in the first 500 cases of the queue, so deciding a
+    case further down saved the decision and then answered "No such flag"."""
+    bury(db, world)
+    flag, _ = raise_flag("adult_a", flag_type=FlagType.DUPLICATE.value, related="adult_b", fingerprint="deep")
+    db.commit()
+    first_500 = client.get("/integrity/flags?status=&limit=500", headers=auth("federation")).json()
+    assert str(flag.id) not in {row["id"] for row in first_500}, "the case is not past the 500th"
+
+    response = client.post(
+        f"/integrity/flags/{flag.id}/decision",
+        json={"decision": "dismissed", "reason": "Two brothers, checked with the academy."},
+        headers=auth("federation"),
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["id"], body["status"]) == (str(flag.id), "dismissed")
+    assert any("Two brothers" in entry["what"] and entry["who"] == "Test federation"
+               for entry in body["history"])
+    # The same fields as the case has in the queue.
+    in_queue = client.get("/integrity/flags?status=dismissed", headers=auth("federation")).json()
+    assert body == next(row for row in in_queue if row["id"] == str(flag.id))
+
+
 def test_a_decision_without_a_reason_is_refused(client, auth, raise_flag, db):
     """Not bureaucracy: a decision plus its reason is a labelled example."""
     flag, _ = raise_flag("adult_a")
@@ -539,6 +575,27 @@ def test_deciding_a_flag_that_does_not_exist(client, auth):
         headers=auth("federation"),
     )
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize("flag_type", flag_service.TALENT_TYPES)
+def test_a_talent_flag_is_no_such_flag_and_nothing_is_written(client, auth, raise_flag, db, flag_type):
+    """The board decides integrity cases only. A decision on a talent flag used to be saved,
+    with its event and audit row, and then answered 404."""
+    from app.models.audit_log import AuditLog
+
+    flag, _ = raise_flag("adult_a", flag_type=flag_type)
+    db.commit()
+    response = client.post(
+        f"/integrity/flags/{flag.id}/decision",
+        json={"decision": "dismissed", "reason": "Not a case for the integrity board."},
+        headers=auth("federation"),
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"] == "No such flag."
+    db.expire_all()
+    assert db.get(Flag, flag.id).status == FlagStatus.OPEN.value
+    assert [e.action for e in db.query(FlagEvent).filter(FlagEvent.flag_id == flag.id)] == ["raised"]
+    assert db.query(AuditLog).filter(AuditLog.entity_type == "flag", AuditLog.entity_id == flag.id).count() == 0
 
 
 def test_a_decision_writes_an_audit_row(client, auth, world, raise_flag, db):
