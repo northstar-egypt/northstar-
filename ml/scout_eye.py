@@ -9,10 +9,12 @@ The question it asks of a scout
 -------------------------------
 Not "how many of his signings made it". That rewards a scout who is sent where the good players
 are, and one who signs three players and gets lucky. It asks: **among the players this scout saw,
-did the ones he rated higher turn professional more often?** Three things follow:
+did the ones he rated higher turn professional more often?** What follows:
 
 - ratings are standardised within the scout, so marking everybody up changes nothing;
 - each scout (and position group) has its own base rate, so a strong round changes nothing;
+- players whose outcome nobody knows, most of the ones a scout dropped, still set his rating scale
+  and count for nothing else;
 - NorthStar's own picks can be marked in exactly the same way (`Judgement.rating` is its score).
 
 The model
@@ -55,7 +57,8 @@ class Judgement:
     group: str
     rating: float
     verdict: str
-    turned_pro: bool
+    # None when nobody knows, as for most players a scout dropped.
+    turned_pro: bool | None
 
 
 @dataclass
@@ -109,8 +112,9 @@ class _Fit:
         self.top = np.zeros(len(scouts))
         for i, judgements in enumerate(scouts.values()):
             x = _signal(judgements, use)
-            y = np.array([j.turned_pro for j in judgements], dtype=float)
-            group = np.array([j.group for j in judgements])
+            known = np.array([j.turned_pro is not None for j in judgements], dtype=bool)
+            y = np.array([bool(j.turned_pro) for j in judgements], dtype=float)
+            group = np.array([j.group if k else None for j, k in zip(judgements, known)])
             for k, g in enumerate(GROUPS):
                 if (group == g).any():
                     ll = _cell_likelihood(x[group == g], y[group == g])
@@ -193,21 +197,21 @@ def _best_group(post: np.ndarray, step: np.ndarray, own: np.ndarray) -> dict[str
 
 def signings_made_it(judgements: list[Judgement]) -> float | None:
     """The share of his signings who turned professional."""
-    signed = [j.turned_pro for j in judgements if j.verdict == "sign"]
+    signed = [j.turned_pro for j in judgements if j.verdict == "sign" and j.turned_pro is not None]
     return sum(signed) / len(signed) if signed else None
 
 
 def decisions_right(judgements: list[Judgement]) -> float | None:
     """The share of signings who made it and drops who did not, counted together."""
-    made = [(j.verdict == "sign") == j.turned_pro for j in judgements if j.verdict != "watch"]
+    made = [(j.verdict == "sign") == j.turned_pro for j in judgements if j.verdict != "watch" and j.turned_pro is not None]
     return sum(made) / len(made) if made else None
 
 
 def raw_ranking(judgements: list[Judgement]) -> float | None:
     """How often a player who turned professional was rated above one who did not (AUC), with no
     allowance for how few there were."""
-    pros = np.array([j.rating for j in judgements if j.turned_pro])
-    rest = np.array([j.rating for j in judgements if not j.turned_pro])
+    pros = np.array([j.rating for j in judgements if j.turned_pro is True])
+    rest = np.array([j.rating for j in judgements if j.turned_pro is False])
     if not len(pros) or not len(rest):
         return None
     gap = pros[:, None] - rest[None, :]

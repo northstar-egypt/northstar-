@@ -80,6 +80,17 @@ def test_the_answer_key_names_every_scout_and_a_specialist_sees_his_group_better
         assert s["eye_by_group"][s["specialism"]] > max(others)
 
 
+def test_the_spread_of_eyes_is_a_setting():
+    import statistics
+
+    def spread(sd):
+        config = replace(GeneratorConfig(seed=5).scaled(300),
+                         scouts=ScoutsConfig(enabled=True, n_scouts=60, decisions_per_scout=5, eye_sd=sd))
+        return statistics.stdev(s["eye"] for s in build_dataset(config).ground_truth["scouting"]["scouts"].values())
+
+    assert spread(0.09) < 0.12 < spread(0.18)
+
+
 def test_too_few_players_is_said_plainly():
     config = replace(GeneratorConfig(seed=5).scaled(60), scouts=ScoutsConfig(enabled=True, decisions_per_scout=500))
     with pytest.raises(ValueError, match="larger population"):

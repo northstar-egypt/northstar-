@@ -91,6 +91,18 @@ def test_marking_one_more_judge_moves_nobody(department):
     assert same == population and one["s7"].eye == pytest.approx(found["s7"].eye)
 
 
+def test_a_dropped_player_nobody_heard_of_again_is_not_a_failure(department):
+    """His rating still sets the scout's scale; his outcome counts for nothing, in any count."""
+    _, scouts = department
+    unknown = {s: [replace(j, turned_pro=None) if j.verdict == "drop" else j for j in js] for s, js in scouts.items()}
+    found, population = scout_eye.estimate(unknown)
+    assert found["s9"].eye > found["s0"].eye
+    nothing, _ = scout_eye.estimate({"s9": [replace(j, turned_pro=None) for j in scouts["s9"]]}, population=population)
+    assert nothing["s9"].says is None and nothing["s9"].eye == pytest.approx(population[2], abs=0.05)
+    dropped = [Judgement("forward", 1, "drop", None)]
+    assert scout_eye.decisions_right(dropped) is None and scout_eye.raw_ranking(dropped) is None
+
+
 def test_the_simple_counts():
     js = [Judgement("forward", 5, "sign", True), Judgement("forward", 4, "sign", False),
           Judgement("forward", 3, "watch", True), Judgement("forward", 1, "drop", False)]

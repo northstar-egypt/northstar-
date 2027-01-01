@@ -41,7 +41,7 @@ Published numbers must not move silently. `ml/run_results_check.py` re-runs each
 file publishes, with the command this file gives, reads the published number from this file and
 today's number from the evaluation's output, and prints every one that differs; the exit code is
 1 if any does. Today's value is rounded half up to the number of decimals written here before
-comparing (0.285 matches 0.29). It covers **532 numbers from 29 evaluations**, the headline
+comparing (0.285 matches 0.29). It covers **511 numbers from 29 evaluations**, the headline
 numbers of every section that runs on synthetic data. It only knows where each number is: the
 published values are read from this file, so a number edited here is checked as edited. Its
 tests (`ml/tests/test_results_check.py`) check in seconds that every one of those places still
@@ -553,76 +553,32 @@ What it says:
 ## Scouts' track records (2026-12-25)
 
 ```bash
-python -m ml.run_scout_eval           # the five reported seeds, about a minute
+python -m ml.run_scout_eval           # the five reported seeds, about two minutes
 python -m ml.run_scout_eval --tune    # seeds 101, 202 and 303, where the settings came from
 ```
 
-**Question.** Scouts' reports and decisions are kept (decision 0016). Years later we learn who
-turned professional. From the two, can NorthStar tell which scouts judge players well, and after
-how many decisions?
+After how many decisions can NorthStar tell which scouts judge players well? Each synthetic country gets
+60 scouts with a hidden eye, and `ml/scout_eye.py` asks whether the players each one rated higher turned
+professional more often. Below is how closely its marks follow the hidden eye (Spearman, mean of five
+countries), for three spreads of the eye. "Unknown": we hear what became of only one in five of the
+players a scout dropped. The bar for meaning something, 0.5, was set before the first run.
 
-**The answer key** (`data/pipelines/synthetic/scouts.py`, off by default). We have no real scouts,
-so each synthetic country gets 60, each with a hidden **eye**: how closely what he sees follows the
-player's true adult level, from 0 (guessing) to 0.9. Four in ten are better with one position
-group. Two more things vary, and neither is skill: some scouts mark everybody up, and some are
-sent where the good players are. A scout writes three match ratings per player and decides to
-sign, watch or drop. About one player in ten turns professional.
+| decisions | spread 0.09 | 0.09, unknown | spread 0.18 | 0.18, unknown | spread 0.27 | 0.27, unknown |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10 | 0.11 | 0.08 | 0.22 | 0.17 | 0.28 | 0.23 |
+| 20 | 0.12 | 0.07 | 0.25 | 0.15 | 0.32 | 0.25 |
+| 40 | 0.15 | 0.15 | 0.32 | 0.25 | 0.43 | 0.34 |
+| 80 | 0.33 | 0.26 | **0.51** | 0.37 | **0.64** | 0.48 |
+| 160 | 0.39 | 0.31 | **0.63** | 0.48 | **0.75** | **0.61** |
+| 320 | **0.54** | 0.43 | **0.76** | **0.63** | **0.84** | **0.74** |
+| first 0.5 | 320 | never | 80 | 320 | 80 | 160 |
 
-**The method** (`ml/scout_eye.py`). It does not count good signings. It asks whether, among the
-players a scout saw, the ones he rated higher turned professional more often. Ratings are read on
-the scout's own scale and against his own base rate, so generosity and a rich round change
-nothing. It is a hierarchical logistic model: with few decisions a scout stays near the average
-with a wide interval, and nothing is said about him until the method is 90% sure he is better or
-worse than average.
-
-**What the platform can say after N decisions**, 300 scouts in five countries, the same number of
-decisions for everyone. "Follows the eye" is the Spearman correlation with the hidden eye (range by
-country); the next two columns are the same for simple counts:
-
-| decisions | **track record** follows the eye | share of signings who made it | raw ranking | best 6 of 60 found | scouts it speaks about | right | specialist's best group guessed (chance 33%) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 10 | 0.22 (0.14 to 0.36) | 0.10 | 0.24 | 7 of 30 | 0 | 0 | 39 (32%) |
-| 20 | 0.25 (0.10 to 0.41) | 0.15 | 0.30 | 7 of 30 | 1 | 1 | 46 (37%) |
-| 40 | 0.32 (0.11 to 0.47) | 0.18 | 0.31 | 8 of 30 | 6 | 6 | 56 (46%) |
-| 80 | **0.51** (0.38 to 0.60) | 0.33 | 0.49 | 11 of 30 | 18 | 17 | 59 (48%) |
-| 160 | 0.63 (0.58 to 0.75) | 0.36 | 0.62 | 11 of 30 | 40 | 35 | 77 (63%) |
-| 320 | 0.76 (0.68 to 0.84) | 0.54 | 0.74 | 16 of 30 | 72 | 69 | 90 (73%) |
-
-A real department has beginners and veterans together. With 10 to 320 decisions a scout:
-
-| method | follows the eye | best 6 of 60 found |
-| --- | --- | --- |
-| **track record** | **0.46** (0.15 to 0.63) | 11 of 30 |
-| raw ranking, no shrinkage | 0.42 (0.18 to 0.61) | 9 of 30 |
-| share of signings who made it | 0.25 (-0.03 to 0.46) | 8 of 30 |
-| decisions that were right | 0.20 (0.07 to 0.33) | 5 of 30 |
-
-There it speaks about 19 of the 300 scouts, and is right about 18.
-
-**What it says, and what it does not.**
-
-- **About 80 decisions before the order means anything.** The bar, a correlation of 0.5, was set
-  before this run. At 80 it is only just met (0.51), and not in every country (0.38 in the lowest).
-  With one player in ten turning professional, 80 decisions is about 8 professionals, and that is
-  what the method learns from. Real academies turn out fewer, so real scouts would need more.
-- **Counting good signings is a poor guide.** It follows the eye at 0.33 after 80 decisions and 0.54
-  after 320, partly because it also moves with generosity and a rich round. "Decisions that were right" is
-  worse still (0.21 at 320): dropping everybody is right nine times in ten.
-- **The model ranks scouts about as well as the plain ranking it is built on** (0.76 against 0.74 at
-  320; ahead in 3 of 5 countries when beginners and veterans are mixed). What it adds is knowing
-  when to say nothing. When it speaks it is right 88% to 100% of the time, against the 90% it
-  promises, but it speaks about few: 6% of scouts at 80 decisions, 24% at 320.
-- **It cannot name a scout's best position group with any confidence**, even at 320 decisions: it was
-  never 90% sure. Its best guess leans the right way for specialists (73% at 320 against 33% by
-  chance), and is chance at 10. Nobody should be assigned a position from this.
-- **NorthStar is marked the same way.** Its pathway model, on 320 players, is placed
-  9, 20, 10, 15 and 9 among 61 judges; its true places are 13, 16, 10, 7 and 14. So it is a good scout,
-  not the best one: in every country at least six simulated scouts had a better eye.
-- **How good scouts are here is an assumption.** The spread of eyes was made up, before the first
-  run. With scouts more alike, telling them apart takes longer. A shared mistake, such as every
-  scout preferring big boys, is not simulated.
-- **The outcome takes years.** A boy judged at 14 is known at 20. This is a reason to start keeping
-  the record now, not something a screen could show next season. No screen was built.
+- **How far apart real scouts are is made up, and the answer depends on it.** With every outcome known it
+  takes 80 decisions if they differ a lot and 320 if they are much alike.
+- **We will not know what happened to most of the players a scout dropped.** That doubles the decisions
+  needed or worse, and if scouts are much alike 320 are not enough.
+- **Signing a player changes his chances**, so a scout's picks partly make themselves come true. That is
+  not simulated, and it makes a scout who signs look better than he is.
 
 ## Height forecasts, v1
 

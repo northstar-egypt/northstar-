@@ -7,7 +7,11 @@ Each seed is a synthetic country of 2,000 players with 60 simulated scouts, each
 (data/pipelines/synthetic/scouts.py). The method (ml/scout_eye.py) reads their ratings and
 decisions and who turned professional, never the hidden eye, and is graded on it.
 
-Two settings:
+How far apart real scouts are nobody has measured, so the first table is for three spreads of the
+hidden eye, and twice each: with every outcome known, and with most of the outcomes of dropped
+players unknown, since an academy does not hear what became of the boys it let go.
+
+Then, at the middle spread and with every outcome known, two settings:
 
 - **the same number of decisions for everyone**, 10 to 320: how much is needed;
 - **scouts with very different numbers**, 10 to 320 in one group, which is what a real scouting
@@ -21,7 +25,8 @@ import statistics as st
 import sys
 import tempfile
 from collections import defaultdict
-from dataclasses import dataclass
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -38,6 +43,10 @@ USE = "rating"
 # Fixed before the reported run: the answer means something once a scout's place among his
 # colleagues follows his hidden eye at least this closely.
 MEANS_SOMETHING = 0.5
+# Fixed in advance: half, the same and half again the spread the scouts were first given.
+SPREADS = (0.09, 0.18, 0.27)
+# The share of dropped players whose outcome is heard of. Also an assumption.
+HEARD_OF = 0.2
 NAIVE = {
     "signings who made it": scout_eye.signings_made_it,
     "decisions that were right": scout_eye.decisions_right,
@@ -52,21 +61,18 @@ class Country:
     truth: dict[str, dict]
     northstar: list[Judgement]
     northstar_eye: float
+    # For each spread of the hidden eye, with every outcome known and with most dropped players' unknown:
+    # how closely the track record follows the eye after each number of decisions.
+    by_spread: dict[tuple[float, bool], list[float]]
 
 
-def load(seed: int, tmp: Path) -> Country:
-    from data.pipelines.synthetic.config import GeneratorConfig, ScoutsConfig
-    from data.pipelines.synthetic.dataset import build_dataset
-    from data.pipelines.synthetic.ground_truth import write as write_gt
-    from data.pipelines.synthetic.writer import export_json
-    from ml.detectors.features import FeatureSet
+def judgements(cases: list, entries: list, outcome: dict) -> dict[str, list[Judgement]]:
+    """Each scout's decisions, in the order he made them."""
     from ml.pathway import model as pm
 
-    ds = build_dataset(GeneratorConfig(seed=seed, scouts=ScoutsConfig(enabled=True)).scaled(PLAYERS))
-    outcome = ds.ground_truth["pathway"]["players"]
-    player = {c.id: str(c.player_id) for c in ds.scout_cases}
+    player = {c.id: str(c.player_id) for c in cases}
     ratings, verdicts = defaultdict(list), {}
-    for e in ds.scout_case_entries:
+    for e in entries:
         k = (str(e.author_user_id), player[e.case_id])
         if e.kind == "report":
             ratings[k].append(e.rating)
@@ -76,6 +82,40 @@ def load(seed: int, tmp: Path) -> Country:
     for (sid, pid), verdict in verdicts.items():
         o = outcome[pid]
         scouts[sid].append(Judgement(pm.GROUPS[o["position"]], st.fmean(ratings[(sid, pid)]), verdict, o["reaches_pro"]))
+    return dict(scouts)
+
+
+def forget_dropped(scouts: dict[str, list[Judgement]], seed: int) -> dict[str, list[Judgement]]:
+    """The same judgements with the outcome of most dropped players unknown."""
+    rng = np.random.default_rng(seed)
+    return {s: [replace(j, turned_pro=None) if j.verdict == "drop" and rng.random() >= HEARD_OF else j for j in js]
+            for s, js in scouts.items()}
+
+
+def load(seed: int, tmp: Path) -> Country:
+    from data.pipelines.synthetic.config import GeneratorConfig, ScoutsConfig
+    from data.pipelines.synthetic.dataset import build_dataset
+    from data.pipelines.synthetic.ground_truth import write as write_gt
+    from data.pipelines.synthetic.scouts import generate_scouting
+    from data.pipelines.synthetic.writer import export_json
+    from ml.detectors.features import FeatureSet
+    from ml.pathway import model as pm
+
+    config = GeneratorConfig(seed=seed, scouts=ScoutsConfig(enabled=True)).scaled(PLAYERS)
+    ds = build_dataset(config)
+    outcome = ds.ground_truth["pathway"]["players"]
+    scouts, truth = judgements(ds.scout_cases, ds.scout_case_entries, outcome), ds.ground_truth["scouting"]["scouts"]
+    by_spread = {}
+    for sd in SPREADS:
+        # The same country and the same scouts, with their eyes closer together or further apart.
+        _, cases, entries, key = generate_scouting(replace(config, scouts=replace(config.scouts, eye_sd=sd)), ds.profiles,
+                                                   ds.scout_cases[0].organization_id)
+        everything = judgements(cases, entries, outcome)
+        eye = [average_eye(key["scouts"][s]) for s in everything]
+        for known, told in ((True, everything), (False, forget_dropped(everything, seed))):
+            marks = ({s: js[:d] for s, js in told.items()} for d in DECISIONS)
+            by_spread[sd, known] = [spearman([e.eye for e in scout_eye.estimate(seen, USE)[0].values()], eye)
+                                    for seen in marks]
 
     # NorthStar's own picks: the pathway model the app runs, on the same country. A player it rates
     # is a player with enough minutes; the rest it has no view on.
@@ -91,7 +131,7 @@ def load(seed: int, tmp: Path) -> Country:
                       outcome[rows[i].player_id]["reaches_pro"]) for i in order]
     level = np.log([outcome[r.player_id]["adult_level"] for r in rows])
     said = np.log([score[r.player_id] / (1 - score[r.player_id]) for r in rows])
-    return Country(seed, dict(scouts), ds.ground_truth["scouting"]["scouts"], mine, float(np.corrcoef(level, said)[0, 1]))
+    return Country(seed, scouts, truth, mine, float(np.corrcoef(level, said)[0, 1]), by_spread)
 
 
 def average_eye(truth: dict) -> float:
@@ -174,12 +214,19 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     seeds = TUNING if args.tune else REPORTED
     with tempfile.TemporaryDirectory(prefix="northstar-scouts-") as tmp:
-        countries = []
-        for s in seeds:
-            print(f"seed {s} ...", file=sys.stderr, flush=True)
-            countries.append(load(s, Path(tmp)))
+        with ProcessPoolExecutor(max_workers=2) as run:
+            countries = list(run.map(load, seeds, [Path(tmp)] * len(seeds)))
     n = sum(len(c.scouts) for c in countries)
     print(f"{'Tuning' if args.tune else 'Reported'} seeds {', '.join(map(str, seeds))}: {n} simulated scouts")
+    print("\nHow closely the track record follows the hidden eye, for three spreads of the eye. \"unknown\": "
+          f"the outcome is heard of for only {HEARD_OF:.0%} of dropped players")
+    columns = {k: [st.fmean(c.by_spread[k][i] for c in countries) for i in range(len(DECISIONS))]
+               for k in countries[0].by_spread}
+    print(f"  {'decisions':<12}" + "".join(f"{f'{sd} ' + ('known' if known else 'unknown'):>14}" for sd, known in columns))
+    for i, d in enumerate(DECISIONS):
+        print(f"  {f'after {d}':<12}" + "".join(f"{column[i]:>14.2f}" for column in columns.values()))
+    first = [next((str(d) for d, v in zip(DECISIONS, column) if v >= MEANS_SOMETHING), "never") for column in columns.values()]
+    print(f"  {f'first {MEANS_SOMETHING}':<12}" + "".join(f"{x:>14}" for x in first))
     for use in (("rating", "verdict") if args.tune else (USE,)):
         print(f"\nReading each scout's {use}s")
         print("The same number of decisions for everyone")

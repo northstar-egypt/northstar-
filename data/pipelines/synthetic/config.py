@@ -179,6 +179,9 @@ class ScoutsConfig:
     n_scouts: int = 60
     # Every scout decides on this many players; the evaluation uses the first few or all of them.
     decisions_per_scout: int = 320
+    # How much the scouts' eyes differ (standard deviation). Nobody has measured it, so the evaluation
+    # reports a range of it rather than this one value.
+    eye_sd: float = 0.18
     # The share of scouts with a better eye for one position group.
     specialist_fraction: float = 0.4
 

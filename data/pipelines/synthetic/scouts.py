@@ -42,7 +42,7 @@ GROUPS = {"CB": "defender", "LB": "defender", "RB": "defender",
           "CDM": "midfielder", "CM": "midfielder", "CAM": "midfielder",
           "LW": "forward", "RW": "forward", "ST": "forward"}
 
-EYE_MEAN, EYE_SD = 0.40, 0.18
+EYE_MEAN = 0.40  # the spread is ScoutsConfig.eye_sd
 EYE_MIN, EYE_MAX = 0.0, 0.90
 SPECIALIST_GAIN = 0.30
 GENEROSITY_SD = 0.40
@@ -112,7 +112,7 @@ def generate_scouting(config: GeneratorConfig, profiles: list[PlayerProfile], or
                       full_name=f"Simulated scout {n + 1}", role=enums.UserRole.SCOUT.value,
                       organization_id=organization_id, linked_player_id=None, is_active=False,
                       last_login_at=None),
-            eye=min(EYE_MAX, max(EYE_MIN, rng.gauss(EYE_MEAN, EYE_SD))),
+            eye=min(EYE_MAX, max(EYE_MIN, rng.gauss(EYE_MEAN, cfg.eye_sd))),
             specialism=rng.choice(sorted(set(GROUPS.values()))) if rng.chance(cfg.specialist_fraction) else None,
             generosity=rng.gauss(0.0, GENEROSITY_SD),
             round_tilt=rng.gauss(0.0, ROUND_SD),
