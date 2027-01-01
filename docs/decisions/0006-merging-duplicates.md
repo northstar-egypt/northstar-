@@ -39,7 +39,8 @@ question `docs/schema.md` left open: is a merge reversible?
    moves exactly those back, makes the record active again, reopens the case and any cases the
    merge closed, and writes `player.unmerge`. Undo needs a reason, like every decision, and
    only federation staff and admins can merge or undo. No schema change: the list lives in the
-   existing audit log.
+   existing audit log. While the merge stands, a case that names the merged record cannot be
+   decided again (409): undo the merge first. Added 2027-01-01.
 8. **A merged record leads to the one kept.** Its profile link answers 404 with the id of the
    record kept, but only when the caller may open that record, so the rule that a 404 reveals
    nothing still holds. The web app follows it. The record kept lists what was merged into it,

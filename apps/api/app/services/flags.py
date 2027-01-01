@@ -330,8 +330,6 @@ def list_integrity_flags(
     minutes ago below hundreds of older identity-engine cases, off the board's first page of
     100.
     """
-    from app.services.views import current_organization
-
     priority = case(
         (Flag.type == FlagType.FRAUD.value, 0), (Flag.type == FlagType.ANOMALY.value, 1), else_=2
     )
@@ -350,38 +348,56 @@ def list_integrity_flags(
         stmt = stmt.where(about([player_id]))
 
     today = date.today()
-    out: list[dict] = []
-    for flag in db.execute(stmt).scalars().unique():
-        organization = current_organization(db, flag.player_id)
-        raised_on = flag.raised_at.date() if flag.raised_at else today
-        out.append(
+    return [integrity_row(db, flag, today) for flag in db.execute(stmt).scalars().unique()]
+
+
+def integrity_flag(db: Session, flag_id: uuid.UUID) -> dict | None:
+    """One case of the integrity board, as a row of the queue, found by its id; None when no
+    integrity case has that id.
+
+    For the answer to a decision. Searching the queue for the case instead found nothing past
+    the queue's limit, so a case decided far down a long queue (one identity-engine run can
+    propose hundreds) was saved and then answered "No such flag".
+    """
+    flag = db.execute(
+        select(Flag)
+        .options(selectinload(Flag.events), selectinload(Flag.player))
+        .where(Flag.id == flag_id, Flag.type.in_(INTEGRITY_TYPES))
+    ).scalar_one_or_none()
+    return integrity_row(db, flag, date.today()) if flag else None
+
+
+def integrity_row(db: Session, flag: Flag, today: date) -> dict:
+    """A flag as the integrity board shows it: the queue's rows and a decision's answer."""
+    from app.services.views import current_organization
+
+    organization = current_organization(db, flag.player_id)
+    raised_on = flag.raised_at.date() if flag.raised_at else today
+    return {
+        "id": str(flag.id),
+        "type": flag.type,
+        "detector": flag.detector_name,
+        "status": flag.status,
+        "playerName": flag.player.full_name,
+        "organizationName": organization.name if organization else None,
+        "raisedAt": raised_on.isoformat(),
+        "ageDays": (today - raised_on).days,
+        # A rule-based detector has no calibrated probability, so there is no score to
+        # show. It goes out as null and the board shows none: a 0.00 on screen reads
+        # as "the model is sure this is not fraud", which is a made-up number.
+        "confidence": flag.confidence,
+        "reason": flag.reason,
+        "evidence": list(flag.evidence.get("points", [])),
+        "records": _duplicate_records(db, flag),
+        "history": [
             {
-                "id": str(flag.id),
-                "type": flag.type,
-                "detector": flag.detector_name,
-                "status": flag.status,
-                "playerName": flag.player.full_name,
-                "organizationName": organization.name if organization else None,
-                "raisedAt": raised_on.isoformat(),
-                "ageDays": (today - raised_on).days,
-                # A rule-based detector has no calibrated probability, so there is no score to
-                # show. It goes out as null and the board shows none: a 0.00 on screen reads
-                # as "the model is sure this is not fraud", which is a made-up number.
-                "confidence": flag.confidence,
-                "reason": flag.reason,
-                "evidence": list(flag.evidence.get("points", [])),
-                "records": _duplicate_records(db, flag),
-                "history": [
-                    {
-                        "at": _relative(event.created_at),
-                        "who": event.actor.full_name if event.actor else "system",
-                        "what": _event_text(event),
-                    }
-                    for event in flag.events
-                ],
+                "at": _relative(event.created_at),
+                "who": event.actor.full_name if event.actor else "system",
+                "what": _event_text(event),
             }
-        )
-    return out
+            for event in flag.events
+        ],
+    }
 
 
 def _event_text(event: FlagEvent) -> str:
