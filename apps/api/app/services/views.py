@@ -764,7 +764,7 @@ def _academy_coverage(db: Session, sport: str, today: date) -> list[dict]:
         ).scalars()
     )
 
-    filmed = video.filmed_by_academy(db, sport)
+    filmed = video.filmed_by_academy(db, sport, video.season_start(today))
     rows: list[dict] = []
     for organization in organizations:
         player_ids = list(

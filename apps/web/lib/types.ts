@@ -552,9 +552,9 @@ export interface CoverageRow {
   medianStalenessDays: number | null;
   consentCompletePct: number;
   openFlags: number;
-  /** The academy's own match videos that were measured. */
+  /** The academy's own measured videos of matches played this season, which starts in August. */
   matchVideos: number;
-  /** Null when none was measured, or the match day is not known. */
+  /** Null when there is none. */
   lastFilmedOn: string | null;
   /** Of its players, how many a coach has named on one of those videos. */
   playersNamedOnVideo: number;

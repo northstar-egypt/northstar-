@@ -413,9 +413,18 @@ def test_loading_a_new_analysis_takes_the_old_names_and_their_numbers(client, au
     assert remove(db, "test", "never loaded") == 0
 
 
+def test_a_season_starts_in_august():
+    from app.services.video import season_start
+
+    assert season_start(date(2026, 8, 1)) == date(2026, 8, 1)
+    assert season_start(date(2027, 7, 31)) == date(2026, 8, 1)
+
+
 def test_oversight_counts_an_academys_own_measured_videos(client, auth, db, world, clip):
-    """Its own analysed videos, the latest match day and the players named. Outside footage (`clip`
-    belongs to nobody), another sport and a video kept only for clips do not count."""
+    """Its own analysed videos this season, the latest match day and the players named. Outside footage
+    (`clip` belongs to nobody), another sport, a video kept only for clips and last season's match do
+    not count."""
+    from app.services.video import season_start
     from app.models.video_analysis import VideoAnalysis
     from app.models.video_upload import VideoUpload
 
@@ -442,7 +451,10 @@ def test_oversight_counts_an_academys_own_measured_videos(client, auth, db, worl
         db.flush()
         return v
 
-    old, new = date.today() - timedelta(days=30), date.today() - timedelta(days=5)
+    start = season_start(date.today())
+    filmed(start - timedelta(days=1))
+    assert rows()[str(academy.id)]["matchVideos"] == 0
+    old, new = start, max(start, date.today() - timedelta(days=5))
     first, second = filmed(new), filmed(old)
     filmed(date.today(), status="kept")
     player = world["players"]["adult_a"]

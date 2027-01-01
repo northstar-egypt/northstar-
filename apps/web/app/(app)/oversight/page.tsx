@@ -309,7 +309,7 @@ export default function OversightPage() {
 
         {youthAcademies.length > 0 ? (
           <Card>
-            <SectionTitle>Filmed matches</SectionTitle>
+            <SectionTitle>Filmed matches this season</SectionTitle>
             <FilmedAcademies academies={youthAcademies} regionName={regionName} />
           </Card>
         ) : null}
@@ -344,7 +344,7 @@ export default function OversightPage() {
               <Th>Last submission</Th>
               <Th>Median staleness</Th>
               <Th>Consent complete</Th>
-              <Th>Match videos</Th>
+              <Th>Videos this season</Th>
               <Th>Flags</Th>
             </tr>
           </thead>

@@ -205,29 +205,6 @@ def unname_track(db: Session, caller: Caller, video_id: uuid.UUID, track: int) -
     db.flush()
 
 
-def filmed_by_academy(db: Session, sport: str) -> dict[uuid.UUID, dict]:
-    """For each academy with measured match video of its own: how many videos, the latest match day,
-    and which players are named on them. Outside footage belongs to nobody and is not counted, nor is
-    a video kept only for clips, since nothing is measured on it."""
-    rows = db.execute(
-        select(VideoAnalysis.organization_id, VideoAnalysis.report[NAMED], Match.kickoff, VideoUpload.played_on)
-        .outerjoin(Match, Match.id == VideoAnalysis.match_id)
-        .outerjoin(VideoUpload, VideoUpload.video_analysis_id == VideoAnalysis.id)
-        .where(VideoAnalysis.sport == sport, VideoAnalysis.organization_id.is_not(None))
-    ).all()
-    entries = [uuid.UUID(i) for _, named, _, _ in rows for i in (named or {}).values()]
-    player_of = dict(db.execute(select(PerformanceEntry.id, PerformanceEntry.player_id)
-                                .where(PerformanceEntry.id.in_(entries))).all()) if entries else {}
-    out: dict[uuid.UUID, dict] = {}
-    for organization_id, named, kickoff, played_on in rows:
-        row = out.setdefault(organization_id, {"videos": 0, "last": None, "players": set()})
-        row["videos"] += 1
-        day = kickoff.date() if kickoff else played_on
-        row["last"] = max(filter(None, (row["last"], day)), default=None)
-        row["players"] |= {player_of[e] for e in map(uuid.UUID, (named or {}).values()) if e in player_of}
-    return out
-
-
 def for_player(db: Session, caller: Caller, player_id: uuid.UUID) -> list[dict]:
     """Every clip this player is named on, newest match first. Raises NotFound."""
     player = db.execute(visible_players(caller).where(Player.id == player_id)).scalar_one_or_none()
@@ -247,3 +224,34 @@ def for_player(db: Session, caller: Caller, player_id: uuid.UUID) -> list[dict]:
             can_open = not caller.is_coach or clip.organization_id in (None, caller.organization_id)
             out.append({"can_open": can_open, "clip": clip, "played_on": entry.period_start, "track": tracked[int(track)]})
     return sorted(out, key=lambda row: row["played_on"], reverse=True)
+
+
+def season_start(today: date) -> date:
+    """The first day of the season `today` is in. Ours start in August, as the league's do."""
+    return date(today.year if today.month >= 8 else today.year - 1, 8, 1)
+
+
+def filmed_by_academy(db: Session, sport: str, since: date) -> dict[uuid.UUID, dict]:
+    """For each academy with measured match video of its own of a match played since that day: how many
+    videos, the latest match day, and which players are named on them. Outside footage belongs to
+    nobody and is not counted, nor is a video kept only for clips, since nothing is measured on it,
+    nor one whose match day is not known, since it could be from any season."""
+    rows = db.execute(
+        select(VideoAnalysis.organization_id, VideoAnalysis.report[NAMED], Match.kickoff, VideoUpload.played_on)
+        .outerjoin(Match, Match.id == VideoAnalysis.match_id)
+        .outerjoin(VideoUpload, VideoUpload.video_analysis_id == VideoAnalysis.id)
+        .where(VideoAnalysis.sport == sport, VideoAnalysis.organization_id.is_not(None))
+    ).all()
+    played = [(organization_id, [uuid.UUID(i) for i in (named or {}).values()], kickoff.date() if kickoff else played_on)
+              for organization_id, named, kickoff, played_on in rows]
+    played = [(organization_id, named, day) for organization_id, named, day in played if day and day >= since]
+    entries = [i for _, named, _ in played for i in named]
+    player_of = dict(db.execute(select(PerformanceEntry.id, PerformanceEntry.player_id)
+                                .where(PerformanceEntry.id.in_(entries))).all()) if entries else {}
+    out: dict[uuid.UUID, dict] = {}
+    for organization_id, named, day in played:
+        row = out.setdefault(organization_id, {"videos": 0, "last": day, "players": set()})
+        row["videos"] += 1
+        row["last"] = max(row["last"], day)
+        row["players"] |= {player_of[e] for e in named if e in player_of}
+    return out
