@@ -65,6 +65,29 @@ class MergeError(ValueError):
     before anything is written."""
 
 
+def check_decidable(db: Session, flag: Flag) -> None:
+    """Refuse a decision on a case that names a merged record.
+
+    Once two records are merged their case is settled: dismissing it would say "two different
+    players" while the records stay one. Undoing the merge reopens the case. The player rows
+    stay locked until the caller commits, so two reviewers deciding at the same moment are taken
+    one after the other, and the second sees what the first did.
+    """
+    players = db.execute(
+        select(Player)
+        .where(Player.id.in_([i for i in (flag.player_id, flag.related_player_id) if i]))
+        .order_by(Player.id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    ).scalars()
+    for player in players:
+        if player.status == PlayerStatus.MERGED.value:
+            raise MergeError(
+                f"{player.full_name} has already been merged into another record. To decide this "
+                "case again, undo the merge first, on the profile of the record kept."
+            )
+
+
 def _ids(rows) -> list[str]:
     return [str(row) for row in rows]
 
