@@ -219,7 +219,7 @@ def _checks(db: Session, player: Player, opinion: dict, today: date) -> list[dic
         found.append({
             "key": "matches", "label": "Are there enough matches?", "state": "ok" if steady else "open",
             "detail": f"{opinion['matches']} matches, {opinion['minutes']} minutes. " + (
-                "Other matches would tell a similar story." if steady else
+                "Other matches would hardly move this player from among the best to among the weakest." if steady else
                 "With other matches this player could rank among the best or among the weakest. Watch the player again before deciding.")})
     # Without analytics consent the player's height is not compared with anybody's.
     if has_consent(db, player.id, ConsentPurpose.ANALYTICS.value, today):
