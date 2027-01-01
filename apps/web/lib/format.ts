@@ -68,6 +68,13 @@ export function isMinorFrom(dateOfBirth: string, now = new Date()): boolean | nu
   return now < eighteenth;
 }
 
+/** Today where the person is, as yyyy-mm-dd. toISOString alone gives the UTC date, which in Cairo is
+ * still yesterday for the first hours after midnight. */
+export function today(): string {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
 export function shortDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;

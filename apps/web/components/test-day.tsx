@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 import { PercentileBar } from "@/components/charts";
 import { Banner, Button, Card, Label, SectionTitle, inputClass } from "@/components/ui";
 import { getTestDay, logMeasurement, writeRefusal, type MeasurementWarning } from "@/lib/api";
-import { num, ordinal, shortDate } from "@/lib/format";
+import { num, ordinal, shortDate, today } from "@/lib/format";
 import type { TestDefinition, TestResult } from "@/lib/types";
 
 function digits(unit: string): number {
@@ -98,7 +98,6 @@ export function LogTestDayCard({
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const today = new Date().toISOString().slice(0, 10);
   const [tests, setTests] = useState<TestDefinition[] | null>(null);
   const [measuredAt, setMeasuredAt] = useState(today);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -149,7 +148,7 @@ export function LogTestDayCard({
         <input
           type="date"
           value={measuredAt}
-          max={today}
+          max={today()}
           onChange={(e) => setMeasuredAt(e.target.value)}
           className={inputClass}
         />

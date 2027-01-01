@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 import { Banner, Button, Card, Chip, Field, inputClass } from "@/components/ui";
 import { addCaseDecision, addCaseReport, getPlayerCase, getPlayerClips, saveToShortlist } from "@/lib/api";
 import { VERDICT, count, foundLine, nextLine, reportsOf } from "@/lib/cases";
-import { cx } from "@/lib/format";
+import { cx, today } from "@/lib/format";
 import type { CaseCheck, CaseEntry, CaseStep, CaseVerdict, PlayerCase, PlayerClip, ScoutCase } from "@/lib/types";
 
 const ORDER: CaseStep[] = ["watch", "check", "decide", "decided"];
@@ -21,12 +21,6 @@ const CHECK: Record<CaseCheck["state"], { label: string; tone: "good" | "warn" |
   open: { label: "Open", tone: "warn" },
   unknown: { label: "Cannot tell yet", tone: "default" },
 };
-
-/** Today as the scout's own calendar has it, not UTC's. */
-function today(): string {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-}
 
 export function CasePanel({ playerId, version, onOpened }: {
   playerId: string;

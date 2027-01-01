@@ -19,7 +19,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Banner, Button, Card, Chip, Label, inputClass } from "@/components/ui";
 import { createPlayer, getSports, writeRefusal, type MeasurementWarning } from "@/lib/api";
-import { ageLabel, isMinorFrom } from "@/lib/format";
+import { ageLabel, isMinorFrom, today } from "@/lib/format";
 import type { SportModule } from "@/lib/types";
 
 export default function NewPlayerPage() {
@@ -51,7 +51,7 @@ export default function NewPlayerPage() {
 
   const [height, setHeight] = useState("");
   const [weight, setWeight] = useState("");
-  const [measuredAt, setMeasuredAt] = useState(() => new Date().toISOString().slice(0, 10));
+  const [measuredAt, setMeasuredAt] = useState(today);
   const [confidence, setConfidence] = useState<"measured" | "estimated">("measured");
   const [acknowledged, setAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -345,8 +345,8 @@ export default function NewPlayerPage() {
             <Label>Measured on</Label>
             <div className="flex flex-wrap items-center gap-1.5">
               <Chip
-                onClick={() => setMeasuredAt(new Date().toISOString().slice(0, 10))}
-                active={measuredAt === new Date().toISOString().slice(0, 10)}
+                onClick={() => setMeasuredAt(today())}
+                active={measuredAt === today()}
               >
                 today
               </Chip>
